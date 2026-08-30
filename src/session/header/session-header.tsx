@@ -8,6 +8,7 @@ import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/sessi
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import { SessionOptions } from "./session-options"
 import { HeaderActionButton, SessionHeaderActions } from "./session-header-actions"
+import { RecorderControl } from "@/session/header/recorder-control"
 import { SessionContextUsage } from "@/context/indicator"
 import type { SessionRevert } from "@/session/revert"
 import { SettingsGeneral } from "@/settings/general/general"
@@ -140,6 +141,7 @@ export function SessionHeader(props: {
         >
           {language.locale().toUpperCase()}
         </button>
+        <RecorderControl />
       </div>
     </header>
   )
