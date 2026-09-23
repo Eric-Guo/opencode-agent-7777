@@ -22,7 +22,7 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: "opencode-7777:rune",
+      name: "opencode-plm-meeting:rune",
       apply: (_, env) => env.mode === "rune",
       config: () => ({ build: { sourcemap: false } }),
       transformIndexHtml: {
@@ -31,7 +31,7 @@ export default defineConfig({
       },
     },
     {
-      name: "opencode-7777:theme-preload",
+      name: "opencode-plm-meeting:theme-preload",
       apply: (_, env) => env.mode !== "rune",
       transformIndexHtml(html) {
         return html.replace(
@@ -46,7 +46,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     allowedHosts: true,
-    port: 4777,
+    port: 4778,
     proxy: {
       "/api": {
         target: `http://${serverHost}:${serverPort}`,
