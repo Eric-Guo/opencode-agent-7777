@@ -2,7 +2,7 @@
 
 ## Repository boundaries
 
-7777 is an independent Git repository. Use `packages/app` and `packages/desktop` as design references only.
+PLM meeting is a worktree of the independent 7777 Git repository. Use `packages/app` and `packages/desktop` as design references only.
 See [component ownership and reuse](../AGENTS.md#ui-component-ownership-and-reuse) for the rules on adding
 or moving code and the [README parity review](../README.md#code-layout-parity-review) for detailed contracts.
 
@@ -184,7 +184,7 @@ request routing. Check those requirements before adopting a main-app behavior.
 
 ## Validation
 
-Run the standard checks from the 7777 repository.
+Run the standard checks from the PLM meeting worktree.
 
 ```sh
 bun test
@@ -192,7 +192,7 @@ bun run typecheck
 bun run build
 ```
 
-For UI changes, run `bun run test:components` and verify the affected interaction in the existing 7777 tab
+For UI changes, run `bun run test:components` and verify the affected interaction in the existing PLM meeting tab
 without restarting the app or server. For shared builds, run `bun run build:shared` with the sibling checkout
 present. Check generated source maps for accidental inclusion of app or desktop sources.
 
