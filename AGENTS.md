@@ -1,13 +1,21 @@
 # Repository Guidelines
 
+## PLM meeting checkout
+
+- This checkout uses branch `plm-meeting` and package name `@opencode/plm-meeting` in the same Git repository as the sibling `7777` checkout.
+- The meeting desktop tab loads this branch's `sigma-agents/plm-meeting.html`; the 7777 tab loads `sigma-agents/7777.html`. Keep agent identity, welcome content, and session/draft storage keys in the distribution's `sigmaagents.jsonc`, with the PLM meeting prompt in `agents/plm-meeting.md`.
+- `bun run build` builds this checkout into its own `dist/`; `dev` and `serve` use this checkout too. Remove only the known legacy link to `../7777/dist` before building. Never build through that link or modify the sibling output.
+- Keep meeting-specific UI, including the recorder, in this branch. The desktop-tab manifest runs `build:shared` here, packages `dist-shared/sigma-agents/` under `sigma-agents/`, and merges `dist-shared/assets/` with the desktop renderer's `assets/`. The shared build must resolve `@/` imports against the importing checkout and preserve each branch's UI.
+- The original desktop renderer remains a separate build.
+
 ## Project Structure & Module Organization
 
-7777 is an independent SolidJS/Vite repository under `<repo-root>/packages/7777`. Use `packages/app` and
+PLM meeting is a SolidJS/Vite app in the `<repo-root>/packages/plm-meeting` worktree. Use `packages/app` and
 `packages/desktop` as references only. Builds, tests and runtime code must work without their source files.
 Keep assets in `public/`. Vite maps `@` to `src/`. The entry points are `index.html` and `src/entry.tsx`,
 with global styles in `src/index.css` and ambient types in `src/env.d.ts`.
 
-Standalone builds write to `dist/`. The shared build compiles this checkout and its `plm-meeting` sibling into
+Standalone builds write to `dist/`. The shared build compiles this checkout and its `7777` sibling into
 `dist-shared/`, with HTML under `sigma-agents/` and assets merged into the desktop's `assets/`. TypeScript writes
 declarations to `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`, `node_modules/` or `.turbo/`.
 
@@ -20,7 +28,7 @@ declarations to `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`,
   Only move components upstream or add shared components or exports when the user explicitly requests that scope.
 - Consult `<repo-root>/packages/app/AGENTS.md` when aligning with the main app. When moving, splitting or adding
   a feature that also exists there, follow its filename and module boundary. For a deliberate difference or a
-  7777-only feature, update the [README parity review](README.md#code-layout-parity-review) in the same change.
+  checkout-specific feature, update the [README parity review](README.md#code-layout-parity-review) in the same change.
 - Use the [parity guide](docs/code_parity.md) to locate shared and local responsibilities. Keep it focused on
   current module boundaries, open decisions and repeatable checks. Leave historical verification results in Git.
 
@@ -28,13 +36,13 @@ declarations to `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`,
 
 Use Bun from the monorepo root or this package.
 
-- `bun run dev`: start the Vite dev server on port `4777`.
+- `bun run dev`: start this checkout's Vite dev server on port `4778`.
 - `bun test`: run the colocated Bun test suite.
-- `bun run build`: build the package with Vite into `dist/`.
+- `bun run build`: build this checkout with Vite into its own `dist/`.
 - `bun run build:shared`: build both sibling checkouts into `dist-shared/`.
 - `bun run serve`: preview the production build locally.
 - `bun run typecheck`: run `tsc -b` using `tsconfig.json`.
-- From the repo root, use `bun --cwd packages/7777 <script>`.
+- From the repo root, use `bun run --cwd packages/plm-meeting <script>`.
 
 ## Coding Style & Naming Conventions
 
@@ -64,7 +72,7 @@ Prefer the in-app browser for live UI verification and reuse the app's open tab 
 
 When a UI status disagrees with the server response, inspect the network result and the in-memory store value separately before adding event handlers, retries, or polling. Reproduce the smallest local state transition and check for shared-reference mutation first.
 
-`packages/7777` is a nested Git repository, and the parent monorepo ignores `packages/7777/`. Run `git status`, `git diff`, and related checks from `<repo-root>/packages/7777` when reviewing changes in this package; running them from the parent repo will not show the package changes.
+`packages/plm-meeting` is a linked Git worktree of the nested `7777` repository, and the parent monorepo ignores `packages/plm-meeting/`. Run `git status`, `git diff`, and related checks from `<repo-root>/packages/plm-meeting` when reviewing changes in this package; running them from the parent repo will not show the package changes.
 
 For public-facing docs and reference configs, use placeholders such as `<repo-root>`, `<knowledge-base-folder>`, and `<optional-secondary-search-tool>` instead of personal home directories, private company names, internal network paths, credentials, or proprietary tool names.
 
@@ -72,8 +80,9 @@ For public-facing docs and reference configs, use placeholders such as `<repo-ro
 
 Preserve these behaviors during parity work and refactoring unless the user explicitly changes the requirement.
 
-- Leave `SET_DOCUMENT_TITLE` set to `false` by default so the **embedding host** controls its document title.
-  Preserve each tab's agent identity, [welcome content](README.md#agent-welcome-content) and separate session,
+- Keep `SET_DOCUMENT_TITLE` configurable. The PLM meeting tab sets its title. In 7777, the setting defaults to
+  `false` so the **embedding host** controls the title. Preserve each tab's agent identity,
+  [welcome content](README.md#agent-welcome-content) and separate session,
   directory and draft storage keys.
 - Keep **model manager access** configurable through `manageModels`. Deployments control
   [model defaults and visibility](docs/model-defaults.md) independently of that switch. Preserve the global
