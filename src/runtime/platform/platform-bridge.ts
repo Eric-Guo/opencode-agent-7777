@@ -1,8 +1,8 @@
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPIWithFileApplications } from "@opencode/thape/desktop-renderer"
 
 type DesktopAttachmentAPI = Pick<
-  DesktopAPI,
+  DesktopAPIWithFileApplications,
   "openFilePicker" | "readPickedFile" | "releasePickedFiles" | "getPathForFile" | "readClipboardImage"
 >
 
@@ -115,7 +115,7 @@ if (typeof window !== "undefined" && isElectronUserAgent(navigator.userAgent) &&
   const port = waitForDesktopRpcPort()
   const { createDesktopApi } = await import("@opencode/thape/desktop-renderer")
 
-  window.api ??= createDesktopApi(port, window)
+  window.api ??= createDesktopApi(port, window, { fileApplications: true })
 }
 
 function waitForDesktopRpcPort() {

@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPIWithFileApplications } from "@opencode/thape/desktop-renderer"
 
 interface ImportMetaEnv {
   readonly VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY?: string
@@ -17,7 +17,7 @@ type ElectronNative = {
 
 declare global {
   interface Window {
-    api?: DesktopAPI
+    api?: DesktopAPIWithFileApplications
     electron: ElectronNative
   }
 }
