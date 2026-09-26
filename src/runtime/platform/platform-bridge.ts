@@ -1,9 +1,9 @@
 import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPIWithFileApplications } from "@opencode/thape/desktop-renderer"
 
 type DesktopAttachmentAPI = Pick<
-  DesktopAPI,
+  DesktopAPIWithFileApplications,
   "openFilePicker" | "readPickedFile" | "releasePickedFiles" | "getPathForFile" | "readClipboardImage"
 >
 
@@ -111,7 +111,7 @@ export function isAgent7777Enabled(userAgent: string, activateInElectronOnly: bo
 export const windowsElectron =
   isElectronUserAgent(navigator.userAgent) && navigator.platform.toLowerCase().startsWith("win")
 
-if (typeof window !== "undefined") await bootstrapDesktopApi(window)
+if (typeof window !== "undefined") await bootstrapDesktopApi(window, { fileApplications: true })
 
 export function awaitDesktopInitialization() {
   return window.api?.awaitInitialization?.()
