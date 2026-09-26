@@ -25,6 +25,11 @@ import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
 import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-message"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
+import { SHOW_FILE_TREE_PANEL } from "@/constants/session"
+import { createSessionFiles, SessionSidePanel } from "@/session/files/session-side-panel"
+import { SessionFileView } from "@/session/files/file-tabs"
+import { pathToFileUrl } from "@/session/files/file-tree"
+import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
 
 export function SessionPage() {
   const transcripts = useSessionTranscripts(() => currentRuntime() ?? currentDraft())
@@ -45,6 +50,7 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
     status: () => state.sessionStatus,
   })
   const region = createActiveSessionRegion(timeline.visibleMessages)
+  const files = SHOW_FILE_TREE_PANEL ? createSessionFiles() : undefined
   const layout = useSessionLayout({
     userDialogCount: timeline.userDialogCount,
   })
@@ -81,69 +87,98 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
         onToggleReasoningSummaries={toggleReasoningSummaries}
       />
 
-      <main
-        class="relative min-h-0"
-        on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
-        on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
-        on:click={{ capture: true, handleEvent: interaction.view.markInput }}
-        on:wheel={{ passive: true, handleEvent: interaction.view.markInput }}
-        on:focusin={interaction.view.markInput}
-      >
-        <ScrollView
-          data-slot="session-message-scroller"
-          class={`${SESSION_MESSAGE_SCROLLER_CLASS} h-full`}
-          viewportRef={interaction.view.setScrollRef}
-          onScroll={interaction.view.onScroll}
-          onKeyDown={interaction.view.onKeyDown}
-        >
-          <div ref={interaction.view.setContentRef} class="grid min-h-full">
-            <Show
-              when={state.status !== "loading" && timeline.ready()}
-              fallback={
-                <div class={SESSION_LOADING_STATE_CLASS}>
-                  <Loader class="h-6 w-6" />
-                  <span>{layout.language.t("session.loading", { agent: currentLocalAgent() })}</span>
-                </div>
-              }
-            >
-              <Show
-                when={timeline.visibleMessages().length > 0}
-                fallback={
-                  <div class={SESSION_EMPTY_STATE_CLASS}>
-                    <AgentWelcome />
-                  </div>
-                }
+      <div class="session-workspace">
+        <Show when={files}>{(model) => <SessionSidePanel model={model()} />}</Show>
+        <div class="session-conversation">
+          <Show
+            when={files?.view.active}
+            keyed
+            fallback={
+              <div
+                class="relative min-h-0"
+                on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
+                on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
+                on:click={{ capture: true, handleEvent: interaction.view.markInput }}
+                on:wheel={{ passive: true, handleEvent: interaction.view.markInput }}
+                on:focusin={interaction.view.markInput}
               >
-                <RuntimeMessageTimeline
-                  runtime={currentRuntime()}
-                  session={state.session}
-                  onNavigateToSession={props.onNavigateToSession}
-                  turnDiff={turnDiff()}
-                  cardTarget={region.cardTarget}
-                  document={timeline.document()}
-                  actions={region.actions.timeline}
-                  onPointerGesture={interaction.view.markUserScroll}
-                />
-              </Show>
-            </Show>
-          </div>
-        </ScrollView>
-        <Show when={interaction.scroll.jump}>
-          <IconButton
-            icon={<Icon name="arrow-down-to-line" />}
-            size="large"
-            variant="neutral"
-            class="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 shadow-md"
-            aria-label={layout.language.t("session.messages.jumpToLatest")}
-            title={layout.language.t("session.messages.jumpToLatest")}
-            onClick={interaction.actions.resume}
-          />
-        </Show>
-      </main>
+                <ScrollView
+                  data-slot="session-message-scroller"
+                  class={`${SESSION_MESSAGE_SCROLLER_CLASS} h-full`}
+                  viewportRef={interaction.view.setScrollRef}
+                  onScroll={interaction.view.onScroll}
+                  onKeyDown={interaction.view.onKeyDown}
+                >
+                  <div ref={interaction.view.setContentRef} class="grid min-h-full">
+                    <Show
+                      when={state.status !== "loading" && timeline.ready()}
+                      fallback={
+                        <div class={SESSION_LOADING_STATE_CLASS}>
+                          <Loader class="h-6 w-6" />
+                          <span>{layout.language.t("session.loading", { agent: currentLocalAgent() })}</span>
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={timeline.visibleMessages().length > 0}
+                        fallback={
+                          <div class={SESSION_EMPTY_STATE_CLASS}>
+                            <AgentWelcome />
+                          </div>
+                        }
+                      >
+                        <RuntimeMessageTimeline
+                          runtime={currentRuntime()}
+                          session={state.session}
+                          onNavigateToSession={props.onNavigateToSession}
+                          turnDiff={turnDiff()}
+                          cardTarget={region.cardTarget}
+                          document={timeline.document()}
+                          actions={region.actions.timeline}
+                          onPointerGesture={interaction.view.markUserScroll}
+                        />
+                      </Show>
+                    </Show>
+                  </div>
+                </ScrollView>
+                <Show when={interaction.scroll.jump}>
+                  <IconButton
+                    icon={<Icon name="arrow-down-to-line" />}
+                    size="large"
+                    variant="neutral"
+                    class="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 shadow-md"
+                    aria-label={layout.language.t("session.messages.jumpToLatest")}
+                    title={layout.language.t("session.messages.jumpToLatest")}
+                    onClick={interaction.actions.resume}
+                  />
+                </Show>
+              </div>
+            }
+          >
+            {(path) => (
+              <SessionFileView
+                model={files!}
+                path={path}
+                disabled={region.active.composer.disabled()}
+                onAdd={(path) => {
+                  region.active.composer.addFile({
+                    type: "file",
+                    path,
+                    content: `@${path}`,
+                    start: 0,
+                    end: 0,
+                    url: pathToFileUrl(resolveOpenInAppPath(files!.file.directory(), path)),
+                  })
+                }}
+              />
+            )}
+          </Show>
 
-      <Show when={state.error}>{(error) => <ErrorBanner error={error()} retry={readRetry()} />}</Show>
+          <Show when={state.error}>{(error) => <ErrorBanner error={error()} retry={readRetry()} />}</Show>
 
-      <ActiveSessionComposerRegion model={region.active} suggestionBoundary={interaction.scroller} />
+          <ActiveSessionComposerRegion model={region.active} suggestionBoundary={interaction.scroller} />
+        </div>
+      </div>
     </div>
   )
 }
