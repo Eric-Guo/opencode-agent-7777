@@ -1,5 +1,5 @@
 {
-  "name": "@opencode/7777",
+  "name": "@opencode/plm-meeting",
   "version": "2.6.7",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     "typecheck": "tsc -b",
     "test:components": "playwright test --config playwright.components.config.ts",
     "dev": "vite",
-    "build": "vite build",
+    "build": "bun scripts/build.ts",
     "build:rune": "vite build --mode rune --outDir dist-rune",
     "build:shared": "bun scripts/build-shared.ts",
     "serve": "vite preview",
@@ -26,6 +26,7 @@
     "@opencode/ui": "workspace:*",
     "@opencode/util": "workspace:*",
     "@solid-primitives/event-listener": "catalog:",
+    "@tanstack/solid-virtual": "catalog:",
     "effect": "catalog:",
     "solid-js": "catalog:",
     "solid-presence": "0.2.0"

@@ -160,6 +160,12 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
 - `tailwind-sources.css` excludes app, desktop and lab sources. The shared build applies the same exclusions to
   both renderer entries. See [Direct Integration](../README.md#direct-integration-without-an-iframe).
 
+### Workspace files
+
+| Area | Local boundaries | Responsibility |
+| --- | --- | --- |
+| Workspace files | `session/files/{file-tree-v2,file-tree-v2-model,file-tree,open-in-app,open-in-app-button,open-in-app-path,file-tabs,session-side-panel,virtual-scroll}.*`, `workspaces/files/{model,tree-store}.*` | Main-app file boundaries and shared tree styling, with a virtualized tree and lazy folder reads rooted at the active session directory. `SHOW_FILE_TREE_PANEL` controls the left panel spanning the conversation and composer. The compact model uses `model.ts` without a context provider. One replaceable preview, explicit refresh, no file watcher or route-owned tabs. Native opening is available through the desktop bridge for local servers; browser mode supports previews and copying paths. File references persist through drafts/history and are submitted with mention offsets. |
+
 ## Remaining compact responsibilities
 
 The [Intentional Product Constraints](../AGENTS.md#intentional-product-constraints) define the embedding and
