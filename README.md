@@ -831,6 +831,15 @@ The editor owns caret reveal, popup sizing and focus restoration. The attachment
 nested scroll ownership. Only the timeline keeps
 `ScrollView` for its keyboard navigation and custom thumb. No main-app source or new shared exports are required.
 
+The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
+`record_<timestamp>.mp3` in the active session's working directory before calling transcription.
+Failed saves retain the audio for another Stop attempt and block Start until it is saved. After
+a successful save, Stop is disabled even if transcription fails; drag the saved MP3 from the
+file tree into the composer to transcribe it manually. The saved path appears in the recorder status.
+The server's `audio.recording.release` endpoint frees the retained MP3 only after the write succeeds;
+this requires a server build containing that endpoint. Cleanup failure leaves the saved file intact
+and does not prevent transcription.
+
 Queued-prompt undo, editing and reordering follow the main app's `session/composer/{queue,queue-machine,queue-panel,queue-panel-machine,controller}` boundaries.
 The local queue panel machine translates pointer and keyboard drops from stable display keys to captured inbox IDs.
 The panel handles drag sensors, focus, scrolling and announcements.
