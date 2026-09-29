@@ -37,8 +37,7 @@ import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-messag
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 import { isSessionDialogRoot, selectDeliveredPrompts } from "@/session/session-domain"
 import { SHOW_FILE_TREE_PANEL } from "@/constants/session"
-import { createSessionFiles, SessionSidePanel } from "@/session/files/session-side-panel"
-import { SessionFileTabs } from "@/session/files/file-tabs"
+import { createSessionFiles, SessionFileTabs, SessionSidePanel } from "@/session/files/session-side-panel"
 import { pathToFileUrl } from "@/session/files/file-tree"
 import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
 
