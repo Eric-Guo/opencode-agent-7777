@@ -26,8 +26,7 @@ import { createSessionTimelineInteraction } from "@/session/timeline/interaction
 import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-message"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 import { SHOW_FILE_TREE_PANEL } from "@/constants/session"
-import { createSessionFiles, SessionSidePanel } from "@/session/files/session-side-panel"
-import { SessionFileTabs } from "@/session/files/file-tabs"
+import { createSessionFiles, SessionFileTabs, SessionSidePanel } from "@/session/files/session-side-panel"
 import { pathToFileUrl } from "@/session/files/file-tree"
 import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
 
