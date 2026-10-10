@@ -28,7 +28,7 @@ export function Composer(props: { model: ComposerModel; suggestionBoundary?: () 
         empty: props.model.emptySuggestionLabel(),
         dropFiles: language.t("prompt.dropzone.label"),
         prompt: language.t("prompt.message.aria"),
-        attach: language.t("ui.promptInput.add"),
+        add: language.t("ui.common.add"),
         chooseModel: language.t("model.aria"),
       }}
       agentControl={
