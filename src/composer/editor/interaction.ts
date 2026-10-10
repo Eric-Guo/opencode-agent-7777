@@ -51,9 +51,6 @@ export type ComposerEditorView = {
   draftOnly?: boolean
   placeholder?: Accessor<string>
   notice?: Accessor<string | undefined>
-  add?: {
-    onAttach: () => void
-  }
   agent?: ComposerSelectControl
   variant?: ComposerSelectControl
   submit: {
@@ -91,12 +88,10 @@ export function createComposerEditor(input: {
   scope?: Accessor<unknown>
 }) {
   let editor: HTMLElement | undefined
-  let fileInput: HTMLInputElement | undefined
   let suggestionScroller: HTMLElement | undefined
   onCleanup(() => {
     cancelFocus()
     editor = undefined
-    fileInput = undefined
     suggestionScroller = undefined
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
@@ -205,16 +200,6 @@ export function createComposerEditor(input: {
         setDraggingType: (type) => dispatch({ type: type ? "drag.enter" : "drag.leave" }),
       })
     : undefined
-  const attach = (afterClose?: (callback: () => void) => void) => {
-    if (!attachments) {
-      input.view.add?.onAttach()
-      return
-    }
-    const done = attachmentFocus(afterClose)
-    return attachments.pick(() => {
-      fileInput?.click()
-    }, done)
-  }
   const searchOwner = createMemo(() => ({
     identity: input.identity?.(),
     scope: scope(),
@@ -393,18 +378,6 @@ export function createComposerEditor(input: {
       // Let the editor submit an explicit steer even when a suggestion popover is open.
       if (event.key === "Enter" && queue?.editing?.()) return false
     }
-    if (
-      mode() === "normal" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "u"
-    ) {
-      event.preventDefault()
-      dismissHistory()
-      attach()
-      return true
-    }
     const ctrl = event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
     const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
     let handled = dispatch({
@@ -464,15 +437,13 @@ export function createComposerEditor(input: {
     scheduleFocus(() => cursor)
   }
 
-  const attachmentFocus = (afterClose = (callback: () => void) => callback()) => {
+  const attachmentFocus = () => {
     const owned = captureFocusOwner()
     const current = () => owned() && !input.attachments?.isDialogActive()
-    return () =>
-      afterClose(() => {
-        // The menu may have retired this draft before its close-focus teardown finishes.
-        if (!current()) return
-        scheduleFocus(() => draft.state.cursor ?? promptLength(draft.state.prompt), current)
-      })
+    return () => {
+      if (!current()) return
+      scheduleFocus(() => draft.state.cursor ?? promptLength(draft.state.prompt), current)
+    }
   }
 
   const applyHistory = (entry: ComposerHistoryEntry, position: "start" | "end") => {
@@ -712,19 +683,6 @@ export function createComposerEditor(input: {
         return
       }
       event.preventDefault()
-    },
-    attach,
-    setFileInput(element: HTMLInputElement) {
-      fileInput = element
-    },
-    addAttachments(files: File[]) {
-      return attachments?.addAttachments(files, true, undefined, attachmentFocus())
-    },
-    acceptPickedFiles(files: File[]) {
-      return attachments?.acceptPickedFiles(files, attachmentFocus())
-    },
-    cancelAttachments() {
-      attachments?.cancelPicker()
     },
     setQuery(value: string) {
       const popover = state.popover
