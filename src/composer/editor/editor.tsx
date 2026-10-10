@@ -17,7 +17,6 @@ import { typeLabel } from "@opencode/session-ui/message-file"
 import "../attachments/attachments.css"
 import "./editor.css"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ACCEPTED_FILE_TYPES } from "@/runtime/platform/file-picker"
 import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
 import type { ComposerAttachment, ComposerComment, ComposerOption } from "../types"
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
@@ -63,7 +62,6 @@ export type ComposerLabels = {
   normalPlaceholder: string
   shellPlaceholder: string
   add: string
-  attach: string
   context: string
   shell: string
   chooseAgent: string
@@ -82,8 +80,6 @@ export type ComposerEditorProps = {
   agentControl?: JSX.Element
   modelControl?: JSX.Element
   modelControlsVisible?: boolean
-  attachKeybind?: string[]
-  attachShortcut?: string
   alternateKeybind?: string[]
   exitShellKeybind?: string[]
   suggestionBoundary?: () => HTMLElement | undefined
@@ -104,8 +100,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     prompt: i18n.t("ui.promptInput.label"),
     normalPlaceholder: i18n.t("ui.promptInput.placeholder.normal", { slash: "/", at: "@" }),
     shellPlaceholder: i18n.t("ui.promptInput.placeholder.shell"),
-    add: i18n.t("ui.promptInput.add"),
-    attach: i18n.t("ui.promptInput.attachments"),
+    add: i18n.t("ui.common.add"),
     context: i18n.t("ui.promptInput.context"),
     shell: i18n.t("ui.promptInput.shell"),
     chooseAgent: i18n.t("ui.promptInput.chooseAgent"),
@@ -174,19 +169,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   return (
     <div class={`relative size-full flex flex-col gap-0 ${props.class ?? ""}`}>
-      <input
-        ref={props.controller.setFileInput}
-        type="file"
-        multiple
-        accept={ACCEPTED_FILE_TYPES.join(",")}
-        class="hidden"
-        onCancel={props.controller.cancelAttachments}
-        onChange={(event) => {
-          const list = event.currentTarget.files
-          if (list) props.controller.acceptPickedFiles(Array.from(list))
-          event.currentTarget.value = ""
-        }}
-      />
       <Show when={!view.draftOnly && state.popover.type !== "closed"}>
         <ComposerEditorPopover
           label={
@@ -365,17 +347,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
             style={buttons()}
           >
             <ComposerEditorAddMenu
-              owner={props.controller.owner}
               disabled={view.draftOnly || props.disabled || mode() === "shell"}
               title={labels().add}
-              keybind={props.attachKeybind ?? ["Mod", "U"]}
-              attachLabel={labels().attach}
-              attachShortcut={props.attachShortcut ?? "Mod+U"}
               commandsLabel={labels().commands}
               contextLabel={labels().context}
               shellLabel={labels().shell}
               historyLabel={i18n.t("ui.promptInput.history")}
-              onAttach={props.controller.attach}
+              owner={props.controller.owner}
               onCommands={props.controller.capabilities.commands ? () => props.controller.openCommands() : undefined}
               onContext={props.controller.capabilities.context ? () => props.controller.openContext() : undefined}
               onShell={props.controller.capabilities.shell ? () => props.controller.openShell() : undefined}
@@ -578,51 +556,33 @@ function ComposerAttachmentRemoveButton(props: { label: string; disabled?: boole
 }
 
 export function ComposerEditorAddMenu(props: {
-  owner?: () => unknown
   disabled?: boolean
   title: string
-  keybind?: string[]
-  attachLabel: string
-  attachShortcut?: string
   commandsLabel: string
   contextLabel: string
   shellLabel: string
   historyLabel: string
-  onAttach: (afterClose?: (callback: () => void) => void) => void
+  owner?: () => unknown
   onCommands?: () => void
   onContext?: () => void
   onShell?: () => void
   onHistory?: () => boolean
 }) {
   let content: HTMLDivElement | undefined
-  const [open, setOpen] = createSignal(false)
-  const dismiss = createMenuDismissController(
-    () => content,
-    () => props.owner?.(),
-  )
+  const dismiss = createMenuDismissController(() => content, props.owner)
   return (
-    <Tooltip
-      placement="top"
-      value={
-        <>
-          {props.title}
-          <Keybind keys={props.keybind ?? []} variant="neutral" />
-        </>
-      }
-    >
+    <Tooltip placement="top" value={props.title}>
       <Menu
-        open={open()}
         gutter={6}
         modal={false}
         placement="top-start"
-        onOpenChange={(next) => {
-          if (next) dismiss.opened()
-          setOpen(next)
+        onOpenChange={(open) => {
+          if (open) dismiss.opened()
         }}
       >
         <Menu.Trigger
           as={IconButton}
-          data-action="composer-attach"
+          data-action="composer-add"
           type="button"
           icon={<Icon name="plus" />}
           variant="ghost-muted"
@@ -637,22 +597,6 @@ export function ComposerEditorAddMenu(props: {
             class="[&_[data-slot=menu-v2-item-shortcut]]:w-5 [&_[data-slot=menu-v2-item-shortcut]]:justify-center"
             style={{ "min-width": "180px" }}
           >
-            <Menu.Item
-              closeOnSelect={false}
-              onSelect={() => {
-                // File selection restores the editor; menu teardown must not steal that focus.
-                dismiss.preventTriggerRestore()
-                props.onAttach(dismiss.capture().afterClose)
-                // Finish closing in the picker gesture so a fast keyboard reopen starts a new menu.
-                setOpen(false)
-              }}
-              shortcut={props.attachShortcut}
-            >
-              {props.attachLabel}
-            </Menu.Item>
-            <Show when={props.onCommands || props.onContext || props.onShell || props.onHistory}>
-              <Menu.Separator />
-            </Show>
             <Show when={props.onCommands}>
               {(onCommands) => (
                 <Menu.Item onSelect={onCommands()} shortcut="/">
