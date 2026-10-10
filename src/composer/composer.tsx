@@ -32,7 +32,7 @@ export function Composer(props: { model: ComposerModel; suggestionBoundary?: () 
               : language.t("ui.promptInput.noMatchingItems"),
         dropFiles: language.t("prompt.dropzone.label"),
         prompt: language.t("prompt.message.aria"),
-        attach: language.t("ui.promptInput.add"),
+        add: language.t("ui.common.add"),
         chooseModel: language.t("model.aria"),
       }}
       agentControl={
