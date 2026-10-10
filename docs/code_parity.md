@@ -8,15 +8,16 @@ or moving code and the [README parity review](../README.md#code-layout-parity-re
 
 The renderer currently uses these public OpenCode packages.
 
-| Package                    | Shared responsibility                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `@opencode/client`         | Server APIs, data stores, catalogs, events and context usage                           |
-| `@opencode/schema`         | Session messages, skills and token totals                                              |
-| `@opencode/session-ui`     | Timeline, Markdown, prompt shell, cards, message picker rows, review and context views |
-| `@opencode/ui`             | Controls, dialogs, navigation, scrolling, motion, translations and theme               |
-| `@opencode/util`           | Paths, session references, titles, IDs, encoding and cancellation                      |
-| `@opencode/gui-plugins`    | Context usage ring                                                                     |
-| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types                                                   |
+| Package | Shared responsibility |
+| --- | --- |
+| `@opencode/client` | Server APIs, data stores, catalogs, events and context usage |
+| `@opencode/schema` | Session messages, skills and token totals |
+| `@opencode/session-ui` | Timeline, Markdown, prompt shell, cards, message picker rows, review and context views |
+| `@opencode/ui` | Controls, dialogs, navigation, scrolling, motion, translations and theme |
+| `@opencode/util` | Paths, session references, titles, IDs, encoding and cancellation |
+| `@opencode/gui-plugins` | Context usage ring |
+| `@betteroffice/docx`, `@betteroffice/pptx`, `@betteroffice/xlsx`, `@betteroffice/fonts`, `@betteroffice/fonts-cjk` | Office preview engines and bundled Word/PowerPoint Latin/CJK fonts |
+| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types |
 
 ## Shared and local boundaries
 
@@ -170,6 +171,12 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
   both renderer entries. See [Direct Integration](../README.md#direct-integration-without-an-iframe).
 
 ### Meeting features
+
+Read-only DOCX, PPTX, and XLSX rendering follows the GUI extension's `microsoft-office` module boundaries, copied at
+`dc2148dd6460a2ef4c10a58a6f25c4ee691b7558`. The local renderer replaces extension-host language, link, and clipboard
+services; the workers, pagination, text layer, image resolver, sheet grid, and RPC retain the reference behavior. Byte routing stays in
+`workspaces/files/artifact.ts`, while compact file loading and toolbar details stay in `session/files/file-tabs.tsx`.
+Vite serves Office assets without pre-bundling and removes unused emitted engines, as the main app does.
 
 Browser storage now follows the local `runtime/persistence/storage.ts` boundary across drafts, history,
 settings, language, model/session preferences, and file-tab layout. Model preference formats and recovery follow
