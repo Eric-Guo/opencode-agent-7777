@@ -270,6 +270,7 @@ Requests and stored settings keep their original path spelling.
 The embedding host's payload schemas and MessagePort client come from `@opencode/thape/desktop-renderer`.
 The platform bridge listens for the port before importing the client. File picker and clipboard replies produce native
 `ArrayBuffer` values from structured-clone bytes or legacy base64.
+
 `shell/routes/session-ui-provider.tsx` follows the main app's session UI provider boundary and supplies the shared
 Markdown renderer's local-file callback. In the desktop host, file links open through `FilesOpenPath` in the system's
 default application (for example, Excel for `.xlsx`); relative paths resolve against the current session directory.
@@ -282,6 +283,16 @@ Markdown renderer owns image loading, retries and URL cleanup when the message o
 Choose **Timeline → Wrap code blocks** in the gear menu to wrap long lines by default. Horizontal scrolling is
 the initial setting. The browser remembers the preference. A single overflowing block can still switch between
 wrapping and scrolling with its own toolbar button.
+
+DOCX, PPTX, and XLSX previews follow the Office viewers at parent `dc2148dd6460a2ef4c10a58a6f25c4ee691b7558` in
+`packages/gui-extensions/src/microsoft-office`. Local `microsoft-office` modules retain the reference filenames for
+document, presentation, and spreadsheet viewers, workers, protocols, and rendering helpers. They preserve Word
+pagination and selectable text, PowerPoint slides and speaker notes, Excel sheet tabs and cell selection, embedded
+images, and bundled Word/PowerPoint CJK fonts. The compact renderer adapts language, links, and clipboard access
+without an extension host; `workspaces/files/artifact.ts` follows the main app's byte-classification boundary and
+checks format signatures and the 25 MiB Office file limit before loading an engine. `session/files/file-tabs.tsx`
+keeps compact file loading, existing text/media previews, and toolbar details. Each Office engine loads only when its
+format opens. Legacy binary `.doc`, `.ppt`, and `.xls` files remain unsupported.
 
 Session labels share `@opencode/util/session-title-fallback`, with a local wrapper preserving the recent-session
 agent fallback for absent titles.
