@@ -4,20 +4,13 @@ import type { SessionMessageInfo } from "@opencode/client/promise"
 type WriteEvent =
   | { type: "session.deleted"; data: { sessionID: string } }
   | { type: "session.renamed"; data: { sessionID: string; title: string } }
-  | { type: "session.revert.staged"; data: { sessionID: string; revert: { messageID: string } } }
 
-export async function setupSession(
-  page: Page,
-  beforeResponse?: WriteEvent[],
-  history: SessionMessageInfo[] = [],
-  options: { apiBasePath?: string; beforeOpen?: () => Promise<unknown> } = {},
-) {
-  const apiBasePath = options.apiBasePath ?? ""
+export async function setupSession(page: Page, beforeResponse?: WriteEvent[], history: SessionMessageInfo[] = []) {
   const location = { directory: "C:\\Work\\Agent" }
   const sessions = ["First", "Second"].map((title, index) => ({
     id: `ses_${index}`,
     title,
-    projectID: `project_${index}`,
+    projectID: "project",
     location: index === 0 ? location : { directory: "c:/work/agent/" },
     agent: "7777",
     time: { created: index + 1, updated: index + 1 },
@@ -33,13 +26,13 @@ export async function setupSession(
   const forkResponded = Promise.withResolvers<void>()
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.addInitScript((basePath) => {
-    Object.assign(window, { api: { awaitInitialization: async () => ({ url: window.location.origin + basePath }) } })
+  await page.addInitScript(() => {
+    Object.assign(window, { api: { awaitInitialization: async () => ({ url: location.origin }) } })
     localStorage.setItem("opencode.7777.session.id", "ses_0")
-  }, apiBasePath)
+  })
   await page.route("**/api/**", async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname.slice(apiBasePath.length)
+    const path = new URL(request.url()).pathname
     const json = (value: unknown) => route.fulfill({ json: value })
     if (path === "/api/event") {
       if (!firstStream || !beforeResponse)
@@ -50,17 +43,12 @@ export async function setupSession(
         .map((event, index) => {
           const session = sessions.find((item) => item.id === event.data.sessionID)
           if (session && event.type === "session.renamed") session.title = event.data.title
-          if (session && event.type === "session.revert.staged") Object.assign(session, { revert: event.data.revert })
           const envelope = {
             ...event,
             id: `evt_fixture_${index}`,
             created: 10 + index,
             location: session?.location ?? location,
-            durable: {
-              aggregateID: event.data.sessionID,
-              seq: index + 1,
-              version: event.type === "session.revert.staged" ? 1 : 2,
-            },
+            durable: { aggregateID: event.data.sessionID, seq: index + 1, version: 2 },
           }
           return `data: ${JSON.stringify(envelope)}\n\n`
         })
@@ -109,7 +97,6 @@ export async function setupSession(
     if (request.method() === "GET") return json({ location, data: [] })
     throw new Error(`Unexpected ${request.method()} ${path}`)
   })
-  await options.beforeOpen?.()
   await page.goto("/")
   await expect(page.getByRole("button", { name: "Options for First" })).toBeVisible()
   return {

@@ -1,9 +1,8 @@
-import type { SessionInfo } from "@opencode/client/promise"
-import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
+import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { useFilteredList } from "@opencode/ui/hooks"
 import { createTypeahead } from "@opencode/ui/typeahead"
+import { abort } from "@opencode/util/abort"
 import { createComposerAttachments, type ComposerAttachmentConfig } from "../attachments/attachments"
-import { hasComment } from "../comment-note"
 import { createComposerEditorActions, type ComposerStateStoreInput } from "./actions"
 import { getCursorPosition, pasteComposerText, setCursorPosition } from "./dom"
 import type {
@@ -12,7 +11,6 @@ import type {
   ComposerComment,
   ComposerHistory,
   ComposerHistoryEntry,
-  ComposerHistorySuggestion,
   ComposerOption,
   ComposerPersistedState,
   ComposerSuggestion,
@@ -28,7 +26,16 @@ import {
 } from "../suggestions/machine"
 import { clonePrompt, isAttachment, promptLength, promptText } from "../prompt-parts"
 import type { ComposerQueue } from "../adapter"
-import { createMentionSearch } from "./mention-search"
+import {
+  INITIAL_MENTION_SEARCH_STATE,
+  MENTION_FILE_DEBOUNCE_MS,
+  MENTION_SEARCH_TIMEOUT_MS,
+  selectMentionFiles,
+  selectMentionSearchStatus,
+  transitionMentionSearch,
+  type MentionSearchEffect,
+  type MentionSearchEvent,
+} from "./mention-search-machine"
 
 export type ComposerSelectControl = {
   options: Accessor<ComposerOption[]>
@@ -67,10 +74,6 @@ export function createComposerEditor(input: {
   commands: Accessor<ComposerSuggestion[]>
   context: Accessor<ComposerSuggestion[]>
   searchContextFiles: (query: string, signal?: AbortSignal) => ComposerSuggestion[] | Promise<ComposerSuggestion[]>
-  sessions?: {
-    search: (word: string, signal: AbortSignal) => Promise<readonly SessionInfo[]>
-    suggestions: (query: string, results: readonly SessionInfo[]) => ComposerSuggestion[]
-  }
   searchSource?: Accessor<unknown>
   openAttachment?: (attachment: ComposerAttachment) => void
   openContext?: (key: string) => void
@@ -86,18 +89,14 @@ export function createComposerEditor(input: {
 }) {
   let editor: HTMLElement | undefined
   let fileInput: HTMLInputElement | undefined
-  let suggestionScroller: HTMLElement | undefined
   onCleanup(() => {
     cancelFocus()
     editor = undefined
     fileInput = undefined
-    suggestionScroller = undefined
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
   const capabilities = {
-    get commands() {
-      return input.capabilities?.commands !== false
-    },
+    commands: input.capabilities?.commands !== false,
     context: input.capabilities?.context !== false,
     shell: input.capabilities?.shell !== false,
   }
@@ -214,43 +213,66 @@ export function createComposerEditor(input: {
     store: draft.state,
     source: input.searchSource?.(),
   }))
-  const query = createMemo(() => (state.popover.type === "context" ? state.popover.query : undefined))
-  const fileSearch = createMentionSearch(
-    searchOwner,
-    () => (query()?.includes(" ") ? undefined : query()),
-    input.searchContextFiles,
-  )
-  // Only the first word goes to the server. Keep that request as the user narrows a title locally.
-  const sessionSearch =
-    input.sessions && createMentionSearch(searchOwner, () => query()?.split(" ", 1)[0], input.sessions.search)
+  const [mentionSearch, setMentionSearch] = createSignal(INITIAL_MENTION_SEARCH_STATE)
+  // Only timers and controllers live here; the machine owns admission, attempts and completion.
+  const searchRuns = new Map<number, { timer: ReturnType<typeof setTimeout>; controller?: AbortController }>()
+  const dispatchSearch = (event: MentionSearchEvent) => {
+    const previous = untrack(mentionSearch)
+    const next = transitionMentionSearch(previous, event)
+    if (next.state !== previous) setMentionSearch(next.state)
+    next.effects.forEach(runSearch)
+  }
+  const runSearch = (effect: MentionSearchEffect) => {
+    const attempt = effect.attempt
+    clearTimeout(searchRuns.get(attempt)?.timer)
+    if (effect.type === "cancel") {
+      const controller = searchRuns.get(attempt)?.controller
+      searchRuns.delete(attempt)
+      abort(controller)
+      return
+    }
+    const owner = effect.owner
+    if (effect.type === "debounce") {
+      searchRuns.set(attempt, {
+        timer: setTimeout(() => dispatchSearch({ type: "debounce.fired", attempt, owner }), MENTION_FILE_DEBOUNCE_MS),
+      })
+      return
+    }
+    const controller = new AbortController()
+    searchRuns.set(attempt, {
+      controller,
+      timer: setTimeout(() => dispatchSearch({ type: "timed-out", attempt, owner }), MENTION_SEARCH_TIMEOUT_MS),
+    })
+    void Promise.try(() => input.searchContextFiles(effect.query, controller.signal)).then(
+      (items) => dispatchSearch({ type: "resolved", attempt, owner, items }),
+      () => dispatchSearch({ type: "failed", attempt, owner }),
+    )
+  }
   const contextList = useFilteredList<ComposerSuggestion>({
     get filter() {
-      return query() ?? ""
+      return state.popover.type === "context" ? state.popover.query : ""
     },
     items: (query) => {
       if (state.popover.type !== "context") return []
-      const sessions = input.sessions?.suggestions(query, sessionSearch?.items() ?? []) ?? []
-      if (query.includes(" ")) return sessions
       const fixed = input.context().filter((item) => item.kind !== "file")
       const recent = input.context().filter((item) => item.kind === "file" && item.recent)
       const seen = new Set(recent.map((item) => item.id))
-      const files = fileSearch.items().filter((item) => !seen.has(item.id))
-      return [...fixed, ...sessions, ...recent, ...files]
+      const files = selectMentionFiles(mentionSearch(), searchOwner(), query).filter((item) => !seen.has(item.id))
+      return [...fixed, ...recent, ...files]
     },
     key: (item) => item.id,
     filterKeys: ["label"],
-    skipFilter: (item) => item.kind === "session" || (item.kind === "file" && !item.recent),
+    skipFilter: (item) => item.kind === "file" && !item.recent,
     groupBy: (item) => {
       if (item.kind === "reference") return "reference"
       if (item.kind === "skill") return "skill"
       if (item.kind === "agent") return "agent"
-      if (item.kind === "session") return "session"
       if (item.kind === "resource") return "resource"
       if (item.recent) return "recent"
       return "file"
     },
     sortGroupsBy: (a, b) => {
-      const order = ["reference", "skill", "agent", "resource", "session", "recent", "file"]
+      const order = ["reference", "skill", "agent", "resource", "recent", "file"]
       return order.indexOf(a.category) - order.indexOf(b.category)
     },
   })
@@ -260,16 +282,9 @@ export function createComposerEditor(input: {
     filterKeys: ["trigger", "title"],
   })
   const list = () => (state.popover.type === "context" ? contextList : commandList)
-  const suggestions = (): ComposerSuggestion[] => {
-    const popover = state.popover
-    if (popover.type === "closed") return []
-    if (popover.type !== "history") return list().flat()
-
-    const query = popover.query.trim().toLowerCase()
-    return popover.items.filter((item) => `${item.label} ${item.description ?? ""}`.toLowerCase().includes(query))
-  }
+  const suggestions = () => list().flat()
   const navigation = createTypeahead({
-    items: suggestions,
+    items: () => (state.popover.type === "closed" ? [] : suggestions()),
     key: (item) => item.id,
     onSelect: (item) => dispatch({ type: "popover.select", item }),
   })
@@ -305,16 +320,13 @@ export function createComposerEditor(input: {
       ;(command.popover === "command" ? commandList : contextList).onInput(command.query)
       return
     }
-    if (command.type === "focus.editor") restoreFocus(command.cursor)
+    if (command.type === "focus.editor") restoreFocus()
   }
 
   function dispatch(event: ComposerInteractionEvent) {
     const previousMode = mode()
     const result = transitionComposer(readState(), event, draft.state, capabilities)
-    const action =
-      event.type === "popover.select" && event.item.kind !== "history" && state.popover.type !== "history"
-        ? input.onSuggestionSelect?.(event.item)
-        : undefined
+    const action = event.type === "popover.select" ? input.onSuggestionSelect?.(event.item) : undefined
     if (event.type === "popover.select") {
       if (!action || state.popover.type !== "command-menu") result.commands.forEach(execute)
       if (action && event.item.kind === "command" && state.popover.type !== "command-menu") {
@@ -334,35 +346,7 @@ export function createComposerEditor(input: {
     return result.handled
   }
 
-  const revealActiveSuggestion = () => {
-    const scroller = suggestionScroller
-    const id = navigation.activeItem()?.id
-    if (!scroller || !id) return
-    requestAnimationFrame(() => {
-      if (suggestionScroller !== scroller || navigation.activeItem()?.id !== id) return
-      scroller.querySelector(`[data-suggestion-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })
-    })
-  }
-
   const onKeyDown = (event: KeyboardEvent) => {
-    const historyOpen = state.popover.type === "history"
-    if (historyOpen && (event.isComposing || (event.keyCode === 229 && ["Escape", "Enter", "Tab"].includes(event.key))))
-      return true
-    const queue = input.view.submit.queue
-    const mod = event.metaKey || event.ctrlKey
-    if (!event.isComposing && event.key === "Escape" && queue?.editing?.() && queue.cancelEdit) {
-      event.preventDefault()
-      queue.cancelEdit()
-      return true
-    }
-    if (!event.isComposing && mod && !event.shiftKey && !event.altKey) {
-      if (event.key === "ArrowUp" && queue?.editFirst?.()) {
-        event.preventDefault()
-        return true
-      }
-      // Let the editor submit an explicit steer even when a suggestion popover is open.
-      if (event.key === "Enter" && queue?.editing?.()) return false
-    }
     if (
       mode() === "normal" &&
       (event.metaKey || event.ctrlKey) &&
@@ -371,12 +355,10 @@ export function createComposerEditor(input: {
       event.key.toLowerCase() === "u"
     ) {
       event.preventDefault()
-      dismissHistory()
       attach()
       return true
     }
     const ctrl = event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
-    const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
     let handled = dispatch({
       type: "key.down",
       key: event.key,
@@ -384,25 +366,31 @@ export function createComposerEditor(input: {
       empty: draft.state.prompt.every((part) => !("content" in part) || part.content.length === 0),
     })
     if (!handled && state.popover.type !== "closed") {
-      // Keep compact completion keys. The history search also lets users extend its text selection with Shift+Arrow.
+      // Keep compact Tab/Ctrl+N/P and modified-arrow behavior; the shared controller owns selection and wrapping.
       const key =
         event.key === "Tab" || (event.key === "Enter" && !event.isComposing)
           ? "Enter"
-          : ((!historyOpen || plain) && event.key === "ArrowDown") || (ctrl && event.key === "n")
+          : event.key === "ArrowDown" || (ctrl && event.key === "n")
             ? "ArrowDown"
-            : ((!historyOpen || plain) && event.key === "ArrowUp") || (ctrl && event.key === "p")
+            : event.key === "ArrowUp" || (ctrl && event.key === "p")
               ? "ArrowUp"
               : undefined
-      if (key === "Enter" || (key && (historyOpen || suggestions().length > 0))) {
+      if (key === "Enter" || (key && suggestions().length > 0)) {
         navigation.onKeyDown(new KeyboardEvent("keydown", { key }))
         handled = true
       }
     }
     if (handled) event.preventDefault()
-    if (handled && event.key !== "Enter" && event.key !== "Tab") revealActiveSuggestion()
+    if (handled && event.key !== "Enter" && event.key !== "Tab" && state.popover.type !== "closed") {
+      const activeID = navigation.activeItem()?.id ?? ""
+      requestAnimationFrame(() =>
+        document.querySelector(`[data-suggestion-id="${CSS.escape(activeID)}"]`)?.scrollIntoView({ block: "nearest" }),
+      )
+    }
     if (handled) return true
-    if (historyOpen && plain && (event.key === "PageUp" || event.key === "PageDown")) {
+    if (event.key === "Escape" && input.view.submit.queue?.editing?.()) {
       event.preventDefault()
+      input.view.submit.queue.cancelEdit?.()
       return true
     }
     const stop =
@@ -418,11 +406,10 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
+      !event.shiftKey &&
       !event.isComposing &&
       (event.key === "ArrowUp" || event.key === "ArrowDown") &&
-      (event.shiftKey
-        ? event.key === "ArrowUp" && openHistoryFromEditor()
-        : navigateHistory(event.key === "ArrowUp" ? "up" : "down"))
+      navigateHistory(event.key === "ArrowUp" ? "up" : "down")
     ) {
       event.preventDefault()
       return true
@@ -451,47 +438,10 @@ export function createComposerEditor(input: {
     draft.setPrompt(clonePrompt(entry.prompt), cursor)
     restoreFocus(cursor)
   }
-  const caretInEditor = (element: HTMLElement) => {
-    const selection = window.getSelection()
-    return !!selection?.isCollapsed && element.contains(selection.anchorNode)
-  }
-  const hasHistory = () => {
-    if (!input.history || input.view.draftOnly) return false
-    const currentMode = mode()
-    return input.history.hasEntries?.(currentMode) ?? input.history.entries(currentMode).length > 0
-  }
-  const openHistory = () => {
-    if (!editor || !input.history || input.view.draftOnly || input.view.submit.available?.() === false) return false
-    if (state.popover.type === "history") return false
-    const entries = input.history.entries(mode())
-    if (!entries.length) return false
-    const items = entries.map<ComposerHistorySuggestion>((entry, index) => ({
-      id: `history:${index}`,
-      kind: "history",
-      label: promptText(entry.prompt),
-      description: entry.prompt
-        .filter(isAttachment)
-        .map((part) => part.filename)
-        .join(", "),
-      history: entry,
-    }))
-    const cursor = caretInEditor(editor)
-      ? getCursorPosition(editor)
-      : (draft.state.cursor ?? promptLength(draft.state.prompt))
-    cancelFocus()
-    navigation.setActive(undefined)
-    return dispatch({ type: "history.open", items, cursor })
-  }
-  const openHistoryFromEditor = () =>
-    state.popover.type === "closed" &&
-    !!editor &&
-    !promptText(draft.state.prompt).length &&
-    caretInEditor(editor) &&
-    openHistory()
-  const dismissHistory = () => dispatch({ type: "history.dismiss" })
-
   const navigateHistory = (direction: "up" | "down") => {
-    if (!input.history || !editor || state.popover.type !== "closed" || !caretInEditor(editor)) return false
+    if (!input.history || !editor) return false
+    const selection = window.getSelection()
+    if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false
     const step = {
       direction,
       text: promptText(draft.state.prompt),
@@ -512,11 +462,18 @@ export function createComposerEditor(input: {
     })
   }
 
-  // A space can continue a session title. Once no titles match, give Enter back to ordinary prose.
-  createEffect(() => {
-    if (!query()?.includes(" ") || sessionSearch?.status() === "loading") return
-    if (!contextList.flat().length) dispatch({ type: "popover.close" })
+  createComputed(() => {
+    const popover = state.popover
+    const owner = searchOwner()
+    untrack(() =>
+      dispatchSearch(
+        popover.type === "context"
+          ? { type: "context.changed", query: popover.query, owner }
+          : { type: "context.closed" },
+      ),
+    )
   })
+  onCleanup(() => dispatchSearch({ type: "disposed" }))
 
   return {
     capabilities,
@@ -525,27 +482,16 @@ export function createComposerEditor(input: {
     mode,
     view: input.view,
     suggestions,
-    fileSearchStatus: fileSearch.status,
-    sessionSearchStatus: () => sessionSearch?.status() ?? "ready",
+    fileSearchStatus: () =>
+      state.popover.type === "context"
+        ? selectMentionSearchStatus(mentionSearch(), searchOwner(), state.popover.query)
+        : "ready",
     activeSuggestionID: () => navigation.activeItem()?.id,
-    activeSuggestionOptionID: navigation.activeID,
-    suggestionListID: navigation.listID,
-    suggestionOptionID: navigation.optionID,
-    setSuggestionScroller(element?: HTMLElement) {
-      suggestionScroller = element
-    },
     setActiveSuggestion(id: string) {
       if (state.popover.type !== "closed") navigation.setActive(id)
     },
     dispatch,
     onKeyDown,
-    hasHistory,
-    openHistory,
-    dismissHistory,
-    historyPreview() {
-      const item = navigation.activeItem()
-      return item?.kind === "history" ? item.history : undefined
-    },
     value() {
       return promptText(draft.state.prompt)
     },
@@ -556,7 +502,7 @@ export function createComposerEditor(input: {
       return draft.state.context.items.find((item) => item.key === id)
     },
     comments() {
-      return draft.state.context.items.filter(hasComment)
+      return draft.state.context.items.filter((item) => !!item.comment?.trim())
     },
     attachments(): ComposerAttachment[] {
       return draft.state.prompt.filter(isAttachment)
@@ -587,13 +533,12 @@ export function createComposerEditor(input: {
       if (attachments?.preparing()) return false
       if (input.view.submit.available?.() === false) return false
       if (input.view.draftOnly || input.view.submit.enabled?.() === false) return false
-      if (input.view.submit.queue?.editing?.() && input.view.submit.queue.confirmEdit) return true
       const persisted = draft.state
       if (mode() === "shell") {
         return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
       }
       if (persisted.prompt.some(isAttachment)) return true
-      if (persisted.context.items.some(hasComment)) return true
+      if (persisted.context.items.some((item) => !!item.comment?.trim())) return true
       return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
     },
     setEditor(element: HTMLElement) {
@@ -608,7 +553,7 @@ export function createComposerEditor(input: {
       dispatch({ type: "input.changed", value, persist: !prompt })
     },
     onCursor(cursor: number) {
-      if (state.popover.type !== "history") draft.setCursor(cursor)
+      draft.setCursor(cursor)
     },
     openCommands() {
       dispatch({ type: "commands.open" })
@@ -684,10 +629,7 @@ export function createComposerEditor(input: {
       attachments?.cancelPicker()
     },
     setQuery(value: string) {
-      const popover = state.popover
-      if (popover.type === "history" && popover.query !== value) navigation.setActive(undefined)
       dispatch({ type: "popover.query", value })
-      if (popover.type === "history") revealActiveSuggestion()
     },
   }
 }

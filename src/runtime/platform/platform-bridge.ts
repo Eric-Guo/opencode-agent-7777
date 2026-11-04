@@ -1,6 +1,5 @@
-import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPI } from "./desktop-api"
 
 type DesktopAttachmentAPI = Pick<
   DesktopAPI,
@@ -111,7 +110,29 @@ export function isAgent7777Enabled(userAgent: string, activateInElectronOnly: bo
 export const windowsElectron =
   isElectronUserAgent(navigator.userAgent) && navigator.platform.toLowerCase().startsWith("win")
 
-if (typeof window !== "undefined") await bootstrapDesktopApi(window)
+// Thin bridge to the embedding desktop shell; 7777 does not own a platform context provider.
+
+const desktopRpcPort =
+  typeof window !== "undefined" && isElectronUserAgent(navigator.userAgent) && !window.api
+    ? waitForDesktopRpcPort()
+    : undefined
+const desktopRpcClient = desktopRpcPort ? await import("@/runtime/platform/desktop-rpc-client") : undefined
+const desktopApi = desktopRpcPort && desktopRpcClient ? desktopRpcClient.createDesktopApi(desktopRpcPort) : undefined
+
+if (desktopApi && !window.api) window.api = desktopApi
+
+function waitForDesktopRpcPort() {
+  return new Promise<MessagePort>((resolve) => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.data !== "desktop-rpc-port") return
+      const port = event.ports[0]
+      if (!port) return
+      window.removeEventListener("message", onMessage)
+      resolve(port)
+    }
+    window.addEventListener("message", onMessage)
+  })
+}
 
 export function awaitDesktopInitialization() {
   return window.api?.awaitInitialization?.()
