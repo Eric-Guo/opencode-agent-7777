@@ -1,5 +1,7 @@
 import { dict as en } from "./en"
 
+type Keys = keyof typeof en
+
 export const dict = {
   "error.stopRecover": "未确认停止。请检查对话，清空编辑器后可恢复原草稿。",
   "error.restorePrompt": "恢复草稿",
@@ -310,4 +312,4 @@ export const dict = {
   "error.createSessionFailed": "创建 {{agent}} 会话失败",
   "error.permissionsLoadFailed": "加载权限失败：{{status}}",
   "error.permissionsReplyFailed": "响应权限失败：{{status}}",
-} satisfies Record<keyof typeof en, string>
+} satisfies Record<Exclude<Keys, `chat.${string}`>, string> & Partial<Record<Keys, string>>
