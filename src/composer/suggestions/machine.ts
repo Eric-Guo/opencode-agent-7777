@@ -1,10 +1,4 @@
-import type {
-  ComposerCapabilities,
-  ComposerHistoryEntry,
-  ComposerHistorySuggestion,
-  ComposerPersistedState,
-  ComposerSuggestion,
-} from "../types"
+import type { ComposerCapabilities, ComposerHistoryEntry, ComposerPersistedState, ComposerSuggestion } from "../types"
 import { isAttachment, promptText } from "../prompt-parts"
 
 export type ComposerMode = "normal" | "shell"
@@ -21,22 +15,14 @@ export type ComposerInteractionState = {
     | { readonly type: "context"; readonly query: string }
     | { readonly type: "command-inline"; readonly query: string }
     | { readonly type: "command-menu"; readonly query: string }
-    | {
-        readonly type: "history"
-        readonly query: string
-        readonly items: readonly ComposerHistorySuggestion[]
-        readonly cursor: number
-      }
   readonly drag: "idle" | "active"
-  readonly focus: "editor" | "command-search" | "history-search" | "external"
+  readonly focus: "editor" | "command-search" | "external"
   readonly activeContextID?: string
   readonly history: ComposerHistoryState
 }
 
 export type ComposerInteractionEvent =
   | { readonly type: "input.changed"; readonly value: string; readonly persist?: boolean }
-  | { readonly type: "history.open"; readonly items: readonly ComposerHistorySuggestion[]; readonly cursor: number }
-  | { readonly type: "history.dismiss" }
   | {
       readonly type: "history.step"
       readonly direction: "up" | "down"
@@ -74,7 +60,7 @@ export type ComposerInteractionCommand =
       readonly range?: { readonly start: number; readonly end: number }
     }
   | { readonly type: "popover.filter"; readonly popover: "command" | "context"; readonly query: string }
-  | { readonly type: "focus.editor"; readonly cursor?: number }
+  | { readonly type: "focus.editor" }
   | { readonly type: "focus.command-search" }
 
 export type ComposerEditorTransition = {
@@ -105,33 +91,11 @@ export function transitionComposer(
   if (event.type === "input.changed") {
     return inputChanged(state, event.value, event.persist !== false, persisted, capabilities)
   }
-  if (event.type === "history.open") {
-    if (!event.items.length || state.popover.type === "history") return unchanged(state)
-    return changed(
-      {
-        ...state,
-        popover: { type: "history", query: "", items: event.items, cursor: event.cursor },
-        focus: "history-search",
-      },
-      [],
-      true,
-    )
-  }
-  if (event.type === "history.dismiss") {
-    return state.popover.type === "history"
-      ? changed({ ...state, popover: { type: "closed" }, focus: "external" })
-      : unchanged(state)
-  }
   if (event.type === "history.step") return stepHistory(state, event)
-  if (event.type === "history.reset") {
-    if (state.popover.type === "history")
-      return changed({ ...state, history: IDLE_HISTORY, popover: { type: "closed" }, focus: "external" })
+  if (event.type === "history.reset")
     return state.history.type === "idle" ? unchanged(state) : changed({ ...state, history: IDLE_HISTORY })
-  }
   if (event.type === "owner.changed") return changed(createComposerInteractionState())
   if (event.type === "mode.synced") {
-    if (state.popover.type === "history")
-      return changed({ ...state, history: IDLE_HISTORY, popover: { type: "closed" }, focus: "external" })
     const popover = event.mode === "shell" ? { type: "closed" as const } : state.popover
     if (state.history.type === "idle" && (popover === state.popover || state.popover.type === "closed"))
       return unchanged(state)
@@ -154,16 +118,10 @@ export function transitionComposer(
             { type: "draft.setMode", mode: "shell" },
           ])
   }
-  if (event.type === "mode.normal") {
-    if (state.popover.type === "history" && selectComposerMode(persisted) !== "normal") {
-      return changed({ ...state, history: IDLE_HISTORY, popover: { type: "closed" }, focus: "external" }, [
-        { type: "draft.setMode", mode: "normal" },
-      ])
-    }
+  if (event.type === "mode.normal")
     return selectComposerMode(persisted) === "normal"
       ? unchanged(state)
       : changed({ ...state, history: IDLE_HISTORY }, [{ type: "draft.setMode", mode: "normal" }])
-  }
   if (event.type === "drag.enter")
     return state.drag === "active" ? unchanged(state) : changed({ ...state, drag: "active" })
   if (event.type === "drag.leave") return state.drag === "idle" ? unchanged(state) : changed({ ...state, drag: "idle" })
@@ -173,17 +131,6 @@ export function transitionComposer(
     return changed({ ...state, activeContextID: state.activeContextID === event.id ? undefined : event.id })
   }
   return state.focus === "external" ? unchanged(state) : changed({ ...state, focus: "external" })
-}
-
-function contextQuery(before: string, open: boolean, prompt?: ComposerPersistedState["prompt"]) {
-  const start = before.lastIndexOf("@")
-  if (start < 0 || (start > 0 && !/\s/.test(before.charAt(start - 1)))) return
-  // Backspacing the space after an inserted session must not reopen its search.
-  if (prompt?.some((part) => part.type === "session" && part.start <= start && part.end > start)) return
-  const query = before.slice(start + 1)
-  if (!/\s/.test(query)) return query
-  // Only extend an open title search across single spaces.
-  if (open && /^\S+(?: \S+)* ?$/.test(query)) return query
 }
 
 function inputChanged(
@@ -200,9 +147,9 @@ function inputChanged(
       { type: "draft.setText", value: "" },
     ])
   }
-  const before = value.slice(0, persisted.cursor ?? value.length)
-  const query = contextQuery(before, state.popover.type === "context", persist ? undefined : persisted.prompt)
-  if (capabilities.context !== false && query !== undefined) {
+  const context = value.slice(0, persisted.cursor ?? value.length).match(/(?:^|\s)@([^\s@]*)$/)
+  if (capabilities.context !== false && context) {
+    const query = context[1] ?? ""
     return changed({ ...state, popover: { type: "context", query }, focus: "editor" }, [
       ...setText,
       { type: "popover.filter", popover: "context", query },
@@ -248,10 +195,6 @@ function openContext(state: ComposerInteractionState): ComposerEditorTransition 
 
 function queryChanged(state: ComposerInteractionState, query: string): ComposerEditorTransition {
   if (state.popover.type === "closed") return unchanged(state)
-  if (state.popover.type === "history") {
-    if (state.popover.query === query) return unchanged(state)
-    return changed({ ...state, popover: { ...state.popover, query } })
-  }
   const popover = state.popover.type === "context" ? "context" : "command"
   return changed({ ...state, popover: { ...state.popover, query } }, [{ type: "popover.filter", popover, query }])
 }
@@ -261,15 +204,6 @@ function suggestionSelected(
   item: ComposerSuggestion,
   persisted: ComposerPersistedState,
 ): ComposerEditorTransition {
-  if (item.kind === "history") {
-    if (state.popover.type !== "history" || !state.popover.items.includes(item)) return unchanged(state)
-    return changed(
-      { ...state, popover: { type: "closed" }, focus: "editor", history: IDLE_HISTORY },
-      [{ type: "history.apply", entry: item.history, position: "end" }],
-      true,
-    )
-  }
-  if (state.popover.type === "history") return unchanged(state)
   const current = promptText(persisted.prompt)
   const commands: ComposerInteractionCommand[] = []
   if (item.kind === "command") {
@@ -296,15 +230,7 @@ function keyDown(
   event: Extract<ComposerInteractionEvent, { type: "key.down" }>,
   mode: ComposerMode,
 ): ComposerEditorTransition {
-  const cancel = event.ctrl && event.key.toLowerCase() === "g"
-  if (state.popover.type === "history" && (event.key === "Escape" || cancel)) {
-    return changed(
-      { ...state, popover: { type: "closed" }, focus: "editor" },
-      [{ type: "focus.editor", cursor: state.popover.cursor }],
-      true,
-    )
-  }
-  if (cancel) {
+  if (event.ctrl && event.key.toLowerCase() === "g") {
     if (state.popover.type === "closed") return unchanged(state)
     return changed({ ...state, popover: { type: "closed" }, focus: "editor" }, [{ type: "focus.editor" }], true)
   }

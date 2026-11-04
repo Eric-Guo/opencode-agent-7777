@@ -7,29 +7,23 @@ import {
   transitionQuestion,
   type QuestionEvent,
   type QuestionPromptQuestion,
-  type QuestionState,
 } from "./question-machine"
-import type { QuestionDraftHandle } from "./question-drafts"
 
 export type { QuestionPromptQuestion } from "./question-machine"
 
 export function createQuestionState(input: {
   questions: () => readonly QuestionPromptQuestion[]
   responding: () => boolean
-  draft?: QuestionDraftHandle
   onReply: (answer: Record<string, string | string[]>) => void
   onFocus: (index: number) => void
 }) {
-  const [state, setState] = createSignal<QuestionState>({ ...createQuestionDraft(), ...input.draft?.initial })
+  const [state, setState] = createSignal(createQuestionDraft())
   const question = createMemo(() => input.questions()[state().tab])
   const answer = () => questionAnswer(state())
   const send = (event: QuestionEvent) => {
     if (input.responding()) return
-    const previous = state()
-    const next = transitionQuestion(previous, event, input.questions())
+    const next = transitionQuestion(state(), event, input.questions())
     setState(next.state)
-    if (next.state.tab !== previous.tab || next.state.answers !== previous.answers)
-      input.draft?.save({ tab: next.state.tab, answers: next.state.answers })
     if (next.focus) input.onFocus(next.state.focus)
     if (next.reply) input.onReply(next.reply)
   }

@@ -1,8 +1,13 @@
 import { batch, untrack, type Accessor } from "solid-js"
 import type { SetStoreFunction, Store } from "solid-js/store"
-import type { ComposerPersistedState, ComposerPrompt } from "../types"
+import type {
+  ComposerAgentPart,
+  ComposerFilePart,
+  ComposerSkillPart,
+  ComposerPersistedState,
+  ComposerPrompt,
+} from "../types"
 import {
-  type MentionPart,
   insertPromptMention,
   insertPromptText,
   promptLength,
@@ -74,20 +79,10 @@ export function createComposerEditorActions(input: ComposerStateStoreInput, onCh
       clearRetry()
       onChange?.()
     },
-    updateComment(key: string, value: string) {
-      const comment = value.trim() || undefined
-      const items = untrack(() => store().context.items)
-      const index = items.findIndex((item) => item.key === key)
-      const item = items[index]
-      if (!item || (item.comment?.trim() || undefined) === comment) return
-      if (item.type === "file" && (!comment || !item.comment?.trim())) return
-      batch(() => {
-        setStore()("context", "items", index, "comment", comment)
-        clearRetry()
-      })
-      onChange?.()
-    },
-    addMention(mention: MentionPart, range?: { start: number; end: number }) {
+    addMention(
+      mention: ComposerFilePart | ComposerAgentPart | ComposerSkillPart,
+      range?: { start: number; end: number },
+    ) {
       const text = promptText(store().prompt)
       const end = range?.end ?? store().cursor ?? text.length
       const start = range?.start ?? text.slice(0, end).lastIndexOf("@")

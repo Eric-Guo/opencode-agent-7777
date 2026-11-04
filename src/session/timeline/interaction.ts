@@ -2,14 +2,9 @@ import { createAutoScroll } from "@opencode/ui/hooks"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@opencode/ui/scroll-view"
 import { createEffect, on, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createTimelineCursor } from "./cursor"
 import { BOTTOM_THRESHOLD, isAwayFromEnd, timelineScrollAction, type TimelinePosition } from "./machine"
 
-export function createSessionTimelineInteraction(input: {
-  identity: Accessor<unknown>
-  revertBoundary: Accessor<string | undefined>
-  windowStart: Accessor<string | undefined>
-}) {
+export function createSessionTimelineInteraction(input: { identity: Accessor<unknown> }) {
   const [state, setState] = createStore({
     scroller: undefined as HTMLElement | undefined,
     content: undefined as HTMLElement | undefined,
@@ -25,35 +20,24 @@ export function createSessionTimelineInteraction(input: {
   const updateJump = (current?: TimelinePosition) =>
     setState("jump", follow.userScrolled() && isAwayFromEnd(current ?? readPosition()))
   const resume = () => {
-    cursor.clear()
     readerInteracted = false
     follow.resume()
     position = readPosition()
   }
-
-  const scrollToMatch = (top: number) => {
+  const jumpToMessage = (id: string) => {
     const el = state.scroller
-    if (!el) return
-    cursor.clear()
+    const row = el?.querySelector<HTMLElement>(`[data-timeline-row="UserMessage"][data-message-id="${CSS.escape(id)}"]`)
+    if (!el || !row) return
     readerInteracted = true
     follow.pause()
     // Only move the transcript. The embedding page can have a scroll container of its own.
-    el.scrollTop = top
+    el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop
     follow.handleScroll()
+    el.focus({ preventScroll: true })
     position = readPosition()
     updateJump(position)
   }
-
-  // A navigation key can arrive before the scroll event. Check for movement in both paths.
-  const checkScroll = () => {
-    const current = readPosition()
-    if (Math.abs(current.top - position.top) > 0.5) cursor.clear()
-    return current
-  }
-  const cursor = createTimelineCursor({ viewport: state, checkScroll, scrollTo: scrollToMatch, resume })
-
   createEffect(on(input.identity, resume))
-  createEffect(on([input.revertBoundary, input.windowStart], cursor.clear, { defer: true }))
 
   // createAutoScroll observes both elements and pins in the resize delivery. While reading,
   // content or composer growth can reveal Jump to latest without a viewport scroll event.
@@ -76,7 +60,7 @@ export function createSessionTimelineInteraction(input: {
   return {
     scroller: () => state.scroller,
     scroll: state,
-    actions: { resume, jumpToMessage: cursor.jumpToMessage, navigateMessage: cursor.navigateMessage, scrollToMatch },
+    actions: { resume, jumpToMessage },
     view: {
       markInput: () => {
         readerInteracted = true
@@ -101,7 +85,7 @@ export function createSessionTimelineInteraction(input: {
       },
       onScroll: () => {
         const previous = position
-        position = checkScroll()
+        position = readPosition()
         const action = timelineScrollAction({
           previous,
           current: position,

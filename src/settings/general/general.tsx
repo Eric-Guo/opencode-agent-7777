@@ -2,7 +2,6 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { useSettings } from "../model"
 import { TimelineDetailControl } from "../timeline-detail"
 
@@ -20,7 +19,8 @@ export function SettingsGeneral() {
     ))
   }
   const title = () => language.t("settings.general.row.followUpBehavior.title")
-  const keybind = () => (usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter")
+  const keybind = () =>
+    typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform) ? "⌘↵" : "Ctrl+Enter"
   return (
     <Menu gutter={4} placement="bottom-end" modal={false}>
       <Menu.Trigger
@@ -46,10 +46,10 @@ export function SettingsGeneral() {
               }}
             >
               <Menu.RadioItem value="queue" closeOnSelect>
-                {language.t("ui.promptInput.queue")}
+                {language.t("settings.general.row.followUpBehavior.queue")}
               </Menu.RadioItem>
               <Menu.RadioItem value="steer" closeOnSelect>
-                {language.t("ui.promptInput.steer")}
+                {language.t("settings.general.row.followUpBehavior.steer")}
               </Menu.RadioItem>
             </Menu.RadioGroup>
           </Menu.Group>

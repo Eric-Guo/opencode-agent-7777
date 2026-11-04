@@ -4,11 +4,8 @@ import { ThemeProvider } from "@opencode/ui/theme/context"
 import { createStore } from "solid-js/store"
 import { Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
-import { LanguageProvider, UiI18nBridge } from "../src/runtime/i18n/language"
 import { QuestionPrompt } from "../src/session/requests/question-prompt"
-import { SessionPermissionDock } from "../src/session/requests/session-permission-dock"
-import { WebSearchFixture } from "./websearch.fixture"
-
+import { PermissionPrompt } from "../src/session/requests/permission-prompt"
 export const Question = {
   render: () => {
     const [state, setState] = createStore({ request: 1, responding: false, result: "", dismissed: 0 })
@@ -50,7 +47,6 @@ export const Question = {
                 { key: "notes", question: "Any notes?", options: [] },
               ]}
               progress={(current, total) => `${current} of ${total} questions`}
-              toggleLabel={(collapsed) => (collapsed ? "Expand question" : "Collapse question")}
               responding={state.responding}
               onReply={(answer) => setState("result", JSON.stringify(answer))}
               onReject={() => setState("dismissed", (count) => count + 1)}
@@ -86,13 +82,10 @@ export const Permission = {
           />
           Details
         </label>
-        <SessionPermissionDock
-          request={{
-            id: "permission",
-            sessionID: "session",
-            action: state.details ? "bash" : "fixture-unknown",
-            resources: state.details ? ["npm publish --tag canary", "packages/*"] : [],
-          }}
+        <PermissionPrompt
+          title="Permission required"
+          description={state.details ? "Allow this command to run?" : undefined}
+          resources={state.details ? ["npm publish --tag canary", "packages/*"] : []}
           responding={state.responding}
           onDecide={(response) => setState("result", response)}
         />
@@ -104,20 +97,11 @@ export const Permission = {
 
 const root = document.getElementById("oc-agent")
 
-const prompt = new URLSearchParams(location.search).get("prompt")
 if (root) {
   render(
     () => (
       <ThemeProvider>
-        {prompt === "websearch" ? (
-          <WebSearchFixture />
-        ) : prompt === "permission" ? (
-          <LanguageProvider locale="en">
-            <UiI18nBridge>{Permission.render()}</UiI18nBridge>
-          </LanguageProvider>
-        ) : (
-          Question.render()
-        )}
+        {new URLSearchParams(location.search).get("prompt") === "permission" ? Permission.render() : Question.render()}
       </ThemeProvider>
     ),
     root,

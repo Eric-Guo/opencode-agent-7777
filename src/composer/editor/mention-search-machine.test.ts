@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   INITIAL_MENTION_SEARCH_STATE,
-  selectMentionItems,
+  selectMentionFiles,
   selectMentionSearchStatus,
   transitionMentionSearch,
   type MentionSearchState,
@@ -9,7 +9,7 @@ import {
 
 const owner = Object.freeze({})
 const items = Object.freeze([{ id: "file:src.ts", kind: "file" as const, label: "src.ts" }])
-const changed = (state: MentionSearchState<(typeof items)[number]>, query = "src", target: unknown = owner) =>
+const changed = (state: MentionSearchState, query = "src", target: unknown = owner) =>
   transitionMentionSearch(state, { type: "context.changed", owner: target, query })
 const started = () => {
   const state = changed(INITIAL_MENTION_SEARCH_STATE).state
@@ -30,10 +30,10 @@ test("replacement debounces cancel earlier attempts and settled rows belong to o
   const loading = transitionMentionSearch(next.state, { type: "debounce.fired", attempt: 2, owner })
   expect(loading.effects).toEqual([{ type: "search", attempt: 2, owner, query: "next" }])
   const ready = transitionMentionSearch(loading.state, { type: "resolved", attempt: 2, owner, items })
-  expect(selectMentionItems(ready.state, owner, "next")).toEqual([{ id: "file:src.ts", kind: "file", label: "src.ts" }])
-  expect(selectMentionItems(ready.state, {}, "next")).toEqual([])
-  expect(selectMentionItems(ready.state, owner, "src")).toEqual([])
-  expect(selectMentionItems(changed(ready.state, "new").state, owner, "new")).toEqual([])
+  expect(selectMentionFiles(ready.state, owner, "next")).toEqual([{ id: "file:src.ts", kind: "file", label: "src.ts" }])
+  expect(selectMentionFiles(ready.state, {}, "next")).toEqual([])
+  expect(selectMentionFiles(ready.state, owner, "src")).toEqual([])
+  expect(selectMentionFiles(changed(ready.state, "new").state, owner, "new")).toEqual([])
   expect(ready.effects).toEqual([{ type: "cancel", attempt: 2 }])
   expect(INITIAL_MENTION_SEARCH_STATE).toEqual({ status: "closed", issued: 0 })
   expect(Object.isFrozen(INITIAL_MENTION_SEARCH_STATE)).toBe(true)
@@ -45,7 +45,7 @@ test.each(["failed", "timed-out"] as const)(
     const loading = started()
     const result = transitionMentionSearch(loading, { type, attempt: 1, owner })
     expect(selectMentionSearchStatus(result.state, owner, "src")).toBe("failed")
-    expect(selectMentionItems(result.state, owner, "src")).toEqual([])
+    expect(selectMentionFiles(result.state, owner, "src")).toEqual([])
     expect(result.effects).toEqual([{ type: "cancel", attempt: 1 }])
     expect(transitionMentionSearch(result.state, { type: "resolved", attempt: 1, owner, items }).state).toBe(
       result.state,
@@ -69,7 +69,7 @@ test("empty queries, owner replacement, closing and disposal retire pending work
   const empty = changed(next.state, "", replacement)
   expect(empty.effects).toEqual([{ type: "cancel", attempt: 2 }])
   expect(selectMentionSearchStatus(empty.state, replacement, "")).toBe("ready")
-  expect(selectMentionItems(empty.state, replacement, "")).toEqual([])
+  expect(selectMentionFiles(empty.state, replacement, "")).toEqual([])
   for (const type of ["context.closed", "disposed"] as const) {
     const result = transitionMentionSearch(loading, { type })
     expect(result.effects).toEqual([{ type: "cancel", attempt: 1 }])

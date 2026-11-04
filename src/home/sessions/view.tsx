@@ -1,9 +1,8 @@
-import type { SessionInfo } from "@opencode/client/promise"
 import { Icon } from "@opencode/ui/icon"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { createMemo, For, onCleanup, onMount, Show, type JSX } from "solid-js"
+import { TextInput } from "@opencode/ui/text-input"
+import { createMemo, For, onCleanup, onMount, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { PickerSearchField } from "@/shell/commands/picker-search-field"
 import type { HomeSessionsController } from "./controller"
 import { groupSessions, recentSessionDescription, recentSessionTitle } from "./records"
 import type { HomeSessionSearchController } from "./search"
@@ -11,7 +10,6 @@ import type { HomeSessionSearchController } from "./search"
 export function HomeSessionsView(props: {
   sessions: HomeSessionsController
   search: HomeSessionSearchController
-  row?: (session: SessionInfo, option: JSX.Element) => JSX.Element
   fallbackTitle: string
 }) {
   const language = useLanguage()
@@ -45,8 +43,9 @@ export function HomeSessionsView(props: {
 
   return (
     <div data-component="home-sessions">
-      <PickerSearchField
+      <TextInput
         ref={input}
+        type="text"
         role="combobox"
         aria-label={language.t("home.sessions.search.placeholder")}
         aria-controls={navigation.listID}
@@ -54,11 +53,20 @@ export function HomeSessionsView(props: {
         aria-autocomplete="list"
         aria-activedescendant={navigation.activeID()}
         value={props.search.query.value()}
-        onQuery={props.search.query.input}
         placeholder={language.t("home.sessions.search.placeholder")}
+        autocomplete="off"
+        spellcheck={false}
         class="w-full"
         appearance="large"
         leadingIcon={<Icon name="magnifying-glass" size="small" />}
+        showClearButton={!!props.search.query.value()}
+        clearIcon="close"
+        clearLabel={language.t("common.clear")}
+        onClearClick={() => {
+          props.search.query.input("")
+          input.focus()
+        }}
+        onInput={(event) => props.search.query.input(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
           if (event.key === "Enter" && event.repeat) {
@@ -88,7 +96,7 @@ export function HomeSessionsView(props: {
               <For each={group.sessions}>
                 {(session) => {
                   const id = session.id
-                  const option = (
+                  return (
                     <button
                       id={navigation.optionID(session)}
                       type="button"
@@ -96,7 +104,7 @@ export function HomeSessionsView(props: {
                       aria-selected={active() === id}
                       disabled={props.sessions.session.switching()}
                       tabIndex={-1}
-                      class="block w-full min-w-0 flex-1 rounded-md px-2 py-1.5 text-start text-[13px] leading-5 text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline disabled:opacity-55"
+                      class="block w-full rounded-md px-2 py-1.5 text-start text-[13px] leading-5 text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline disabled:opacity-55"
                       classList={{
                         "bg-v2-overlay-simple-overlay-hover": active() === id,
                       }}
@@ -112,7 +120,6 @@ export function HomeSessionsView(props: {
                       </span>
                     </button>
                   )
-                  return props.row?.(session, option) ?? option
                 }}
               </For>
             </div>
