@@ -6,178 +6,112 @@
 See [component ownership and reuse](../AGENTS.md#ui-component-ownership-and-reuse) for the rules on adding
 or moving code and the [README parity review](../README.md#code-layout-parity-review) for detailed contracts.
 
-The renderer currently uses these public OpenCode packages.
-
-| Package | Shared responsibility |
-| --- | --- |
-| `@opencode/client` | Server APIs, data stores, catalogs, events and context usage |
-| `@opencode/schema` | Session messages, skills and token totals |
-| `@opencode/session-ui` | Timeline, Markdown, prompt shell, cards, message picker rows, review and context views |
-| `@opencode/ui` | Controls, dialogs, navigation, scrolling, motion, translations and theme |
-| `@opencode/util` | Paths, session references, titles, IDs, encoding and cancellation |
-| `@opencode/gui-plugins` | Context usage ring |
-| `@opencode/thape` | Desktop bootstrap and renderer types |
-
 ## Shared and local boundaries
 
-Paths are relative to [src/](../src/). Related files are grouped by directory.
+| Public package | Reused responsibility |
+| --- | --- |
+| `@opencode/client` | Data, catalogs, APIs, transport types and context-usage selection |
+| `@opencode/session-ui` | Timeline, attachment/comment cards, line-selection types, `DockPrompt`, `SessionReview`, context viewers |
+| `@opencode/ui`, `@opencode/util` | Controls, typeahead navigation, context ring/tooltip, image previews, touch visibility, scrolling, i18n, paths and titles |
 
-### Runtime, synchronization and persistence
+Timeline charts use the public `MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`.
+Shared Markdown owns fence completion, source copying and block disposal. The 7777 renderer handles ECharts
+options, chart controls and resizing in timeline text parts. Its former timeline-wide DOM observer is removed.
+The local `session/timeline/projection.ts` supplies stable message and content objects to the public
+`SessionTimeline`, which owns row projection. A text delta updates Chinese-parenthesized URL formatting
+for the affected assistant text part while preserving the source text.
 
-- [runtime/server/runtime.ts](../src/runtime/server/runtime.ts) owns one session activation, its subscriptions
-  and pending reads. `data.ts` adapts the client's `createData` store. The caches in `runtime/server/global-sync/`
-  reconcile HTTP receipts, inbox snapshots and streamed updates before publishing them together.
-- `runtime/server/load-machine.ts` handles startup and session switches. `refresh-machine.ts` combines refreshes.
-  A confirmed missing session opens its saved draft. A temporary lookup failure offers Retry and keeps the tab record.
-- `runtime/server/request-queue-machine.ts` schedules eligible requests in arrival order. `request-queue.ts` handles
-  fetch and cancellation. `read-client.ts` and `operation.ts` enforce deadlines through response decoding.
-  `runtime/server/server-sync/` handles stream activity, reconnects and backoff separately from queued requests.
-- [runtime/persistence/](../src/runtime/persistence/) owns synchronous storage, draft files and tab-specific keys.
-  `runtime/server/persistence.ts` defines the model preference schemas. Readers preserve compatible legacy values.
+Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
+and history share one text/mention builder; DOM clipboard and caret behavior stay in `composer/editor/dom.ts`.
+Editor DOM synchronization follows `composer/editor/{dom,machine}.ts`: matching text and mentions retain their
+nodes during attachment-only updates, preserving the caret and native undo/redo. In-place store edits remain
+reactive; local blank-line echoes and later explicit clears are separate transitions. Compact mention metadata
+refreshes without replacing matching nodes. The rendered contract lives in `component-tests/composer.spec.ts`.
+The shared `createAutoScroll` hook owns timeline pinning on content and viewport resize. The local interaction adapter uses `session/timeline/machine.ts` to
+distinguish an initial layout adjustment from reader input and tracks jump-button visibility while paused.
+The README documents the local runtime/cache, desktop schemas, request widgets, context details and dialog lifecycle.
+`QuestionPrompt` and `PermissionPrompt` stay package-local; only their shell and styles come from `session-ui`.
+Question requests follow `session/requests/question-{state,keys}.ts`: request-owned answer transitions and DOM-free
+keyboard decisions are separate from rendering. The compact state controller replaces parallel answer arrays and
+repeated custom-answer/navigation logic; fresh requests, payloads, focus and keyboard behavior are preserved.
+Composer catalog projection stays in `composer/suggestions/catalog-compact.ts`: local/server commands share
+one row builder, and context/file mentions are independent of runtime wiring. Attachment IDs reuse public
+`@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.
+Suggestion, model and recent-session popups reuse public `@opencode/ui/menu-scroll`, following the main app's
+menu-scroll boundary. Local adapters retain height limits, viewport padding, keyboard reveal and search behavior.
+The composer editor keeps native scrolling; the timeline retains `ScrollView` for its custom thumb and keyboard navigation.
+The OpenCode composer catalog adapter is removed on `nexus_backend`; composer browser tests supply local suggestion
+fixtures without the deleted runtime or catalog modules. Its catalog loading/retry test is removed with the feature.
+The retained composer suggestions and recent-session picker use shared `createTypeahead`. The composer supplies only
+selectable rows and retains its compact shortcut mapping, IME handling, query resets, focus and draft effects.
+Its local suggestion machine no longer duplicates active-row state or wrapping; rendered keyboard, catalog-refresh
+and command-menu contracts live in `component-tests/composer.spec.ts`.
+Mention search follows local `composer/editor/mention-search-machine.ts` and `interaction.ts`, matching the main
+app's machine/driver boundary without session search. File reads debounce for 150 ms and have a ten-second deadline
+covering decoding. Query, menu, draft/session and server/directory/data-source changes cancel prior work; closing
+and reopening the same query starts fresh. Attempt and owner checks reject late responses. The shared filtered
+list receives synchronous rows, so skills, agents and recent entries filter immediately while stale file results
+stay hidden. Failures retain local rows and the existing empty-list error copy. The retained browser fixture forwards caller
+cancellation; the obsolete OpenCode file adapter remains removed, and Nexus production does not enable file mentions.
+Composer mode and history recall follow local `composer/suggestions/machine.ts` and
+`composer/editor/interaction.ts` boundaries. The persisted draft is the sole mode owner. Pure transitions own
+idle/browsing history, entry selection and restoration; one immutable signal snapshot replaces store merges.
+The driver retains DOM checks, metadata, cloning and caret placement. Compact history remains separate from
+popovers and permits continued browsing after an edit. Session and draft-scope changes retire recall, including
+same-session replacements without attachment configuration. Commands, history, model dismissal and attachments
+share one cancellable focus frame with editor/session/scope checks; typing and disposal retire pending callbacks.
+Existing shortcuts, attachment restoration, shell gates and persisted formats are preserved.
+The model picker reads the integration catalog only when open with an OpenAI model selected. A Solid resource
+tracks refreshes and discards superseded results.
+The language adapter reuses the public UI template formatter and parameter type for ordinary, plural and synchronous
+translations. `runtime/i18n/language.tsx` also owns `UiI18nBridge`, following the main app's language boundary;
+`app.tsx` only composes providers. Compact locale detection, storage and eager English/Chinese dictionaries stay local.
 
-### History, timeline and scrolling
+Recent-session loading follows `home/sessions/{index,queries,load-machine,search-machine}.ts` and the main app's 30-second deadline.
+The search machine filters Nexus pages by title or ID and deduplicates results. The loader enforces one deadline per visible page.
+The query driver owns search debounce and cancellation. The load machine keeps the query, visible rows and cursor
+for **Retry**, and rejects late responses after a timeout, close or query replacement.
 
-- [session/timeline/controller-projection.ts](../src/session/timeline/controller-projection.ts) applies the revert
-  boundary and counts user prompts and shell invocations. `runtime/server/global-sync/session-history.ts` uses
-  that same projection to fetch older pages until the visible window is full or history runs out.
-- `shell/routes/session-ui-provider.tsx` supplies data, Markdown, charts, workspace images and shell output to
-  the main timeline and read-only transcripts. `session/timeline/message-timeline-compact.tsx` passes display
-  messages and preferences to `SessionTimeline`. Context inspection and export keep the original message text.
-- `session/timeline/machine.ts` distinguishes reader input from layout changes. `interaction.ts` handles keyboard
-  navigation, nested scrolling and **Jump to latest**. The shared `createAutoScroll` hook owns pause and follow.
-  `cursor-machine.ts` steps through delivered prompts. `navigation-keys.ts` limits the shortcuts to the header
-  and transcript, leaving other editors, nested controls and the embedding host in control of their keys.
-- `session/timeline/search-bar.tsx` uses the shared text input and icon buttons for **Find in conversation**.
-  `search-ranges.ts` searches rendered prompts and answers in the mounted nine-dialog window. Each transcript's
-  `search-controller.ts` owns its highlights and focus. `search-machine.ts` keeps the active occurrence as
-  streamed Markdown replaces text nodes. Find and Jump share the main viewport's scroll handling.
-- `session/timeline/turn-diffs.ts` loads and caches changed files for finished turns while the preference is enabled.
-  Shared rows render counts, patches and Retry. Disabling the preference or leaving the session cancels reads.
+Attachment preparation follows local `composer/attachments/{preparation-machine,preparation}.ts`, using the main
+app's upload machine/driver separation without adopting server uploads or a global upload service. Picker, paste,
+drop and input gestures capture draft ownership before work begins. Reset/restoration, navigation and disposal
+retire pending reads; completed files and ordinary edits retain the existing compact draft rules. A 60-second
+inactivity deadline begins after selection and renews after each processed file. Send and alternate delivery wait
+for all preparation, with a public `Loader` and cancellation control; typing and Stop remain available. Native
+picker tokens are released once, even for late selections, and cleanup does not block sending. Inline formats,
+filtering, duplicate detection, RPC schemas and persistence stay local and unchanged. Tests cover stale results,
+partial failures, cancellation, timeout/retry, send admission, caret preservation and native undo/redo.
 
-### Composer, suggestions and attachments
-
-- [composer/prompt.ts](../src/composer/prompt.ts) and `composer/prompt-parts.ts` convert drafts and messages,
-  preserving mention offsets, files and cards. `composer/editor/dom.ts` and `machine.ts` retain matching editor
-  nodes during attachment updates so the caret and native undo history survive.
-- `composer/suggestions/machine.ts` and `composer/editor/interaction.ts` coordinate shortcuts, shared typeahead,
-  prompt recall and focus. The persisted draft owns the mode. `suggestion-popover.tsx` uses shared menu scrolling
-  and previews history entries without replacing the draft.
-- `composer/client-slash-command.ts` resolves server precedence and availability for suggestions and submission.
-  `composer/card-comment-machine.ts` scopes an edit to one draft and card key. `editor/card-comment.tsx`
-  uses the shared popover and line comment editor for optional quote notes and required file comments.
-- `composer/editor/mention-search.ts` runs independent file and session searches. A bare **@** uses recent sessions.
-  The catalog offers up to five other unarchived root sessions in the directory. Submission uses the stored session ID.
-- `composer/attachments/preparation.ts` ties picker, paste and drop reads to the originating draft. Users can
-  keep typing or cancel while Send waits. `runtime/persistence/drafts.ts` stores inline data and reads older drafts.
-- `session/composer/todos.ts` selects the latest completed `todowrite` in the visible history. `region.tsx` checks
-  the directory's `experimental.todo` setting for unfinished plans while the session works. `todo-pill.tsx`
-  shows progress and a read-only task list with the shared popover and menu scroll controls.
-
-See [Composer History and Follow-ups](../README.md#composer-history-and-follow-ups) for editing and delivery shortcuts.
-
-### Submission, queue and history actions
-
-- `composer/machine.ts` and `composer/submit.ts` capture the send target. Either HTTP or a matching server event
-  can confirm acceptance. History records the prompt once. `composer/retry.ts` reuses the request ID on explicit
-  retry of an unchanged restored prompt. An uncertain result triggers reconciliation without an automatic resend.
-- [session/composer/queue-machine.ts](../src/session/composer/queue-machine.ts) and `queue.ts` coordinate pending
-  transcript actions and the queue panel. Queue Undo merges into the latest draft only after confirmed cancellation.
-  Delete leaves the draft alone.
-- `session/composer/queue-panel-machine.ts` maps pointer and keyboard moves to the order captured at pickup.
-  `queue-edit.ts` replaces the affected suffix and checks delivery and inbox state after a partial failure.
-  Cancelling an edit restores the previous draft.
-- `session/revert.ts` and `session/fork.ts` share prompt reconstruction. The cache retains reverted messages for
-  Redo. Fork protects intervening draft edits. Jump, prompt shortcuts, Fork, review and compaction eligibility use
-  `session/session-domain.ts` to select delivered prompts within the visible window.
-- `session/commands/compact.ts` guards manual compaction while Redo is available and tracks admission through
-  `machine.ts`. The shared client owns the inbox receipt and uses the session's server model. `runtime/server/data.ts`
-  bounds the request to the active session. An uncertain response triggers a refresh without a second write.
-
-See [Undo and Redo](../README.md#undo-and-redo) and [Fork from here](../README.md#fork-from-here) for availability
-and draft replacement rules.
-
-### Requests and notifications
-
-- [session/requests/](../src/session/requests/) keeps permission and question widgets local and uses the shared
-  `DockPrompt` shell. `session-request-tree.ts` and `request-ancestry.ts` route descendant requests even when a
-  parent is missing from Recent sessions. Session requests take priority over directory-wide forms.
-- `list-machine.ts` and `reply-machine.ts` reconcile pending reads, events and replies by request and attempt.
-  An older list cannot reopen a settled request or clear an active reply.
-- `question-machine.ts` tracks picks and custom answers independently. `question-state.ts` and `question-keys.ts`
-  handle focus, replies and shortcuts. `question-drafts.ts` restores unfinished answers after a session switch.
-- `websearch-machine.ts` tracks consent and provider selection. `elicitation-controller.ts` retains MCP form edits.
-  Its machine shares condition evaluation with provider sign-in through `runtime/server/form-conditions.ts`.
-- `shell/notifications/` deduplicates permission alerts, tries desktop delivery first and checks that the request
-  still belongs to the active session tree before sending a delayed notification.
-
-### Session navigation, references and transfers
-
-- [home/sessions/](../src/home/sessions/) combines title search, exact ID lookup and cursor pagination.
-  The background list and picker share directory matching. Retry keeps the current query and rows.
-- `session/header/session-options.tsx` shares actions between the header and recent rows. `session/commands/`
-  owns rename, title regeneration, deletion and export. Jump and Fork use a common `message-picker.tsx` with
-  public search controls and message row helpers.
-- `shell/routes/session-reference-lookup.ts` resolves titles outside the recent list and honors newer renames
-  or removals. `session-transcript-model.ts` verifies the direct parent for tasks and the directory and archive
-  state for references. Each viewer follows its own session while the parent composer stays mounted.
-- `shell/commands/scoped-dialog.ts` closes the matching dialog when its owner retires. The shared dialog stack
-  restores focus. A nested viewer or provider dialog can close without dismissing its parent.
-- `home/sessions/import-session.ts` imports JSON into the directory selected when the picker opened.
-  `session/commands/export-session.tsx` exports the full saved transcript for the original target across navigation.
-
-See [Recent Sessions](../README.md#recent-sessions), [Session references](../README.md#session-references)
-and [Subagent transcripts](../README.md#subagent-transcripts).
-
-### Models, providers and settings
-
-- [providers/catalog/providers.ts](../src/providers/catalog/providers.ts) indexes directory catalogs for the
-  picker and timeline. Historical model labels remain available even when the provider is disabled.
-- `providers/models/configured.ts` resolves saved, source and server defaults. `selection-machine.ts` chooses
-  the model and variant together for the current scope. Visibility controls picker results and cycling.
-- `providers/models/select-dialog.tsx` uses shared search and popover controls. When enabled, `manage.tsx` groups
-  providers and opens `providers/connect/` for sign-in. `manage.css` owns manager styles. The picker uses
-  `@opencode/ui/model-search` for matching. Provider artwork and external links use the public UI components
-  `OpenCodeLogo` and `ExternalLink`. `settings/providers/` targets saved accounts by credential ID.
-- `settings/timeline-detail.tsx` uses the shared timeline presets and category controls built with public UI
-  components. `settings/model.tsx` keeps the optional detail configuration separate from the original Thinking
-  and tool expansion preferences. The header shortcuts update the active configuration. The same model persists
-  code wrapping, changed files and follow-up behavior. See
-  [Model Selector Defaults](model-defaults.md) for deployment configuration and visibility rules.
-
-### Review, context and embedding
-
-- [review/model.ts](../src/review/model.ts) reads the latest turn, an inclusive prompt range, or a working-tree,
-  branch or committed diff. `review/machine.ts` selects refreshes. For VCS comparisons, the driver combines
-  file events from the same directory over 100 ms. `SessionReview` renders bounded patches with three context lines.
-  `review/comment.ts` maps both sides of a patch to original lines. Comments and answer quotes become draft cards.
-- `context/model.ts` calculates token usage. `context/dialog-compact.tsx` shares that result and the formatted
-  session cost with the header and inspector. `context/indicator.tsx` renders the plugin ring. `context/tab.tsx`
-  counts the loaded records and uses `context/format.ts` for localized dates and numbers. Raw messages use
-  the shared sticky accordion header and `@opencode/session-ui/raw-message-file` for JSON, filenames and cache keys.
-  Inspection and export stay scoped to the session that opened the dialog.
-- `runtime/i18n/language.tsx` bridges the shared UI dictionaries and local English and Chinese translations.
-  `runtime/platform/platform-bridge.ts` initializes desktop integration. `entry.tsx` mounts into the host element.
-- `tailwind-sources.css` excludes app, desktop and lab sources. The shared build applies the same exclusions to
-  both renderer entries. See [Direct Integration](../README.md#direct-integration-without-an-iframe).
+Animated presence follows local `runtime/{presence-machine,presence,animated-presence}.ts`, matching the main
+app's machine/driver boundary. Visibility, retained values and minimum-duration attempts are pure transitions;
+DOM listeners, reduced-motion observation and timers stay in the driver. CSS animation and transition exits have
+computed deadlines with 50 ms grace, including a 250 ms base for animations with no duration. Reappearance,
+identity/element changes and disposal retire old exits. Existing component styles and accessor contracts remain.
+The compact-only `shell/commands/menu-dismiss{,-machine}.ts` retains attachment-menu close ownership:
+detach, retain the existing two-frame focus delay, then act once, with a 600 ms deadline.
+Gesture-time captures prevent late attachment completion from acquiring a newer opening. Reopening, draft/session
+replacement and disposal cancel stale callbacks. The obsolete OpenCode model picker remains removed.
+Native/browser pickers open and the Add menu closes in the selection gesture, so an immediate keyboard reopen
+starts a fresh opening. These implementations use existing public UI motion and control APIs, with no
+parent-package edits, app-source imports or new shared exports.
 
 ## Remaining compact responsibilities
 
-The [Intentional Product Constraints](../AGENTS.md#intentional-product-constraints) define the embedding and
-model controls, the **current/9** history window, Recent sessions pagination, draft and queue behavior, and
-request routing. Check those requirements before adopting a main-app behavior.
+- Embedding controls, `current/9`, model configuration, tab keys, welcome, local assets and paged recent-session search.
+- The runtime/cache lifecycle documented in README: nine-dialog hydration, snapshot retention and receipt acknowledgement.
+- Persisted formats, inline URLs, comments, undo/redo, request routing and suggestion filtering, keys and sizing.
+  Queue undo preserves unrepresentable context and merges the latest draft only after cancellation.
+  Question state stays local without the main app's global draft cache, collapse controls or global shortcuts.
+- Scroll pause/resume; source model defaults, visibility and scoped choices; review lifecycle,
+  three context lines, bounded patches and 100 ms file-event coalescing.
 
-### Open decisions and API limits
-
-- Provider-specific welcome and upsell screens, MCP sign-in, docking, terminal and summary panels, an embedded
-  browser, remote servers and extension hosting require product decisions. Extension hosting also needs GUI host
-  contexts beyond those supplied by the compact renderer.
-- The public inbox API lacks atomic reordering. The queue therefore uses admission and cancellation.
-  Staged-only comparisons and arbitrary revision pairs would need both a product decision and support for
-  staged changes or an explicit end revision in the public diff API.
+Queue editing/reordering, credentials, staged/history/comment review, docking, terminal, summary panels,
+browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
+reordering, staged-only/end-revision diffs and GUI host contexts.
 
 ## Validation
 
-Run the standard checks from the 7777 repository.
+Run the standard checks from this repository.
 
 ```sh
 bun test
@@ -185,20 +119,9 @@ bun run typecheck
 bun run build
 ```
 
-For UI changes, run `bun run test:components` and verify the affected interaction in the existing 7777 tab
+For UI changes, run `bun run test:components` and verify the affected interaction in the existing Nexus tab
 without restarting the app or server. For shared builds, run `bun run build:shared` with the sibling checkout
 present. Check generated source maps for accidental inclusion of app or desktop sources.
-
-For session or timeline changes, compare production entry, switching and streaming times before and after the change.
-
-```sh
-VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY=false bun run build
-BENCH_RUNS=3 bun run bench:runtime
-```
-
-The [benchmark](../scripts/runtime-benchmark.ts) accepts `BENCH_VERIFY_HISTORY`, `BENCH_VERIFY_RUNTIME`,
-`BENCH_VERIFY_CONTEXT`, `BENCH_VERIFY_REVIEW` and `BENCH_VERIFY_UI`. Set the relevant flags to `true`.
 Keep local evidence in ignored `node_modules/.cache/`.
 
-For the complete earlier review and verification results, including provider dialog focus checks, run
-`git show 275486f9:docs/code_parity.md` from this repository.
+For the earlier compact-app review and verification results, run `git show 275486f9:docs/code_parity.md`.

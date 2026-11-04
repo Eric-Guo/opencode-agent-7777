@@ -2,7 +2,6 @@ import {
   I18nProvider,
   pluralCategory,
   resolveTemplate,
-  type UiI18nKey,
   type UiI18nParams,
   type UiI18nPluralKey,
 } from "@opencode/ui/context/i18n"
@@ -19,8 +18,9 @@ export { useLanguage }
 
 export type Locale = "en" | "zh"
 
-export type TranslationKey = keyof typeof en | UiI18nKey
-export type Dictionary = Record<TranslationKey, string> & Partial<Record<string, string>>
+type RawDictionary = typeof en & typeof uiEn
+export type Dictionary = RawDictionary
+export type TranslationKey = keyof Dictionary
 export type TranslationParams = UiI18nParams
 type LocalPluralKey = keyof typeof en extends infer Key ? (Key extends `${infer Base}.other` ? Base : never) : never
 type PluralKey = UiI18nPluralKey | LocalPluralKey
@@ -40,18 +40,14 @@ function cookie(locale: Locale) {
   return `oc_locale=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`
 }
 
-const base: Dictionary = { ...en, ...uiEn }
+const base = { ...en, ...uiEn } as Dictionary
 const dictionaries: Record<Locale, Dictionary> = {
   en: base,
-  zh: { ...base, ...zh, ...uiZh },
+  zh: { ...base, ...zh, ...uiZh } as Dictionary,
 }
 
-export function isTranslationKey(key: string): key is TranslationKey {
-  return Object.hasOwn(base, key)
-}
-
-function translate(locale: Locale, key: string, params?: TranslationParams) {
-  const value = dictionaries[locale][key] ?? base[key] ?? key
+function template(dict: Dictionary, key: TranslationKey, params?: TranslationParams) {
+  const value = dict[key] ?? base[key] ?? String(key)
   return resolveTemplate(value, params)
 }
 
@@ -99,7 +95,7 @@ export function loadLocaleDict(_locale: Locale) {
 }
 
 export function translateSync(key: TranslationKey, params?: TranslationParams) {
-  return translate(currentLocale(), key, params)
+  return template(dictionaries[currentLocale()], key, params)
 }
 
 function createLanguage(props: { locale?: Locale }) {
@@ -110,10 +106,10 @@ function createLanguage(props: { locale?: Locale }) {
   const locale = createMemo<Locale>(() => normalizeLocale(store.locale))
   const intl = createMemo(() => INTL[locale()])
   const dict = createMemo(() => dictionaries[locale()])
-  const t = (key: TranslationKey, params?: TranslationParams) => translate(locale(), key, params)
+  const t = (key: TranslationKey, params?: TranslationParams) => template(dict(), key, params)
   const plural = (key: PluralKey, count: number, params?: TranslationParams) => {
-    const lookup = `${key}.${pluralCategory(intl(), count)}`
-    const other = `${key}.other` as const
+    const lookup = `${key}.${pluralCategory(intl(), count)}` as TranslationKey
+    const other = `${key}.other` as TranslationKey
     return resolveTemplate(dict()[lookup] ?? dict()[other] ?? base[other], { ...params, count })
   }
 
@@ -150,13 +146,7 @@ export function LanguageProvider(props: ParentProps<{ locale?: Locale }>) {
 export function UiI18nBridge(props: ParentProps) {
   const language = useLanguage()
   return (
-    <I18nProvider
-      value={{
-        locale: language.intl,
-        t: (key, params) => translate(language.locale(), key, params),
-        plural: language.plural,
-      }}
-    >
+    <I18nProvider value={{ locale: language.intl, t: language.t, plural: language.plural }}>
       {props.children}
     </I18nProvider>
   )

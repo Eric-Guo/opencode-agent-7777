@@ -2,12 +2,6 @@
   content: "\200B";
 }
 
-[data-component="composer-editor"] [data-mention="session"] {
-  color: var(--v2-text-text-muted);
-  font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
-}
-
 /* Keep the same text width when a long prompt starts scrolling, including on platforms with overlay scrollbars. */
 [data-component="composer-scroll"] {
   --composer-scroll-end: calc(16px - var(--scrollbar-size, 0px));
