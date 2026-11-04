@@ -1,4 +1,3 @@
-import type { PermissionReply } from "@opencode/client/promise"
 import { For, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
@@ -9,8 +8,9 @@ export type PermissionPromptProps = {
   title: string
   description?: string
   resources: readonly string[]
+  allowAlways?: boolean
   responding: boolean
-  onDecide: (response: PermissionReply) => void
+  onDecide: (response: "once" | "always" | "reject") => void
 }
 
 export function PermissionPrompt(props: PermissionPromptProps) {
@@ -34,14 +34,16 @@ export function PermissionPrompt(props: PermissionPromptProps) {
             <Button variant="ghost" size="normal" onClick={() => props.onDecide("reject")} disabled={props.responding}>
               {i18n.t("ui.permission.deny")}
             </Button>
-            <Button
-              variant="neutral"
-              size="normal"
-              onClick={() => props.onDecide("always")}
-              disabled={props.responding}
-            >
-              {i18n.t("ui.permission.allowAlways")}
-            </Button>
+            <Show when={props.allowAlways !== false}>
+              <Button
+                variant="neutral"
+                size="normal"
+                onClick={() => props.onDecide("always")}
+                disabled={props.responding}
+              >
+                {i18n.t("ui.permission.allowAlways")}
+              </Button>
+            </Show>
             <Button variant="contrast" size="normal" onClick={() => props.onDecide("once")} disabled={props.responding}>
               {i18n.t("ui.permission.allowOnce")}
             </Button>

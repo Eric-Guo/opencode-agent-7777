@@ -4,14 +4,13 @@ import type { SessionMessageInfo } from "@opencode/client/promise"
 type WriteEvent =
   | { type: "session.deleted"; data: { sessionID: string } }
   | { type: "session.renamed"; data: { sessionID: string; title: string } }
-  | { type: "session.revert.staged"; data: { sessionID: string; revert: { messageID: string } } }
 
 export async function setupSession(page: Page, beforeResponse?: WriteEvent[], history: SessionMessageInfo[] = []) {
   const location = { directory: "C:\\Work\\Agent" }
   const sessions = ["First", "Second"].map((title, index) => ({
     id: `ses_${index}`,
     title,
-    projectID: `project_${index}`,
+    projectID: "project",
     location: index === 0 ? location : { directory: "c:/work/agent/" },
     agent: "7777",
     time: { created: index + 1, updated: index + 1 },
@@ -44,17 +43,12 @@ export async function setupSession(page: Page, beforeResponse?: WriteEvent[], hi
         .map((event, index) => {
           const session = sessions.find((item) => item.id === event.data.sessionID)
           if (session && event.type === "session.renamed") session.title = event.data.title
-          if (session && event.type === "session.revert.staged") Object.assign(session, { revert: event.data.revert })
           const envelope = {
             ...event,
             id: `evt_fixture_${index}`,
             created: 10 + index,
             location: session?.location ?? location,
-            durable: {
-              aggregateID: event.data.sessionID,
-              seq: index + 1,
-              version: event.type === "session.revert.staged" ? 1 : 2,
-            },
+            durable: { aggregateID: event.data.sessionID, seq: index + 1, version: 2 },
           }
           return `data: ${JSON.stringify(envelope)}\n\n`
         })
