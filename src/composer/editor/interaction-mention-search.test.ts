@@ -1,9 +1,8 @@
 import { afterEach, expect, jest, test } from "bun:test"
-import type { SessionInfo } from "@opencode/client/promise"
 import { createRoot, createSignal } from "solid-js"
 import { createPromptState } from "../state"
 import type { ComposerSuggestion } from "../types"
-import { browserSuite } from "@/runtime/server/runtime.test-fixture"
+import { browserSuite } from "@/test/browser"
 import { createComposerEditor } from "./interaction"
 
 browserSuite(import.meta.path, () => {
@@ -17,7 +16,7 @@ browserSuite(import.meta.path, () => {
   }
   const type = (editor: ReturnType<typeof createComposerEditor>, value: string) =>
     editor.onInput(value, [{ type: "text", content: value, start: 0, end: value.length }], value.length)
-  function fixture(sessions?: Parameters<typeof createComposerEditor>[0]["sessions"]) {
+  function fixture() {
     jest.useFakeTimers()
     const calls: {
       query: string
@@ -34,7 +33,6 @@ browserSuite(import.meta.path, () => {
         scope: draft.scope,
         identity,
         searchSource: source,
-        sessions,
         commands: () => [],
         context: () => [
           { id: "recent", kind: "file", label: "recent.ts", recent: true },
@@ -73,32 +71,6 @@ browserSuite(import.meta.path, () => {
     editor.dispatch({ type: "popover.close" })
     jest.advanceTimersByTime(150)
     expect(calls).toHaveLength(1)
-    expect(jest.getTimerCount()).toBe(0)
-  })
-
-  test("a second title word retires only the file read and ordinary prose closes when session search settles", async () => {
-    const searches: { word: string; signal: AbortSignal }[] = []
-    const { calls, editor } = fixture({
-      search(word, signal) {
-        searches.push({ word, signal })
-        return new Promise<SessionInfo[]>(() => {})
-      },
-      suggestions: () => [],
-    })
-    type(editor, "@alpha")
-    jest.advanceTimersByTime(150)
-    type(editor, "@alpha pl")
-    expect(calls[0].signal?.aborted).toBe(true)
-    expect(searches[0].signal.aborted).toBe(false)
-    expect(editor.suggestions()).toEqual([])
-    expect(editor.sessionSearchStatus()).toBe("loading")
-    jest.advanceTimersByTime(10_000)
-    await flush()
-    expect(searches.map((search) => search.word)).toEqual(["alpha"])
-    expect(searches[0].signal.aborted).toBe(true)
-    expect(editor.state.popover.type).toBe("closed")
-    type(editor, "@alpha plain text")
-    expect(editor.state.popover.type).toBe("closed")
     expect(jest.getTimerCount()).toBe(0)
   })
 

@@ -1,16 +1,7 @@
 import type { CommentCardTarget } from "@opencode/session-ui/comment-card"
-import type {
-  AgentPart,
-  ComposerRetry,
-  ImageAttachmentPart,
-  PromptCard,
-  PromptFileReference,
-  SessionPart,
-  SkillPart,
-  TextPart,
-} from "./schema"
+import type { AgentPart, ComposerRetry, ImageAttachmentPart, PromptFileReference, SkillPart, TextPart } from "./schema"
 
-export type { AgentPart, ImageAttachmentPart, SessionPart, SkillPart, TextPart } from "./schema"
+export type { AgentPart, ImageAttachmentPart, SkillPart, TextPart } from "./schema"
 
 // Share the rendered file-line contract, retaining the compact editor's character offsets.
 export type FileSelection = NonNullable<Extract<CommentCardTarget, { type: "file" }>["selection"]> & {
@@ -39,7 +30,7 @@ export interface FileAttachmentPart extends PromptFileReference {
   source?: FilePartSource
 }
 
-export type ContentPart = TextPart | FileAttachmentPart | AgentPart | SkillPart | SessionPart | ImageAttachmentPart
+export type ContentPart = TextPart | FileAttachmentPart | AgentPart | SkillPart | ImageAttachmentPart
 export type Prompt = ContentPart[]
 
 export type PromptModel = {
@@ -48,13 +39,17 @@ export type PromptModel = {
   variant?: string | null
 }
 
-type FileCard = Extract<PromptCard, { type: "file" }>
-export type FileContextItem = Omit<FileCard, "comment"> & {
+export type FileContextItem = {
+  type: "file"
+  path: string
+  selection?: FileSelection
   comment?: string
   commentID?: string
   commentOrigin?: "review" | "file"
+  preview?: string
 }
-export type ContextItem = FileContextItem | Extract<PromptCard, { type: "quote" }>
+
+export type ContextItem = FileContextItem
 export type PromptScope = { draftID: string } | { dir: string; id?: string }
 
 export type ComposerStore = {
@@ -83,8 +78,7 @@ export type ComposerHistoryEntry = {
 
 export type ComposerHistory = {
   entries: (mode: "normal" | "shell") => ComposerHistoryEntry[]
-  hasEntries?: (mode: "normal" | "shell") => boolean
-  add: (prompt: ComposerPrompt, mode: "normal" | "shell", cards?: PromptCard[]) => void
+  add: (prompt: ComposerPrompt, mode: "normal" | "shell") => void
   capture?: () => unknown
   restore?: (metadata: unknown) => void
 }
@@ -101,8 +95,9 @@ export type ComposerOption = {
   providerID?: string
 }
 
-type ComposerSuggestionFields = {
+export type ComposerSuggestion = {
   id: string
+  kind: "agent" | "command" | "file" | "reference" | "resource" | "skill"
   label: string
   title?: string
   trigger?: string
@@ -110,11 +105,5 @@ type ComposerSuggestionFields = {
   path?: string
   keybind?: string[]
   recent?: boolean
-  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart | SessionPart
+  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart
 }
-
-export type ComposerHistorySuggestion = ComposerSuggestionFields & { kind: "history"; history: ComposerHistoryEntry }
-
-export type ComposerSuggestion =
-  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "session" | "skill" })
-  | ComposerHistorySuggestion

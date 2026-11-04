@@ -322,97 +322,6 @@ describe("composer paste", () => {
 })
 
 describe("composer history navigation", () => {
-  test("opens the picker separately from recall and applies the complete selected entry", () => {
-    const cleanup = installDOM()
-    const previousFrame = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame")
-    Object.defineProperty(globalThis, "requestAnimationFrame", { configurable: true, value: () => 1 })
-    try {
-      renderToString(() => {
-        const history = createComposerHistory()
-        const cards = [{ type: "quote" as const, text: "Saved context" }]
-        const prompt: ComposerPersistedState["prompt"] = [
-          { type: "agent", name: "explore", content: "@explore", start: 0, end: 8 },
-          { type: "text", content: "\nOlder", start: 8, end: 14 },
-          {
-            type: "image",
-            id: "historical",
-            filename: "REPORT.PNG",
-            mime: "image/png",
-            blob: { id: "historical", url: "data:image/png;base64,YQ==" },
-          },
-        ]
-        history.add(prompt, "normal", cards)
-        history.add([{ type: "text", content: "newer", start: 0, end: 5 }], "normal")
-        const restore = mock(() => {})
-        const capture = mock(() => {})
-        const onSuggestionSelect = mock(() => {})
-        const store = createStore<ComposerPersistedState>({
-          prompt: [{ type: "text", content: "unsent", start: 0, end: 6 }],
-          cursor: 3,
-          context: { items: [] },
-        })
-        const stop = mock(() => {})
-        const editor = createComposerEditor({
-          store,
-          history: { ...history, capture, restore },
-          onSuggestionSelect,
-          commands: () => [],
-          context: () => [],
-          searchContextFiles: () => [],
-          view: { submit: { stopping: () => false, working: () => true, onSubmit() {}, onStop: stop } },
-        })
-        const target = document.createElement("div")
-        document.body.append(target)
-        editor.setEditor(target)
-        renderComposerEditor(target, editor.parts())
-        setCursorPosition(target, 3)
-        const key = (key: string, extra = {}) => {
-          const event = { key, preventDefault: mock(() => {}), ...extra } as unknown as KeyboardEvent
-          editor.onKeyDown(event)
-          return event
-        }
-
-        expect(key("ArrowUp", { shiftKey: true }).preventDefault).not.toHaveBeenCalled()
-        expect(editor.hasHistory()).toBeTrue()
-        expect(editor.openHistory()).toBeTrue()
-        expect(editor.suggestions().map((item) => item.label)).toEqual(["newer", "@explore\nOlder"])
-        editor.setQuery("  OLDER  ")
-        expect(editor.suggestions().map((item) => item.label)).toEqual(["@explore\nOlder"])
-        editor.setQuery("report.png")
-        expect(editor.suggestions().map((item) => item.label)).toEqual(["@explore\nOlder"])
-        expect(editor.value()).toBe("unsent")
-        expect(store[0].cursor).toBe(3)
-        expect(key("Escape", { isComposing: true }).preventDefault).not.toHaveBeenCalled()
-        expect(editor.state.popover.type).toBe("history")
-        expect(key("g", { ctrlKey: true }).preventDefault).toHaveBeenCalledTimes(1)
-        expect(stop).not.toHaveBeenCalled()
-        expect(capture).not.toHaveBeenCalled()
-        expect(restore).not.toHaveBeenCalled()
-        expect(editor.value()).toBe("unsent")
-
-        editor.onInput("")
-        renderComposerEditor(target, editor.parts())
-        setCursorPosition(target, 0)
-        expect(key("ArrowUp", { shiftKey: true }).preventDefault).toHaveBeenCalledTimes(1)
-        editor.setQuery("absent")
-        expect(editor.suggestions()).toEqual([])
-        editor.setQuery("report.png")
-        expect(editor.dispatch({ type: "popover.select", item: editor.suggestions()[0]! })).toBeTrue()
-        expect(store[0].prompt).toEqual(prompt)
-        expect(store[0].cursor).toBe(14)
-        expect(restore).toHaveBeenCalledTimes(1)
-        expect(restore).toHaveBeenCalledWith(cards)
-        expect(onSuggestionSelect).not.toHaveBeenCalled()
-        return ""
-      })
-    } finally {
-      cleanup()
-      if (previousFrame) Object.defineProperty(globalThis, "requestAnimationFrame", previousFrame)
-      else
-        delete (globalThis as { requestAnimationFrame?: typeof globalThis.requestAnimationFrame }).requestAnimationFrame
-    }
-  })
-
   test("recalls older prompts at the boundary and restores the attachment draft", () => {
     const cleanup = installDOM()
     const previousFrame = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame")
@@ -454,7 +363,7 @@ describe("composer history navigation", () => {
           editor.onKeyDown(event)
           return event
         }
-        expect(key("ArrowUp", { shiftKey: true, altKey: true }).preventDefault).not.toHaveBeenCalled()
+        expect(key("ArrowUp", { shiftKey: true }).preventDefault).not.toHaveBeenCalled()
         expect(key("ArrowUp", { isComposing: true }).preventDefault).not.toHaveBeenCalled()
         expect(editor.value()).toBe("")
         expect(capture).not.toHaveBeenCalled()

@@ -4,31 +4,16 @@ export type QuestionKeyIntent =
   | { type: "dismiss" | "advance" | "commit" | "close-custom" }
   | { type: "move"; step: 1 | -1 }
   | { type: "edge"; to: "first" | "last" }
-  | { type: "pick"; index: number }
 
-type Key = Pick<
-  KeyboardEvent,
-  "key" | "keyCode" | "isComposing" | "repeat" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "defaultPrevented"
->
-
-function available(event: Key) {
-  return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229
-}
-
-export function isQuestionBackKey(event: Key, mac: boolean) {
-  if (!available(event) || event.shiftKey || event.ctrlKey) return false
-  return mac
-    ? event.metaKey && !event.altKey && event.key === "["
-    : event.altKey && !event.metaKey && event.key === "ArrowLeft"
-}
+type Key = Pick<KeyboardEvent, "key" | "repeat" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "defaultPrevented">
 
 // Preserve compact shortcuts: horizontal arrows move between answers, and native
 // buttons own Enter/Space. Custom-input Escape closes editing before dock dismissal.
 export function questionKey(
   event: Key,
-  context: { zone: QuestionKeyZone; editing: boolean; choiceCount: number },
+  context: { zone: QuestionKeyZone; editing: boolean },
 ): QuestionKeyIntent | undefined {
-  if (!available(event)) return
+  if (event.defaultPrevented) return
   const mod = (event.metaKey || event.ctrlKey) && !event.altKey
 
   if (context.zone === "input") {
@@ -38,12 +23,7 @@ export function questionKey(
 
   if (event.key === "Escape") return { type: "dismiss" }
   if (mod && event.key === "Enter") return event.repeat ? undefined : { type: "advance" }
-  if (context.editing || context.zone === "input" || event.altKey || event.ctrlKey || event.metaKey) return
-  if (!event.repeat && !event.shiftKey && /^[1-9]$/.test(event.key)) {
-    const index = Number(event.key) - 1
-    if (index < context.choiceCount) return { type: "pick", index }
-  }
-  if (context.zone !== "options") return
+  if (context.editing || context.zone !== "options" || event.altKey || event.ctrlKey || event.metaKey) return
   if (event.key === "ArrowDown" || event.key === "ArrowRight") return { type: "move", step: 1 }
   if (event.key === "ArrowUp" || event.key === "ArrowLeft") return { type: "move", step: -1 }
   if (event.key === "Home") return { type: "edge", to: "first" }

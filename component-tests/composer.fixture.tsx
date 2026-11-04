@@ -1,53 +1,16 @@
-import { OpenCode } from "@opencode/client/promise"
-import { onCleanup, onMount, Show, Suspense } from "solid-js"
+import { Skill } from "@opencode/schema/skill"
+import { Show, Suspense } from "solid-js"
 import { render } from "solid-js/web"
 import { createStore } from "solid-js/store"
 import { AppBaseProviders } from "../src/app"
-import { createSessionDraft } from "../src/new-session/draft"
-import { createComposerCatalog } from "../src/composer/catalog-compact"
-import { commandSuggestions, contextSuggestions, fileSuggestions } from "../src/composer/suggestions/catalog-compact"
 import { createBlobReference } from "../src/runtime/persistence/drafts"
 import { createPromptState } from "../src/composer/state"
+import type { ComposerSuggestion } from "../src/composer/types"
 import { ComposerEditor } from "../src/composer/editor/editor"
 import { ComposerDropzone } from "../src/composer/dropzone"
 import { createComposerEditor } from "../src/composer/editor/interaction"
-import type { ComposerHistoryEntry } from "../src/composer/types"
 import { useLanguage } from "../src/runtime/i18n/language"
-
-function historyEntries(mode: "normal" | "shell"): ComposerHistoryEntry[] {
-  const entries: ComposerHistoryEntry[] = (mode === "normal" ? ["newer", "older"] : ["shell entry"]).map((content) => ({
-    prompt: [{ type: "text", content, start: 0, end: content.length }],
-  }))
-  if (mode === "normal") {
-    entries.push({
-      prompt: [
-        { type: "agent", content: "@explore", name: "explore", start: 0, end: 8 },
-        { type: "text", content: " collect details\nSecond line", start: 8, end: 36 },
-        {
-          type: "image",
-          id: "historical",
-          filename: "historical.txt",
-          mime: "text/plain",
-          blob: { id: "historical", url: "data:text/plain;base64,bm90ZXM=" },
-        },
-      ],
-      metadata: [{ type: "quote", text: "historical quote" }],
-    })
-    entries.push({
-      prompt: [
-        {
-          type: "image",
-          id: "attachment-only",
-          filename: "attachment-only.txt",
-          mime: "text/plain",
-          blob: { id: "attachment-only", url: "data:text/plain;base64,bm90ZXM=" },
-        },
-      ],
-    })
-    entries.push({ prompt: [], metadata: [{ type: "quote", text: "context-only quote" }] })
-  }
-  return entries
-}
+import { fileUrl } from "../src/workspaces/files/path"
 
 function ComposerFixture() {
   const language = useLanguage()
@@ -62,23 +25,17 @@ function ComposerFixture() {
     error: "",
     identity: "first",
   })
-  const source = new URLSearchParams(location.search).has("catalog")
-    ? createSessionDraft(OpenCode.make({ baseUrl: location.origin + "/component-tests" }), "/fixture")
-    : undefined
-  const catalog = source ? createComposerCatalog() : undefined
-  const load = () => source && catalog?.load(source.data, source.directory)
-  onMount(() => void load())
-  onCleanup(() => source?.dispose())
   const controller = createComposerEditor({
     store: draft.store,
     identity: () => state.identity,
     scope: draft.scope,
     history: historyFixture
       ? {
-          entries: historyEntries,
+          entries: (mode) =>
+            (mode === "normal" ? ["newer", "older"] : ["shell entry"]).map((content) => ({
+              prompt: [{ type: "text" as const, content, start: 0, end: content.length }],
+            })),
           add() {},
-          capture: () => draft.capture().cards,
-          restore: draft.restoreCards,
         }
       : undefined,
     attachments: attachmentFixture
@@ -98,18 +55,40 @@ function ComposerFixture() {
           },
         }
       : undefined,
-    commands: () => commandSuggestions(catalog?.state.commands ?? state.commands, []),
+    commands: () =>
+      state.commands.map<ComposerSuggestion>(({ name }) => ({
+        id: `custom.${name}`,
+        kind: "command",
+        label: `/${name}`,
+        trigger: name,
+        title: name,
+      })),
     context: () =>
-      contextSuggestions(
-        catalog?.state.skills ?? state.commands.map(({ name }) => ({ id: name, name, path: `/skills/${name}` })),
-        catalog?.state.agents ?? [],
-      ),
+      state.commands.map<ComposerSuggestion>(({ name }) => ({
+        id: `skill:${name}`,
+        kind: "skill",
+        label: `@${name}`,
+        mention: {
+          type: "skill",
+          id: Skill.ID.make(name),
+          name: Skill.Name.make(name),
+          content: `@${name}`,
+          start: 0,
+          end: 0,
+        },
+      })),
     searchContextFiles: async (query, signal) => {
       if (!suggestions) return []
       const paths: string[] = await fetch(`/component-tests/files?query=${encodeURIComponent(query)}`, { signal }).then(
         (response) => response.json(),
       )
-      return fileSuggestions(paths, "/fixture")
+      return paths.map<ComposerSuggestion>((path) => ({
+        id: `file:${path}`,
+        kind: "file",
+        label: path,
+        path,
+        mention: { type: "file", path, url: fileUrl("/fixture", path), content: `@${path}`, start: 0, end: 0 },
+      }))
     },
     capabilities: { shell: historyFixture },
     view: {
@@ -175,7 +154,6 @@ function ComposerFixture() {
           <button onClick={() => draft.store[1]("mode", controller.mode() === "normal" ? "shell" : "normal")}>
             Change mode externally
           </button>
-          <button onClick={() => draft.addCard({ type: "quote", text: "unsent quote" })}>Add example quote</button>
           <button
             onClick={() => {
               controller.restoreFocus(0)
@@ -189,9 +167,6 @@ function ComposerFixture() {
         <input id="fixture-focus-target" aria-label="Outside editor" />
         <output aria-label="History state">{controller.state.history.type}</output>
         <output aria-label="Composer mode">{controller.mode()}</output>
-        <output aria-label="Draft cards">
-          {(draft.capture().cards ?? []).map((card) => card.type === "quote" && card.text)}
-        </output>
       </Show>
       <output aria-label="Draft text">{draft.current()}</output>
       <output aria-label="Attachments">{draft.attachments().length}</output>
@@ -203,15 +178,6 @@ function ComposerFixture() {
         <button onClick={() => controller.submit()}>Submit directly</button>
         <button onClick={() => controller.submit({ alternate: true })}>Submit alternate</button>
         <output aria-label="Attachment error">{state.error}</output>
-      </Show>
-      <Show when={catalog}>
-        {(catalog) => (
-          <>
-            <output aria-label="Command status">{catalog().state.commandStatus}</output>
-            <output aria-label="Skill status">{catalog().state.skillStatus}</output>
-            <button onClick={() => void load()}>Reload catalogs</button>
-          </>
-        )}
       </Show>
     </main>
   )
