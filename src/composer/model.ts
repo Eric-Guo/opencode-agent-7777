@@ -17,6 +17,7 @@ import {
 } from "@/runtime/server/session-store-compact"
 import { createFileSearch } from "@/workspaces/files/model"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
+import { createAttachmentDestination } from "./attachments/destination"
 import { createComposerCatalog } from "./catalog-compact"
 import { createClientSlashCommands, parseSlashCommand } from "./client-slash-command"
 import { useComposerCommands } from "./commands"
@@ -175,7 +176,11 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     attachments: {
       scope: adapter.state.scope,
       dropTarget: () => document.getElementById("oc-agent") ?? undefined,
-      directory: () => state.session?.location.directory ?? "",
+      directory: () => currentDirectory() ?? "",
+      destination: () => {
+        const active = location()
+        return active ? createAttachmentDestination(active) : undefined
+      },
       isDialogActive: () => adapter.disabled() || !!dialog.active,
       warn: () => adapter.onAttachmentError(language.t("prompt.unsupportedFiles")),
       duplicate: () => adapter.onAttachmentError(language.t("prompt.attachmentDuplicate")),

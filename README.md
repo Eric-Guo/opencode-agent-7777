@@ -1046,12 +1046,12 @@ attachments, and restore drafts.
 
 `runtime/platform/file-picker.ts` owns the compact attachment format policy used by composer validation and desktop
 extension filters. It uses the public `@opencode/session-ui/pierre/media` helpers for declared MIME and filename
-extensions. Compact format entries supply MIME lists, native filters and image/PDF filename fallbacks. Bounded
+extensions. Compact format entries supply MIME lists, native filters and image/PDF/audio filename fallbacks. Bounded
 text-content detection also lives here. Exported lists are frozen and picker calls receive copies, avoiding mutable
 options shared with the host. The PLM composer uses the paste and drop entry points in
 `composer/attachments/attachments.ts`, which prepares attachments and retains files already added when a later read
 fails.
-`runtime/persistence/drafts.ts` snapshots attachment content once, so a file from disk or the clipboard only
+`runtime/persistence/drafts.ts` snapshots inline attachment content once, so a file from disk or the clipboard only
 needs to remain readable until its data URL is ready. On secure origins it hashes the bytes of that URL with
 SHA-256 using the public `@opencode/util/base64` decoder. Browsers without SubtleCrypto retain random 16-byte
 IDs. The browser supplies the MIME header, and the existing draft format stores the URL and lowercase hex ID.
@@ -1059,6 +1059,13 @@ Draft restoration and queued-prompt requests use the same data URL constructor i
 for files whose bytes are already encoded.
 Cancellation during the read or digest discards the pending attachment. Admission checks, duplicate detection
 and the embedded drop scope stay in the composer.
+
+Finder audio drops (MP3, M4A and WAV) use `composer/attachments/destination.ts`, matching the main app's destination
+boundary with the compact server SDK. Each import saves a separate copy under the server's temporary uploads directory
+and inserts its absolute path as a file mention for the agent's tools. Audio bytes stay out of inline draft storage and
+model media input, so models without audio input can still use transcription tools and large recordings avoid the
+prompt attachment size limit. Existing image, PDF and text attachments retain their inline handling and embedded scope.
+Attachment completion checks the captured composer identity before changing the draft after a session switch.
 
 The compact composer uses `@opencode/ui/motion/presence` for drag-and-drop feedback and alternate delivery controls.
 The shared lifecycle owns visibility, retained values, and minimum-duration attempts. Completed or cancelled CSS
@@ -1075,10 +1082,11 @@ preserve search focus when opening prompt history. Outside-click focus, keyboard
 navigation and search behavior remain owned by the existing public Menu/Popover/SearchList controls.
 
 Attachment preparation now follows local `composer/attachments/{preparation-machine,preparation}.ts` boundaries.
-The main app's upload lifecycle is the structural reference; 7777 deliberately keeps inline files and has no server
-upload destination or global upload service. One machine owns each gesture's attempt, picker/preparation phase and
-completion. The driver owns timers, cancellation and caller settlement. `PromptState.scope` is an ephemeral token
-replaced on reset or restoration, so navigation (including returning to the same session), draft replacement and
+The main app's upload lifecycle is the structural reference; PLM keeps image, PDF and text files inline and stages
+audio through its temporary-file destination without a global upload service. One machine owns each gesture's
+attempt, picker/preparation phase and completion. The driver owns timers, cancellation and caller settlement.
+`PromptState.scope` is an ephemeral token replaced on reset or restoration, so navigation (including returning to
+the same session), draft replacement and
 disposal retire pending work without writing files or errors into another draft. Ordinary typing keeps its scope,
 and completed files append to the latest draft and retain its current caret.
 
