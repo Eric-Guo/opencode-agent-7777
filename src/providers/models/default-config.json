@@ -1,5 +1,5 @@
 {
-  "manageModels": false,
+  "manageModels": true,
   "defaultSelection": {
     "providerID": "opencode-go",
     "modelID": "kimi-k3.2-flash"
