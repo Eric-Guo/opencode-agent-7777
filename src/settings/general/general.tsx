@@ -18,7 +18,7 @@ export function SettingsGeneral() {
       <TimelineDetailControl value={settings.general.timelineDetail()} onChange={settings.general.setTimelineDetail} />
     ))
   }
-  const title = () => language.t("settings.general.row.followUpBehavior.title")
+  const title = () => language.t("settings.general.title")
   const keybind = () =>
     typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform) ? "⌘↵" : "Ctrl+Enter"
   return (
