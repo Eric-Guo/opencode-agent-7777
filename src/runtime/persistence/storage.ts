@@ -1,13 +1,11 @@
-import { rune } from "@/runtime/rune/state"
 import { untrack } from "solid-js"
 import { createStore, type SetStoreFunction, type Store } from "solid-js/store"
 
 // The embedded app uses synchronous browser storage, without routed namespaces or a platform provider.
 // Resolve storage on each operation so importing a consumer does not require a browser environment.
-export function storageGet(key: string) {
-  const host = rune()
-  if (host) return host.storage.getItem(key)
+export function storageGet(key: string, scope?: "tab") {
   try {
+    if (scope === "tab") return sessionStorage.getItem(key)
     if (typeof localStorage !== "object") return null
     return localStorage.getItem(key)
   } catch {
@@ -15,10 +13,9 @@ export function storageGet(key: string) {
   }
 }
 
-export function storageSet(key: string, value: string) {
-  const host = rune()
-  if (host) return host.storage.setItem(key, value)
+export function storageSet(key: string, value: string, scope?: "tab") {
   try {
+    if (scope === "tab") return sessionStorage.setItem(key, value)
     if (typeof localStorage !== "object") return
     localStorage.setItem(key, value)
   } catch {
@@ -26,10 +23,9 @@ export function storageSet(key: string, value: string) {
   }
 }
 
-export function storageRemove(key: string) {
-  const host = rune()
-  if (host) return host.storage.removeItem(key)
+export function storageRemove(key: string, scope?: "tab") {
   try {
+    if (scope === "tab") return sessionStorage.removeItem(key)
     if (typeof localStorage !== "object") return
     localStorage.removeItem(key)
   } catch {
