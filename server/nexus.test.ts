@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { IncomingMessage } from "node:http"
 import { localRequest } from "./middleware"
-import { grantSite, resolveDecision } from "./nexus"
+import { grantSite, resolveDecision, snapshot, type Backend } from "./nexus"
 import { answerFields } from "../src/nexus/decision"
 
 test("only the active loopback origin may post commands", () => {
@@ -147,4 +147,58 @@ test("only native web_fetch approvals with a literal HTTP site can be retained",
   expect(held("file:///etc/hosts")).toBeUndefined()
   expect(held("https://example.test/data", "mcp")).toBeUndefined()
   expect(held("https://example.test/data", "builtin", "completed")).toBeUndefined()
+})
+
+test("snapshots ignore canceled replacements but retain unresolved run failures", async () => {
+  const run = {
+    status: "canceled",
+    failure_reason: "replaced",
+    turn: { conversation_public_id: "chat" },
+    tasks: [],
+  }
+  const turn = (id: string, position: number, status: string) => ({
+    public_id: id,
+    position,
+    kind: "direct_reply",
+    role: "assistant",
+    status,
+    created_at: "2026-11-01T00:00:00Z",
+    active_variant: { public_id: id + "-variant", run_public_id: id + "-run", status, content: "" },
+  })
+  const backend = {
+    workspaceID: "workspace",
+    workspaceActive: true,
+    humanID: "human",
+    agentID: "agent",
+    connection: { scope: "scope" },
+    client: { work: { attention: async () => ({ items: [], next_after: null }) } },
+    workspace: {
+      conversation: () => ({
+        fetch: async () => ({
+          public_id: "chat",
+          workspace_public_id: "workspace",
+          answering_user_public_id: "agent",
+          metadata: {},
+          access: { default: "full" },
+          active_turn_public_id: null,
+          archived_at: null,
+          side: false,
+          lock_version: 1,
+        }),
+        turns: {
+          list: async () => ({
+            items: [turn("old", 0, "failed"), turn("new", 1, "completed")],
+            before_position: null,
+          }),
+        },
+        inputs: { list: async () => ({ items: [] }) },
+      }),
+      run: () => ({ fetch: async () => run }),
+    },
+  } as unknown as Backend
+
+  expect((await snapshot(backend, "chat")).problem).toBeNull()
+  run.status = "failed"
+  run.failure_reason = "Model failed"
+  expect((await snapshot(backend, "chat")).problem).toBe("Model failed")
 })
