@@ -173,7 +173,7 @@ export async function snapshot(backend: Backend, id: string): Promise<Snapshot> 
       throw error
     })
     if (!data || data.turn?.conversation_public_id !== id) continue
-    if (!problem && (data.failure_reason || data.turn.failure_reason_key)) {
+    if (!problem && data.status !== "canceled" && (data.failure_reason || data.turn.failure_reason_key)) {
       problem = data.failure_reason ?? data.turn.failure_reason_key
     }
     if (
