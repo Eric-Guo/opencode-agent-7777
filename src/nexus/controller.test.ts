@@ -230,6 +230,33 @@ test("switch fences late history and frames; reconnect hydrates current pending 
   expect(routes).toContain("/chats/new/stop")
   c.close()
 })
+test("a successful refresh clears a stale read failure without hiding a newer command failure", async () => {
+  const failures: { read?: Error; rename?: Error } = {
+    read: new Error("Could not complete the Nexus request. Check the OpenCode Nexus connection."),
+  }
+  const { controller: c } = fixture(async (path) => {
+    if (path.endsWith("/rename")) {
+      if (failures.rename) throw failures.rename
+      return {}
+    }
+    if (failures.read) throw failures.read
+    return empty()
+  })
+  try {
+    await c.connect()
+    c.select("current")
+    await c.refresh()
+    expect(c.s.error).toContain("Could not complete the Nexus request")
+    delete failures.read
+    await c.refresh()
+    expect(c.s.error).toBe("")
+    failures.rename = new Error("Rename failed")
+    await c.command("rename", { title: "Blocked" })
+    expect(c.s.error).toBe("Rename failed")
+  } finally {
+    c.close()
+  }
+})
 test("failed workspace access leaves the composer disconnected", async () => {
   const c = createChatController(async () => {
     throw new Error("Nexus: forbidden")
