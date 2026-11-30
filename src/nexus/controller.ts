@@ -123,7 +123,12 @@ export function createChatController(
   let invalidate: ReturnType<typeof setTimeout> | undefined
   let refreshJob: Promise<void> | undefined
   let dirty = false
-  const fail = (err: unknown) => set("error", err instanceof Error ? err.message : String(err))
+  let errorRevision = 0
+  let refreshErrorRevision: number | undefined
+  const fail = (err: unknown) => {
+    errorRevision++
+    set("error", err instanceof Error ? err.message : String(err))
+  }
   const storageKey = () => "7777.nexus." + s.connection?.scope
   const persist = () => {
     if (!s.connection) return
@@ -207,6 +212,7 @@ export function createChatController(
           if (!modelEdited && !attempt)
             set("model", data.turns.findLast((turn) => turn.responseModel)?.responseModel?.selected ?? "")
           set("snapshot", reconcile(data, { key: "id" }))
+          if (refreshErrorRevision === errorRevision) set("error", "")
           set({ hydrated: true, accessDenied: false })
           set("revision", (n) => n + 1)
         } while (dirty)
@@ -221,6 +227,7 @@ export function createChatController(
           }
 
           fail(err)
+          refreshErrorRevision = errorRevision
         }
       } finally {
         if (owner === version) refreshJob = undefined
