@@ -98,6 +98,18 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+The Nexus renderer uses the compact Tailwind source exclusions from `main`. When this checkout builds
+the two sibling renderers, it applies those exclusions to both entries.
+
+`src/nexus/controller.ts` bounds JSON reads through the scoped Nexus bridge, including response decoding.
+Conversation changes cancel pending snapshot, mode and history reads. The workspace model catalog stays
+available across conversation switches. Recorded changes in `src/nexus/output-files.tsx` have a 15-second
+inline deadline and a 30-second deadline when opened manually. Retry reads the same answer variant.
+
+The **Providers** panel in `src/management/providers.tsx` uses the shared disclosure for a provider's
+model list. Nexus supplies model configuration and permissions. Pending decisions belong to a conversation's
+runs, and deletion calls that conversation's SDK method. Child conversations open in their own scope.
+
 The Nexus Browser pane lives in `src/session/browser/pane.tsx`. SigmaAgents
 mounts the native page in the Nexus tab and sends tab state through the narrow
 `src/runtime/platform/browser-pane.ts` contract. Enable the Desktop backend
