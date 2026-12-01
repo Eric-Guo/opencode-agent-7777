@@ -1009,7 +1009,18 @@ test("shows completed turn changes inline, keeps each variant’s files, and rem
   const manual = page.getByText("Review changes", { exact: true })
   await expect(manual).toBeVisible()
   expect(reviewReads).toEqual(["old", "new"])
+  await page.clock.install()
+  // Hold the disclosed review through its deadline, then retry the same variant.
+  await page.route("**/review?*", () => {}, { times: 1 })
+  const pending = page.waitForRequest("**/review?*")
   await manual.click()
+  await pending
+  await page.clock.fastForward(15_000)
+  const timeout = page.getByRole("alert").filter({ hasText: "The server took too long to return the changes." })
+  await expect(timeout).toHaveCount(0)
+  await page.clock.fastForward(15_000)
+  await expect(timeout).toBeVisible()
+  await timeout.getByRole("button", { name: "Retry" }).click()
   await expect(review.getByText("readme.txt")).toBeVisible()
   expect(reviewReads).toEqual(["old", "new", "new"])
 })

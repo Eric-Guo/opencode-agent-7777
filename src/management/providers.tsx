@@ -1,6 +1,7 @@
 import { For, Show, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Collapsible } from "@opencode/ui/collapsible"
 import { Schema } from "effect"
 import type {
   ModelProvider,
@@ -228,43 +229,53 @@ export function Providers(props: { client: ManagementClient }) {
                 </Button>
               </div>
             </form>
-            <h3>Models</h3>
-            <Button
-              disabled={c.state.busy}
-              onClick={() =>
-                void c.perform(async () =>
-                  set(
-                    "discovered",
-                    (
-                      await c.platform<{ models: PlatformDiscoveredModel[] }>(path() + "/model_discovery", "POST", {
-                        command: { expected_lock_version: configuration().provider.lock_version },
-                      })
-                    ).models,
-                  ),
-                )
-              }
-            >
-              Discover models
-            </Button>
-            <For each={s.discovered}>
-              {(row) => (
-                <div class="nexus-actions">
-                  <span>{row.display_name || row.id}</span>
-                  <Button onClick={() => set({ model: row.id, modelDefinition: {} })}>Add definition</Button>
-                </div>
-              )}
-            </For>
-            <For each={configuration().models}>
-              {(row) => (
-                <div class="nexus-actions">
-                  <span>
-                    {row.model} · {row.source}
-                    {row.removed ? " · removed" : ""}
-                  </span>
-                  <Button onClick={() => set({ model: row.model, modelDefinition: row.definition ?? {} })}>Edit</Button>
-                </div>
-              )}
-            </For>
+            <Collapsible defaultOpen>
+              <h3>
+                <Collapsible.Trigger>
+                  Models <Collapsible.Arrow />
+                </Collapsible.Trigger>
+              </h3>
+              <Collapsible.Content>
+                <Button
+                  disabled={c.state.busy}
+                  onClick={() =>
+                    void c.perform(async () =>
+                      set(
+                        "discovered",
+                        (
+                          await c.platform<{ models: PlatformDiscoveredModel[] }>(path() + "/model_discovery", "POST", {
+                            command: { expected_lock_version: configuration().provider.lock_version },
+                          })
+                        ).models,
+                      ),
+                    )
+                  }
+                >
+                  Discover models
+                </Button>
+                <For each={s.discovered}>
+                  {(row) => (
+                    <div class="nexus-actions">
+                      <span>{row.display_name || row.id}</span>
+                      <Button onClick={() => set({ model: row.id, modelDefinition: {} })}>Add definition</Button>
+                    </div>
+                  )}
+                </For>
+                <For each={configuration().models}>
+                  {(row) => (
+                    <div class="nexus-actions">
+                      <span>
+                        {row.model} · {row.source}
+                        {row.removed ? " · removed" : ""}
+                      </span>
+                      <Button onClick={() => set({ model: row.model, modelDefinition: row.definition ?? {} })}>
+                        Edit
+                      </Button>
+                    </div>
+                  )}
+                </For>
+              </Collapsible.Content>
+            </Collapsible>
             <form
               onSubmit={(event) => {
                 event.preventDefault()

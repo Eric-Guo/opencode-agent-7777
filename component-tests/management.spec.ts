@@ -111,6 +111,31 @@ async function fixture(
   await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
 
+test("collapsing a provider's models keeps the model draft and provider actions available", async ({ page }) => {
+  const provider = { id: "example", display_name: "Example", models: 1, configured: true, enabled: true }
+  await fixture(page, (input) => {
+    if (input.path === "/api/v1/admin/model_providers") return { model_providers: [provider] }
+    if (input.path === "/api/v1/admin/model_providers/example")
+      return { provider, models: [{ model: "example-model", source: "configured" }] }
+    return {}
+  })
+  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  await page.getByRole("button", { name: "Configure provider" }).click()
+  const toggle = page.getByRole("button", { name: "Models", exact: true })
+  const edit = page.getByRole("button", { name: "Edit", exact: true })
+  await edit.click()
+  const draft = page.getByRole("textbox", { name: "Model ID" })
+  await draft.fill("draft-model")
+  await toggle.press("Enter")
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(edit).toBeHidden()
+  await expect(page.getByRole("button", { name: "Disable provider" })).toBeEnabled()
+  await toggle.press("Space")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await expect(edit).toBeVisible()
+  await expect(draft).toHaveValue("draft-model")
+})
+
 test.describe("Electron header", () => {
   test.use({ userAgent: "Mozilla/5.0 Electron/44.0.0" })
 
