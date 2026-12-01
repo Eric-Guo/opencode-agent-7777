@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, Show, type Accessor, type JSX } 
 import { createStore } from "solid-js/store"
 import { request, type ChatController } from "./controller"
 import { useLanguage } from "../runtime/i18n/language"
+import { OperationTimeoutError } from "../runtime/server/operation"
 import { Button } from "@opencode/ui/button"
 
 export function chatPath(chat: ChatController, action: string, query: Record<string, string> = {}) {
@@ -26,6 +27,7 @@ export function DetailRead<T>(p: {
   chat: ChatController
   path: string
   revision?: number
+  timeout?: { ms: number; message: string }
   children: (data: Accessor<T>) => JSX.Element
 }) {
   const lang = useLanguage()
@@ -43,12 +45,14 @@ export function DetailRead<T>(p: {
     onCleanup(() => abort.abort())
     if (!scope) return
     set("error", "")
-    request<T>(path, scope, undefined, abort.signal)
+    request<T>(path, scope, undefined, abort.signal, p.timeout?.ms)
       .then((data) => {
         if (!abort.signal.aborted) set("value", { path, scope, data })
       })
-      .catch((e) => {
-        if (!abort.signal.aborted) set("error", String(e.message || e))
+      .catch((error: unknown) => {
+        if (abort.signal.aborted) return
+        const message = error instanceof Error ? error.message : String(error)
+        set("error", error instanceof OperationTimeoutError ? p.timeout?.message ?? message : message)
       })
   })
   return (
