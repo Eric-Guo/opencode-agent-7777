@@ -63,15 +63,6 @@ export function createSessionData(input: {
   }
   const publishEvent = (event: OpenCodeEvent) =>
     listeners.forEach((listener) => listener({ name: event.type, details: copy(event) }))
-  const options = (value?: Parameters<OpenCodeClient["message"]["list"]>[1]) => ({
-    ...value,
-    signal: value?.signal ?? input.signal,
-  })
-  const read = async <T>(promise: Promise<T>) => {
-    const value = await promise
-    input.signal.throwIfAborted()
-    return value
-  }
   // Only snapshot publication needs a copy. Streamed content remains the shared store's reactive objects.
   const api: OpenCodeClient = {
     ...client,
@@ -86,38 +77,15 @@ export function createSessionData(input: {
       ...client.session,
       async get(request, init) {
         const started = sessionRevision
-        const session = await read(client.session.get(request, options(init)))
+        const session = await client.session.get(request, init)
         return copy(started === sessionRevision ? session : data.session.get(id))
       },
-      message: {
-        ...client.session.message,
-        get: (request, init) => read(client.session.message.get(request, options(init))),
-      },
-      inbox: {
-        ...client.session.inbox,
-        list: (request, init) => read(client.session.inbox.list(request, options(init))),
-      },
     },
-    model: { ...client.model, list: (request, init) => read(client.model.list(request, options(init))) },
-    provider: {
-      ...client.provider,
-      list: (request, init) => read(client.provider.list(request, options(init))),
-    },
-    integration: {
-      ...client.integration,
-      list: (request, init) => read(client.integration.list(request, options(init))),
-    },
-    agent: { ...client.agent, list: (request, init) => read(client.agent.list(request, options(init))) },
-    command: {
-      ...client.command,
-      list: (request, init) => read(client.command.list(request, options(init))),
-    },
-    skill: { ...client.skill, list: (request, init) => read(client.skill.list(request, options(init))) },
     message: {
       ...client.message,
       async list(request, init) {
         const started = revision
-        const response = await read(client.message.list(request, options(init)))
+        const response = await client.message.list(request, init)
         return cache.snapshot(request, response, started)
       },
     },

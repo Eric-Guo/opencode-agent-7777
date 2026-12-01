@@ -1,14 +1,46 @@
 import { afterEach, expect, test } from "bun:test"
+import tailwindcss from "@tailwindcss/vite"
 import { mkdtemp, realpath, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import type { Manifest } from "vite"
+import { join, resolve } from "node:path"
+import { build, normalizePath, type Manifest } from "vite"
 
 const directories: string[] = []
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
+
+test("standalone Tailwind scans compact and shared component sources", async () => {
+  const root = resolve(import.meta.dir, "..")
+  let files: string[] = []
+  await build({
+    configFile: false,
+    root,
+    logLevel: "silent",
+    plugins: [
+      tailwindcss({ optimize: false }),
+      {
+        name: "record-stylesheet-inputs",
+        generateBundle() {
+          // Tailwind registers its scanned files alongside globs for future additions.
+          files = this.getWatchFiles()
+            .filter((file) => !file.includes("*"))
+            .map(normalizePath)
+        },
+      },
+    ],
+    build: { write: false, cssMinify: false, rollupOptions: { input: join(root, "src/index.css") } },
+  })
+  for (const source of ["src", "../ui/src", "../session-ui/src", "../gui-plugins/src"]) {
+    const prefix = normalizePath(resolve(root, source)) + "/"
+    expect(files.some((file) => file.startsWith(prefix) && file.endsWith(".tsx"))).toBe(true)
+  }
+  for (const host of ["app", "desktop", "lab"]) {
+    const prefix = normalizePath(resolve(root, "..", host)) + "/"
+    expect(files.filter((file) => file.startsWith(prefix))).toEqual([])
+  }
+}, 30_000)
 
 async function fixture(conflict = false) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "shared-renderers-test-")))
@@ -20,13 +52,31 @@ async function fixture(conflict = false) {
       Bun.file(new URL("./build-shared.ts", import.meta.url)),
     ),
     Bun.write(join(directory, "plm-meeting/vite.config.ts"), Bun.file(new URL("../vite.config.ts", import.meta.url))),
+    Bun.write(
+      join(directory, "plm-meeting/src/tailwind-sources.css"),
+      Bun.file(new URL("../src/tailwind-sources.css", import.meta.url)),
+    ),
+    Bun.write(join(directory, "app/src/host.html"), '<div class="w-[811px]"></div>'),
+    Bun.write(join(directory, "app/index.html"), '<div class="w-[817px]"></div>'),
+    Bun.write(join(directory, "desktop/src/renderer/host.html"), '<div class="w-[812px]"></div>'),
+    Bun.write(join(directory, "lab/host.html"), '<div class="w-[813px]"></div>'),
+    Bun.write(join(directory, "session-ui/card.html"), '<div class="w-[814px]"></div>'),
+    Bun.write(
+      join(directory, "theme.css"),
+      [
+        '@import "tailwindcss/utilities.css" source(none);',
+        ...["session-ui", "app/src", "app/index.html", "desktop/src/renderer", "lab"].map(
+          (path) => `@source "./${path}";`,
+        ),
+      ].join("\n"),
+    ),
+    symlink(
+      await realpath(new URL("../node_modules", import.meta.url)),
+      join(directory, "node_modules"),
+      process.platform === "win32" ? "junction" : "dir",
+    ),
     ...["7777", "plm-meeting"].map(async (name) => {
       await Bun.write(join(directory, name, "package.json"), '{"type":"module"}')
-      await symlink(
-        await realpath(new URL("../node_modules", import.meta.url)),
-        join(directory, name, "node_modules"),
-        process.platform === "win32" ? "junction" : "dir",
-      )
       await Promise.all([
         Bun.write(
           join(directory, name, "index.html"),
@@ -34,7 +84,16 @@ async function fixture(conflict = false) {
         ),
         Bun.write(
           join(directory, name, "src/entry.tsx"),
-          'import { createSignal } from "solid-js"; import { label } from "@/label"; document.body.textContent = label + createSignal(0)[0](); document.body.onclick = async () => { document.title = (await import("./lazy")).label }',
+          'import "@/index.css"; import { createSignal } from "solid-js"; import { label } from "@/label"; document.body.textContent = label + createSignal(0)[0](); document.body.onclick = async () => { document.title = (await import("./lazy")).label }',
+        ),
+        Bun.write(join(directory, name, "src/view.html"), `<div class="w-[${name === "7777" ? 815 : 816}px]"></div>`),
+        Bun.write(
+          join(directory, name, "src/index.css"),
+          [
+            '@import "../../theme.css";',
+            ...(name === "plm-meeting" ? ['@import "./tailwind-sources.css";'] : []),
+            '@source "./";',
+          ].join("\n"),
         ),
         Bun.write(join(directory, name, "src/label.ts"), `export const label = "${name} renderer"`),
         Bun.write(join(directory, name, "src/lazy.ts"), `export const label = "${name} lazy"`),
@@ -83,6 +142,12 @@ test("builds nested HTML entries that use root assets and preserve branch-local 
       expect(await Bun.file(join(result.output, manifest[dependency]!.file)).exists()).toBe(true)
     }
     expect(await Bun.file(join(result.output, entry.file)).text()).toContain(`${name} renderer`)
+    const styles = await Promise.all(entry.css!.map((file) => Bun.file(join(result.output, file)).text()))
+    const css = styles.join("\n")
+    expect(css).toContain("814px")
+    expect(css).toContain(name === "7777" ? "815px" : "816px")
+    expect(css).not.toContain(name === "7777" ? "816px" : "815px")
+    expect(css).not.toMatch(/81[1237]px/)
     expect(entry.dynamicImports).toHaveLength(1)
     expect(await Bun.file(join(result.output, manifest[entry.dynamicImports![0]!]!.file)).text()).toContain(
       `${name} lazy`,

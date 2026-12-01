@@ -2,6 +2,7 @@
 @import "@opencode/ui/styles";
 @import "@opencode/session-ui/styles";
 @import "@opencode/ui/styles/tokens";
+@import "./tailwind-sources.css";
 
 @source "./";
 @source "../../gui-plugins/src/context/context-usage.tsx";

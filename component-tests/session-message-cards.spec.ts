@@ -48,17 +48,16 @@ test("a card-only prompt shows quotes and notes in their original order", async 
       time: { created: 1 },
     },
   ])
-  const cards = page.locator('[data-slot="user-message-comments"]')
-  await expect(cards.locator('[data-slot="attachment-card-title"]')).toHaveText([
-    "An earlier answer",
-    "Build completed",
-    "Save",
-    "Move this toolbar",
-  ])
-  for (const label of ["Terminal", "Preferences", "Toolbar"])
-    await expect(cards.getByText(label, { exact: true })).toBeVisible()
+  const quotes = page.getByRole("blockquote")
+  await expect(quotes).toHaveText(["An earlier answer", "Build completed", "Save", "Toolbar"])
+  await expect(quotes.getByRole("img", { name: "Terminal" })).toBeVisible()
+  await expect(page.getByText("Move this toolbar", { exact: true })).toBeVisible()
   await expect(page.getByText("The underlying prompt sent to the model", { exact: true })).toBeHidden()
-  await expect(page.locator('[data-slot="session-header"]')).toContainText("1/9")
+  // The inline note shows its title. Its saved subtitle is available in message search.
+  await page.getByRole("button", { name: "Jump to message (1/9)" }).click()
+  const picker = page.getByRole("dialog", { name: "Jump to message" })
+  await picker.getByRole("combobox").fill("Preferences")
+  await expect(picker.getByRole("option")).toHaveText(["Preferences"])
   expect(errors).toEqual([])
 })
 

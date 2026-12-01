@@ -6,6 +6,8 @@ import config from "../vite.config"
 
 const root = resolve(import.meta.dir, "..")
 const renderers = ["7777", "plm-meeting"].map((name) => ({ name, root: resolve(root, "..", name) }))
+const siblingStyles = normalizePath(join(renderers.find((renderer) => renderer.root !== root)!.root, "src/index.css"))
+const sourcePolicy = await Bun.file(join(root, "src/tailwind-sources.css")).text()
 const staging = await realpath(await mkdtemp(join(tmpdir(), "opencode-shared-renderers-")))
 
 try {
@@ -46,6 +48,17 @@ try {
     root: staging,
     envDir: root,
     publicDir: join(staging, "public"),
+    plugins: [
+      {
+        name: "compact-renderers:tailwind-sources",
+        enforce: "pre",
+        transform(css, id) {
+          // Both entries are in src/. Apply exclusions last so a theme's explicit HTML source cannot re-include it.
+          if (id === siblingStyles) return `${css}\n${sourcePolicy}`
+        },
+      },
+      ...(config.plugins ?? []),
+    ],
     resolve: {
       ...config.resolve,
       alias: [

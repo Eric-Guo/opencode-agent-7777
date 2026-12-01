@@ -2,7 +2,7 @@ import { createMemo, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
 import type { SessionDocument } from "@opencode/session-ui/document"
-import { CurrentSessionProviders, STORY_MODEL, STORY_TIME } from "@opencode/session-ui/storybook"
+import { CurrentSessionProviders, LAB_MODEL, LAB_TIME } from "@opencode/session-ui/lab"
 import { Button } from "@opencode/ui/button"
 import { AppBaseProviders } from "../src/app"
 import { CompactMessageTimeline } from "../src/session/timeline/message-timeline-compact"
@@ -39,13 +39,13 @@ function Fixture() {
   const followUp: SessionDocument["messages"] =
     scenario === "streamed-link"
       ? [
-          { id: "msg_follow_up", type: "user", text: "Show the report link", time: { created: STORY_TIME + 2000 } },
+          { id: "msg_follow_up", type: "user", text: "Show the report link", time: { created: LAB_TIME + 2000 } },
           {
             id: "msg_report",
             type: "assistant",
             agent: "build",
-            model: STORY_MODEL,
-            time: { created: STORY_TIME + 2100 },
+            model: LAB_MODEL,
+            time: { created: LAB_TIME + 2100 },
             content: [report],
           },
         ]
@@ -60,15 +60,15 @@ function Fixture() {
           id: `msg_user_${state.session}`,
           type: "user",
           text: fence(pieSource),
-          time: { created: STORY_TIME },
-          metadata: { agent: "build", model: STORY_MODEL },
+          time: { created: LAB_TIME },
+          metadata: { agent: "build", model: LAB_MODEL },
         },
         {
           id: `msg_assistant_${state.session}`,
           type: "assistant",
           agent: "build",
-          model: STORY_MODEL,
-          time: { created: STORY_TIME + 100, completed: state.completed ? STORY_TIME + 1000 : undefined },
+          model: LAB_MODEL,
+          time: { created: LAB_TIME + 100, completed: state.completed ? LAB_TIME + 1000 : undefined },
           content: [
             ...(scenario === "reasoning" ? [{ type: "reasoning" as const, text: state.text }] : []),
             { type: "text", text: state.text },

@@ -1,0 +1,4 @@
+/* The public UI theme also serves larger hosts. Their markup is outside the compact renderer. */
+@source not "../../app";
+@source not "../../desktop";
+@source not "../../lab";

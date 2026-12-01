@@ -215,6 +215,10 @@ and inherited by `plm-meeting`; either sibling checkout can run `bun run build:s
 `dist-shared/`. It preserves branch-local imports and standalone outputs while sharing dependencies.
 The desktop extension packages its HTML under `sigma-agents/` and merges `assets/` with the desktop renderer's assets. Tabs load `sigma-agents/plm-meeting.html` and `sigma-agents/7777.html`.
 
+Each renderer builds its own stylesheet with the public UI theme. The compact Tailwind exclusions in
+`src/tailwind-sources.css` keep app, desktop and lab markup out of utility generation. The shared build applies
+the same exclusions to the sibling entry, including when that checkout uses an older stylesheet.
+
 The review-source assessment uses parent `3064ac5302`, including the GUI extension split. Matching local filenames are
 not shared imports: see the parity table for actual public exports and the remaining compact responsibilities.
 7777 is an independent Git repository. Refactors use this checkout's behavior and public shared-package exports;
@@ -928,10 +932,11 @@ for requests already announced in this activation.
 `session/commands/session-commands.ts` and `AppInterface` supplies its value. The context has only a type
 dependency on those commands, so a Vite update to the session services preserves the mounted context identity.
 
-`runtime/server/operation.ts` bounds complete API promises, including response decoding. `read-client.ts`
-applies that bound beneath shared `createData` synchronization, so a stalled read releases its pending cache
-entry and can be retried. Data-owner cancellation covers shared resources; retiring one observer does not abort
-another consumer's catalog read. `read-errors.ts` supplies the compact error banner's localized Retry action.
+`runtime/server/read-client.ts` wraps the catalog, session, inbox and message reads used by shared `createData`
+in drafts and active sessions. It uses `operation.ts` to bound response decoding and checks cancellation again
+before returning the result. A stalled read releases its cache entry for Retry. The active-session adapter in
+`data.ts` adds session revision checks, message-page reconciliation and shell inventory routing. Shared catalogs
+use their data owner's lifetime. `read-errors.ts` supplies the compact error banner's localized Retry action.
 Startup, activation, catalogs and each hydration pass have 60-second deadlines. Retry keeps the current target,
 loaded transcript and unsent draft. The initial 36-record hydration and latest-nine dialog window remain bounded.
 

@@ -14,6 +14,10 @@ The [README](../README.md#code-layout-parity-review) owns detailed boundaries an
 | `@opencode/session-ui`           | Timeline, attachment/comment cards, line-selection types, `DockPrompt`, `SessionReview`, context viewers                  |
 | `@opencode/ui`, `@opencode/util` | Controls, typeahead navigation, tooltips, image previews, touch visibility, scrolling, i18n, paths and titles              |
 
+The compact stylesheet uses the public UI Tailwind theme and scans renderer and shared-component sources.
+`src/tailwind-sources.css` excludes the app, desktop and lab trees. The shared build applies these exclusions to
+each renderer entry while preserving its branch-local styles and utility classes.
+
 The header uses the public `ContextUsage` indicator from `@opencode/gui-plugins/context/context-usage`.
 The compact adapter owns the button, localized cost/context/token tooltip, and dialog focus restoration.
 
@@ -222,9 +226,9 @@ machine. A matching delivery change or cancellation can settle the write before 
 echo preserves a confirmed move or withdrawal. After an idempotent Delete response, a delivery event or a
 fresh history read can still confirm that the message was delivered. Only queue Undo restores the draft.
 
-Complete API reads, including decoding, are bounded through local `operation.ts` and `read-client.ts` beneath
-shared `createData`, so stalled synchronization entries settle and retries can proceed. Shared reads retain data-owner
-cancellation; an individual observer cannot abort another consumer's catalog work. Startup, activation, catalogs
+Draft and active-session reads share `read-client.ts` beneath public `createData`. It combines the data owner
+and caller signals, bounds decoding through `operation.ts` and checks cancellation before returning results.
+The active session adds revision and message-page guards plus shell inventory routing. Startup, activation, catalogs
 and hydration passes have 60-second deadlines. The error banner offers localized Retry without restoring over
 an edited draft. Non-AI session loading uses the public `Loader`.
 
@@ -307,6 +311,19 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Build isolation and session reads (2026-12-02). The original Tailwind scan included 843 app, 40 desktop
+and 36 lab files. The standalone build and both shared renderer entries now scan zero files from those
+trees. Each retains the UI, session UI and GUI plugin sources. The build fixture covers the shared theme's
+explicit app HTML entry as well as directory scans and branch-specific utilities.
+
+All 750 Bun tests, 103 browser tests, typecheck and both distribution builds passed. The original read
+adapter returned decoded results in two tests where the owner or caller had just cancelled. The updated
+adapter rejects both reads. Three-run production medians before and after were 141/145 ms for entry, 71/75 ms for switching
+and 88/88 ms for streaming. The history and timeout/Retry scenarios made the same 123 requests across
+20 endpoints. On the live agent, Escape closed the model picker and focused the empty composer with the
+chart visible at `1/9`. Browser fixtures use the public session UI lab export. The updated quote and note
+assertions also passed against the original production bundle. Evidence is in `node_modules/.cache/isolated-reads/`.
 
 Queue previews and focus (2026-11-26). The production fixture reproduced focus loss on the original bundle.
 With the change, an inbox refresh added a neighboring prompt and updated the focused row's preview and attachment

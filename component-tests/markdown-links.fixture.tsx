@@ -1,5 +1,5 @@
 import type { SessionDocument } from "@opencode/session-ui/document"
-import { CurrentSessionProviders, STORY_MODEL, STORY_TIME } from "@opencode/session-ui/storybook"
+import { CurrentSessionProviders, LAB_MODEL, LAB_TIME } from "@opencode/session-ui/lab"
 import { createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
@@ -29,8 +29,8 @@ function Fixture() {
           id: "msg_markdown_links",
           type: "assistant",
           agent: "build",
-          model: STORY_MODEL,
-          time: { created: STORY_TIME, completed: STORY_TIME },
+          model: LAB_MODEL,
+          time: { created: LAB_TIME, completed: LAB_TIME },
           content: [{ type: "text", text }],
         },
       ],
