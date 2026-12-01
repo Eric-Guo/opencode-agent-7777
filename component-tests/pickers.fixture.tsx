@@ -1,4 +1,5 @@
 import { OpenCode, type SessionInfo } from "@opencode/client/promise"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { onCleanup, onMount, Show, type ComponentProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
@@ -9,6 +10,8 @@ import { createHomeSessionsController } from "../src/home/sessions/controller"
 import { createHomeSessionSearchController } from "../src/home/sessions/search"
 import { HomeSessionsView } from "../src/home/sessions/view"
 import { ModelSelectorPopoverView } from "../src/providers/models/select-dialog"
+import { DialogManageModels } from "../src/providers/models/manage"
+import { createModelsController } from "../src/providers/models/models"
 
 function RecentSessions() {
   const [state, setState] = createStore({ opened: "", closed: 0, query: "", switching: false, removed: "" })
@@ -87,6 +90,7 @@ type ModelItem = ReturnType<ComponentProps<typeof ModelSelectorPopoverView>["all
 
 function Models() {
   const params = new URLSearchParams(location.search)
+  const dialog = useDialog()
   const [state, setState] = createStore({
     selected: "openai:beta",
     managed: 0,
@@ -96,14 +100,20 @@ function Models() {
     mounted: true,
   })
   let editor!: HTMLInputElement
-  const model = (id: string, name: string, providerID: string): ModelItem => ({
+  const model = (
+    id: string,
+    name: string,
+    providerID: string,
+    providerName: string,
+    integrationID?: string,
+  ): ModelItem => ({
     id,
     modelID: id,
     name,
     modelName: name,
     providerID,
-    providerName: providerID === "console-openai" ? "Workspace / OpenAI" : "OpenAI",
-    provider: { id: providerID, name: providerID === "console-openai" ? "Workspace / OpenAI" : "OpenAI", models: {} },
+    providerName,
+    provider: { id: providerID, name: providerName, integrationID, models: {} },
     api: { id },
     status: "active",
     limit: { context: 1000, output: 100 },
@@ -112,16 +122,20 @@ function Models() {
     latest: false,
   })
   const catalog = [
-    model("alpha", "Alpha", "console-openai"),
-    model("beta", "Beta", "openai"),
-    model("zulu", "Zulu", "openai"),
+    model("alpha", "Alpha", "console-openai", "Workspace / OpenAI", "opencode"),
+    model("beta", "Beta", "openai", "OpenAI"),
+    model("zulu", "Zulu", "openai", "OpenAI"),
+    ...(params.has("manager")
+      ? [model("root", "Workspace default", "opencode", "Workspace / OpenCode", "opencode")]
+      : []),
     ...(params.has("overflow")
       ? Array.from({ length: 20 }, (_, index) =>
-          model(`extra-${index}`, `Extra ${String(index).padStart(2, "0")}`, "openai"),
+          model(`extra-${index}`, `Extra ${String(index).padStart(2, "0")}`, "openai", "OpenAI"),
         )
       : []),
   ]
   const all = () => catalog.filter((item) => item.id !== state.removed)
+  const manager = params.has("manager") ? createModelsController(all) : undefined
   const manage = params.get("manage") !== "false"
   const source = params.has("plan")
     ? createSessionDraft(OpenCode.make({ baseUrl: location.origin + "/component-tests" }), "/fixture")
@@ -152,7 +166,14 @@ function Models() {
             setState("selected", `${item.provider.id}:${item.id}`)
             editor.focus()
           }}
-          onManage={manage ? () => setState("managed", (value) => value + 1) : undefined}
+          onManage={
+            manage
+              ? () => {
+                  setState("managed", (value) => value + 1)
+                  if (manager) void dialog.show(() => <DialogManageModels model={manager} />)
+                }
+              : undefined
+          }
           onClose={() => {
             setState("closed", (value) => value + 1)
             editor.focus()

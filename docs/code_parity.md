@@ -134,6 +134,9 @@ behavior. **Manage models** is a separate, source-controlled button below the re
 rows. The picker reads the integration catalog only when open with an OpenAI model selected. A Solid resource
 tracks refreshes and discards superseded results. Local `session/composer/timeline-actions.ts` supplies the
 shared budget notices with the mounted picker's open action when a root session can choose a model.
+The model manager uses `@opencode/ui/collapsible` for direct providers, the Console workspace and its nested
+providers. The shared control links each trigger to its expanded content. The compact catalog keeps expansion
+per group, opens matching groups during search and applies provider visibility changes to every model in the group.
 The language adapter reuses the public UI template formatter and parameter type for ordinary, plural and synchronous
 translations. `runtime/i18n/language.tsx` also owns `UiI18nBridge`, following the main app's language boundary;
 `app.tsx` only composes providers. Compact locale detection, storage and eager English/Chinese dictionaries stay local.
@@ -313,6 +316,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Model manager disclosure (2026-12-02). Browser checks covered keyboard toggles, nested expansion after
+clearing search, and changing visibility for a provider while one of its models was filtered out. All
+18 measured triggers, chevrons, lists and switches kept their original positions and sizes. The live
+deployment hid **Manage models** as configured and returned focus to the empty composer at `1/9` after Escape.
+All 748 Bun tests, 104 browser tests, typecheck and both distribution builds passed. Production source maps
+contained zero app or desktop modules. Evidence is in `node_modules/.cache/model-group-disclosure/`.
 
 Session-tree routing (2026-12-02). Changing a known child's parent updated both pending dock requests and
 sent one notification when the child entered the active tree. Deleting a branch removed its descendants

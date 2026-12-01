@@ -13,8 +13,9 @@ import { SettingsRow } from "@/settings/row"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 
 type ModelItem = ReturnType<ModelSelectorState["list"]>[number]
+type ManagedModels = Pick<ModelSelectorState, "list" | "visible" | "setVisibility" | "setProviderVisibility">
 
-export const DialogManageModels: Component<{ model: ModelSelectorState }> = (props) => {
+export const DialogManageModels: Component<{ model: ManagedModels }> = (props) => {
   const language = useLanguage()
   const [store, setStore] = createStore({ collapsed: {} as Record<string, boolean> })
 

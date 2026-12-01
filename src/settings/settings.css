@@ -157,6 +157,7 @@
   .settings-models-group-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     height: 28px;
     margin: 0;
   }
@@ -203,11 +204,11 @@
     transition: transform 150ms ease;
   }
 
-  .settings-models-group-chevron svg.collapsed {
+  [aria-expanded="false"] > .settings-models-group-chevron svg {
     transform: rotate(-90deg);
   }
 
-  :dir(rtl) .settings-models-group-chevron svg.collapsed {
+  :dir(rtl) [aria-expanded="false"] > .settings-models-group-chevron svg {
     transform: rotate(90deg);
   }
 

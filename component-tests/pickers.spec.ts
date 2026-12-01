@@ -165,6 +165,52 @@ test("models retain current selection, display-order navigation, focus and Manag
   await expect(page.getByLabel("Model closes")).toHaveText("1")
 })
 
+test("model manager restores nested disclosures after search and switches the whole provider", async ({ page }) => {
+  await page.goto("/component-tests/pickers.html?picker=models&manager")
+  await page.getByRole("button", { name: "Models", exact: true }).click()
+  await page.getByRole("button", { name: "Manage models" }).click()
+  const dialog = page.getByRole("dialog", { name: "Manage models" })
+  const workspace = dialog.getByRole("button", { name: "OpenCode Console Workspace" })
+  const nested = dialog.locator('[data-provider="console-openai"]').getByRole("button", { name: "OpenAI" })
+  const direct = dialog.locator('[data-component="settings-models-provider"]').getByRole("button", { name: "OpenAI" })
+  const alpha = dialog.getByRole("switch", { name: "Alpha", exact: true })
+  const search = dialog.getByLabel("Search models", { exact: true })
+
+  await expect(alpha).toBeAttached()
+  await expect(nested).toHaveAttribute("aria-controls", /.+/)
+  const contentID = await nested.getAttribute("aria-controls")
+  await expect(dialog.locator(`[id="${contentID}"]`).getByRole("switch", { name: "Alpha" })).toBeAttached()
+  await direct.press("Space")
+  await nested.press("Enter")
+  await expect(nested).toBeFocused()
+  await expect(alpha).toHaveCount(0)
+  await workspace.click()
+  await expect(nested).toHaveCount(0)
+
+  await search.fill("Alpha")
+  await expect(workspace).toBeDisabled()
+  await expect(nested).toBeDisabled()
+  await expect(alpha).toBeAttached()
+  await search.fill("")
+  await expect(workspace).toHaveAttribute("aria-expanded", "false")
+  await workspace.click()
+  await expect(nested).toHaveAttribute("aria-expanded", "false")
+  await expect(direct).toHaveAttribute("aria-expanded", "false")
+
+  await search.fill("Beta")
+  const toggle = dialog.getByRole("switch", { name: "Toggle all OpenAI models" })
+  const wasChecked = await toggle.isChecked()
+  await toggle.press("Space")
+  await expect(direct).toBeDisabled()
+  await expect(dialog.getByRole("switch", { name: "Zulu", exact: true })).toHaveCount(0)
+  await search.fill("")
+  await expect(direct).toHaveAttribute("aria-expanded", "false")
+  await direct.click()
+  for (const name of ["Beta", "Zulu"]) {
+    await expect(dialog.getByRole("switch", { name, exact: true })).toBeChecked({ checked: !wasChecked })
+  }
+})
+
 test("models without management leave empty searches inert and recover on clear", async ({ page }) => {
   await page.goto("/component-tests/pickers.html?picker=models&manage=false")
   await page.getByRole("button", { name: "Models", exact: true }).click()

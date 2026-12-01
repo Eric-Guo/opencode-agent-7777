@@ -584,9 +584,10 @@ The model manager follows `providers/models/manage.tsx`, `providers/models/provi
 `providers/catalog/console.ts`, and `settings/{list,row}.tsx`. Console integrations nest under an OpenCode Console
 section with the workspace name; direct providers keep their own sections. The catalog adapter preserves
 `integrationID` and `canonical` for grouping and icons. Workspace detection uses the full model catalog, so a search
-that hides the root model retains the Console group. Sections collapse, expand during search, and restore their
-previous state when search is cleared. The compact renderer reuses one header for all sections and keeps its existing
-provider switches in nested groups. Switches affect the full catalog during search and retain visibility defaults
+that hides the root model retains the Console group. Direct providers, the Console workspace and its nested
+providers use the public `@opencode/ui/collapsible` trigger and content. The manager expands matching sections
+during search and restores their prior state when search clears. Each provider switch stays available beside
+its disclosure trigger. Switches affect the full catalog during search and retain visibility defaults
 for future models. The selector and manager share their existing ordering through the local `providers/catalog/order.ts`.
 The composer uses package-owned provider icons and restores editor focus after model selection or Escape. With
 `manageModels` enabled, the selector stays available even when every model is hidden. Portal styles remain scoped
