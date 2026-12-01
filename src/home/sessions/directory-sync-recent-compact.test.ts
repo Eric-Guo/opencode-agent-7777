@@ -6,6 +6,7 @@ import { browserSuite } from "@/runtime/server/runtime.test-fixture"
 import { setSessionClient, setSessionDraft, setState, state } from "@/runtime/server/session-store-compact"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { refreshRecentSessions } from "./directory-sync-recent-compact"
+import { sessionRemoved } from "./switcher-compact"
 
 browserSuite(import.meta.path, () => {
   const originalFetch = globalThis.fetch
@@ -57,9 +58,30 @@ browserSuite(import.meta.path, () => {
     if (outcome === "success") old.response.resolve(page("old-child"))
     else old.response.reject(new Error("obsolete failure"))
     await Bun.sleep(0)
-    expect(sessionTreeIDs(state.recentSessions, "parent")).toEqual(["parent", "new-child"])
+    expect([...sessionTreeIDs(state.recentSessions, "parent")]).toEqual(["parent", "new-child"])
     expect(state.error).toBe("")
     expect(state.recentSessionsLoading).toBe(false)
+  })
+
+  test("deleting a recent branch removes its descendants while the directory page refreshes", async () => {
+    const refresh = exchange()
+    const { client, paths } = setup(refresh)
+    setSessionClient(client, session("parent"))
+    setState("recentSessions", [
+      session("sibling", "parent"),
+      session("grandchild", "child"),
+      session("branch", "parent"),
+      session("child", "branch"),
+    ])
+    sessionRemoved("branch")
+    const request = await refresh.started.promise
+    expect(request.method).toBe("GET")
+    expect(state.recentSessions.map((item) => item.id)).toEqual(["sibling"])
+    expect(state.session?.id).toBe("parent")
+    refresh.response.resolve(page("sibling"))
+    await Bun.sleep(0)
+    expect(state.recentSessionsLoading).toBe(false)
+    expect(paths).toEqual(["/api/session"])
   })
 
   test("a draft retains its last list when response decoding stalls and the banner retries just that read", async () => {

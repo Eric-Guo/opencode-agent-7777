@@ -112,6 +112,25 @@ browserSuite(import.meta.path, () => {
     expect(state.recentSessions.map((item) => item.id)).toEqual(Array.from({ length: 12 }, (_, i) => "recent-" + i))
   })
 
+  test("reparenting a known session updates both dock requests and notifies on entry into the tree", () => {
+    const f = fixture(async (id) => session(id))
+    setState("recentSessions", [session("child", "other"), session("other")])
+    ask("child")
+    form("child")
+    expect(f.model.blocked()).toBe(false)
+    expect(f.notifications).toHaveLength(0)
+
+    setState("recentSessions", 0, "parentID", "root")
+    expect(f.model.permissionRequest()?.sessionID).toBe("child")
+    expect(f.model.questionRequest()?.sessionID).toBe("child")
+    expect(f.notifications).toHaveLength(1)
+
+    setState("recentSessions", 0, "parentID", "other")
+    expect(f.model.blocked()).toBe(false)
+    expect(f.notifications).toHaveLength(1)
+    expect(f.calls).toEqual([])
+  })
+
   test("known owners need no reads and unrelated, missing and cyclic chains cannot prompt", async () => {
     const f = fixture(async (id) => {
       if (id === "missing") throw { _tag: "SessionNotFoundError", sessionID: id }

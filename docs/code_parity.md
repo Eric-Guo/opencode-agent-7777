@@ -260,8 +260,10 @@ translated copy, desktop-first delivery and the browser fallback. The permission
 to a runtime activation and verifies that the request still belongs to its active tree. Refresh can notify again
 for the first pending request, while older permission grants cannot deliver after a refresh, reply or navigation.
 
-The request dock and permission notifications follow the active session tree, including older subagents outside
-the recent-session page. The compact `session/requests/request-ancestry.ts` driver follows missing parent IDs
+The request dock shares one session-tree projection across permission selection, form selection and notification
+when a pending owner joins the tree. `session/requests/session-request-tree.ts` walks descendants breadth first
+and also supplies branch membership for recent-session deletion. Permission delivery rechecks current membership.
+The compact `session/requests/request-ancestry.ts` driver follows missing parent IDs
 through public `session.get` reads for pending permissions, questions and web-search forms. Walks share reads,
 release them on settlement or navigation, and offer Retry on a failed read or a 30-second chain deadline.
 The recent-session picker retains its 12-row pages.
@@ -311,6 +313,16 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session-tree routing (2026-12-02). Changing a known child's parent updated both pending dock requests and
+sent one notification when the child entered the active tree. Deleting a branch removed its descendants
+before the directory refresh completed. The browser fixture answered a child permission and grandchild
+form at their own endpoints after one recent-session page read.
+
+All 748 Bun tests, 103 browser tests, typecheck and both distribution builds passed. Their source maps
+contained zero app or desktop modules. The runtime and nine-dialog history benchmark made the same
+123 requests across 20 endpoints on both builds. The live tab returned focus to the empty composer after
+Escape with the chart visible at `1/9`. Evidence is in `node_modules/.cache/request-tree/`.
 
 Build isolation and session reads (2026-12-02). The original Tailwind scan included 843 app, 40 desktop
 and 36 lab files. The standalone build and both shared renderer entries now scan zero files from those

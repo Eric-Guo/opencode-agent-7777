@@ -1,61 +1,38 @@
-import type { FormInfo, PermissionRequest, SessionInfo } from "@opencode/client/promise"
+import type { FormInfo, SessionInfo } from "@opencode/client/promise"
 
 export function isRoutedForm(item: FormInfo) {
   const kind = item.metadata?.kind
   return kind === "question" || kind === "websearch.provider" || kind === "mcp-elicitation"
 }
 
-function sessionTreeRequest<T>(
-  session: SessionInfo[],
-  request: Record<string, T[] | undefined> | ((sessionID: string) => T[] | undefined),
-  sessionID?: string,
+export function firstSessionRequest<T>(
+  ids: ReadonlySet<string>,
+  requests: Readonly<Record<string, readonly T[] | undefined>>,
   include: (item: T) => boolean = () => true,
 ) {
-  const ids = sessionTreeIDs(session, sessionID)
-  if (!ids.length) return
-  const list = (id: string) => (typeof request === "function" ? request(id) : request[id])
-  const id = ids.find((id) => list(id)?.some(include))
-  if (!id) return
-  return list(id)?.find(include)
+  for (const id of ids) {
+    const request = requests[id]?.find(include)
+    if (request !== undefined) return request
+  }
 }
 
-export function sessionTreeIDs(session: SessionInfo[], sessionID?: string) {
-  if (!sessionID) return []
-  const map = session.reduce((acc, item) => {
-    if (!item.parentID) return acc
-    const list = acc.get(item.parentID)
-    if (list) list.push(item.id)
-    if (!list) acc.set(item.parentID, [item.id])
-    return acc
-  }, new Map<string, string[]>())
-
-  const seen = new Set([sessionID])
-  const ids = [sessionID]
+export function sessionTreeIDs(
+  sessions: readonly Pick<SessionInfo, "id" | "parentID">[],
+  sessionID?: string,
+): ReadonlySet<string> {
+  const ids = new Set<string>()
+  if (!sessionID) return ids
+  const children = new Map<string, string[]>()
+  for (const session of sessions) {
+    if (!session.parentID) continue
+    const siblings = children.get(session.parentID)
+    if (siblings) siblings.push(session.id)
+    else children.set(session.parentID, [session.id])
+  }
+  ids.add(sessionID)
+  // Set iteration visits newly added children in order and skips duplicates and cycles.
   for (const id of ids) {
-    const list = map.get(id)
-    if (!list) continue
-    for (const child of list) {
-      if (seen.has(child)) continue
-      seen.add(child)
-      ids.push(child)
-    }
+    for (const child of children.get(id) ?? []) ids.add(child)
   }
   return ids
-}
-
-export function sessionPermissionRequest(
-  session: SessionInfo[],
-  request: Record<string, PermissionRequest[] | undefined> | ((sessionID: string) => PermissionRequest[] | undefined),
-  sessionID?: string,
-  include?: (item: PermissionRequest) => boolean,
-) {
-  return sessionTreeRequest(session, request, sessionID, include)
-}
-
-export function sessionFormRequest(
-  session: SessionInfo[],
-  request: Record<string, FormInfo[] | undefined> | ((sessionID: string) => FormInfo[] | undefined),
-  sessionID?: string,
-) {
-  return sessionTreeRequest(session, request, sessionID, isRoutedForm)
 }

@@ -4,7 +4,7 @@ import { reconcile } from "solid-js/store"
 import { currentRuntime, isCurrentDirectory, setState, state } from "@/runtime/server/session-store-compact"
 import { sessionDirectory } from "@/session/directory"
 import { captureSessionOwnership } from "@/session/session-ownership"
-import { sessionPermissionRequest } from "./session-request-tree"
+import { firstSessionRequest, sessionTreeIDs } from "./session-request-tree"
 import { createPermissionNotifications } from "@/shell/notifications/notification"
 import {
   groupSessionRequests,
@@ -24,7 +24,7 @@ function currentPermission(
   include?: (request: PermissionRequest) => boolean,
 ) {
   const sessions = requestSessions()
-  return sessionPermissionRequest(sessions, requests, sessions[0]?.id, include)
+  return firstSessionRequest(sessionTreeIDs(sessions, sessions[0]?.id), requests, include)
 }
 
 export function notifyCurrentPermission(request: PermissionRequest) {

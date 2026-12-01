@@ -18,12 +18,13 @@ import {
   replyForm,
   submitElicitationResponse,
 } from "@/session/requests/form-sync-compact"
-import { isRoutedForm, sessionPermissionRequest, sessionFormRequest, sessionTreeIDs } from "./session-request-tree"
+import { firstSessionRequest, isRoutedForm, sessionTreeIDs } from "./session-request-tree"
 import { requestSessions } from "./sync-compact"
 import { createWebSearchRequest } from "./websearch"
 
 export function createSessionRequestModel() {
   const sessions = createMemo(requestSessions)
+  const tree = createMemo(() => sessionTreeIDs(sessions(), sessions()[0]?.id))
   createEffect(() => {
     const runtime = currentRuntime()
     if (!runtime) return
@@ -34,18 +35,15 @@ export function createSessionRequestModel() {
     }
     runtime.requestAncestry.update(state.recentSessions, [...owners])
   })
-  const permissionRequest = createMemo(() => sessionPermissionRequest(sessions(), state.permission, sessions()[0]?.id))
-  const formRequest = createMemo(() => sessionFormRequest(sessions(), state.form, sessions()[0]?.id))
+  const permissionRequest = createMemo(() => firstSessionRequest(tree(), state.permission))
+  const formRequest = createMemo(() => firstSessionRequest(tree(), state.form, isRoutedForm))
   // An ask or snapshot can arrive before the recent page or the GET that connects its owner to this tree.
   createEffect(
-    on(
-      () => sessionTreeIDs(sessions(), sessions()[0]?.id),
-      (ids, previous) => {
-        const request = permissionRequest()
-        if (request && previous && ids.includes(request.sessionID) && !previous.includes(request.sessionID))
-          notifyCurrentPermission(request)
-      },
-    ),
+    on(tree, (ids, previous) => {
+      const request = permissionRequest()
+      if (request && previous && ids.has(request.sessionID) && !previous.has(request.sessionID))
+        notifyCurrentPermission(request)
+    }),
   )
   const websearch = createWebSearchRequest({
     owner: createMemo(() => {

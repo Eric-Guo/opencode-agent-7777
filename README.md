@@ -488,7 +488,9 @@ ID before activation also rejects stale writes. The helper adds no subscriptions
 tests retain coverage for draft restoration, request routing, pending flags, errors and successful prompt history.
 
 `session/requests/sync-compact.ts` centralizes permission/question response handling and directory request grouping.
-The dock and permission notifications use the active session and its descendants. If a directory read or an event
+The dock computes one breadth-first set of session IDs for pending permissions, forms and newly discovered
+permission notifications. The active session comes first, followed by its descendants in sibling order.
+Recent-session deletion uses the same traversal for the branch being removed. If a directory read or an event
 reports a pending request from an unknown session, `session/requests/request-ancestry.ts` follows its parent IDs
 through the public session client. Each activation shares lookups for missing parents. A walk has 30 seconds to
 resolve, and **Retry** repeats the outstanding lookups after a failed read. Requests whose owners are already known

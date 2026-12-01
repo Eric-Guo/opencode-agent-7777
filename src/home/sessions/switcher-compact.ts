@@ -80,7 +80,7 @@ export function sessionRemoved(id: string) {
   if (!server || !directory) return
   const recent = state.recentSessions.filter((s) => sameDirectory(s.location.directory, directory))
   const records = active ? [...recent, active] : recent
-  const removed = new Set(sessionTreeIDs(records, id))
+  const removed = sessionTreeIDs(records, id)
   const remaining = recent.filter((s) => !removed.has(s.id))
   if (remaining.length !== recent.length) setState("recentSessions", remaining)
   currentRuntime()?.requestAncestry.removed(id)
