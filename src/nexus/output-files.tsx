@@ -114,7 +114,11 @@ export function AnswerReview(p: {
   const [s, set] = createStore({ notice: "", restoring: false })
   const receipts = new Map<string, string>()
   const changes = () => (
-    <DetailRead<Review[]> chat={p.chat} path={chatPath(p.chat, "review", p.query)}>
+    <DetailRead<Review[]>
+      chat={p.chat}
+      path={chatPath(p.chat, "review", p.query)}
+      timeout={{ ms: p.inline ? 15_000 : 30_000, message: lang.t("review.timeout") }}
+    >
       {(reviews) => (
         <For each={reviews()} fallback={!p.inline && <p>{lang.t("review.empty")}</p>}>
           {(r) => (
