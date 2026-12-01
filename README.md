@@ -423,10 +423,12 @@ The local `review/machine.ts` routes the existing event stream for the open dial
 session's execution outcomes and reverts refresh the selected comparison immediately. Only VCS modes refresh on
 file events from the same directory. The driver in `review/model.ts` waits 100 ms after the last matching file event
 and cancels that timer when another read starts or the dialog closes. Changing the comparison, closing the dialog,
-or switching sessions aborts the active read.
-Each read has a 30-second deadline. A timeout offers Retry for the same mode and base; a late reply cannot
-replace a newer comparison. Drafts are preserved. Staged-only review (unsupported by the current public API),
-comments, arbitrary history ranges, and docked extension panels remain outside this compact view.
+or switching sessions aborts the active read. The dialog and inline turn diffs share the bounded read in
+`runtime/server/operation.ts`. It enforces a 30-second deadline for the dialog and 15 seconds for inline diffs,
+including response decoding. A dialog timeout offers Retry for the same mode and base. The review machine
+discards late replies, and transport failures keep their original error. Drafts are preserved. Staged-only review
+(unsupported by the current public API), comments, arbitrary history ranges, and docked extension panels remain
+outside this compact view.
 
 `runtime/server/runtime.ts` and `runtime/server/data.ts` follow the main app's separate orchestration and data-adapter
 boundaries. The runtime owns the activation's disposable Solid root, cancellation, publication, refresh scheduling

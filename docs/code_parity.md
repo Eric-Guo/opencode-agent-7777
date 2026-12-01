@@ -155,9 +155,11 @@ Recent-session rows, exact-ID lookup, session actions and post-delete navigation
 Matching handles trailing slashes and Windows drive or UNC spelling while keeping POSIX paths case-sensitive.
 Review follows the plugin's `review/{machine,model}.ts` boundary locally. The machine routes reconnects and the
 captured session's execution outcomes and reverts to an immediate refresh. File events schedule a refresh only
-for a VCS comparison in the same directory. The driver owns the 100 ms trailing timer and the 30-second diff
-read deadline. The dialog offers Retry for the selected comparison and ignores late results after a timeout,
-source change or close. The dialog subscribes to the existing event stream for its activation.
+for a VCS comparison in the same directory. The review driver owns the 100 ms trailing timer and selects the
+active request. The dialog and inline turn diffs use `runtime/server/operation.ts` to bound fetching and decoding
+at 30 and 15 seconds respectively. Switching sources or closing the dialog settles the old caller even if the
+transport ignores cancellation. The review machine discards late results and keeps Retry on the selected comparison.
+The dialog subscribes to the existing event stream for its activation.
 Queue actions and history undo/redo now follow local `session/composer/queue-machine.ts` and
 `session/revert-machine.ts` boundaries. Their drivers own requests and subscriptions; one immutable signal snapshot
 owns each lifecycle and attempt. Switching or reactivating a session settles the old caller and releases its UI
@@ -316,6 +318,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Review read deadlines (2026-12-02). The production review, runtime and history fixture made the same 139
+requests across 22 endpoints before and after, including four turn reads and 12 VCS comparisons. A stalled
+branch comparison timed out and retried with the same base. The live review opened on the latest turn and
+refreshed its empty result. Escape returned focus to the review button and, after the model picker, to the
+empty composer with the chart visible at `1/9`. All 748 Bun tests, 104 component tests, typecheck and both
+builds passed. Both builds had zero app or desktop sources in their maps. Evidence is in
+`node_modules/.cache/review-parity/`.
 
 Model manager disclosure (2026-12-02). Browser checks covered keyboard toggles, nested expansion after
 clearing search, and changing visibility for a provider while one of its models was filtered out. All

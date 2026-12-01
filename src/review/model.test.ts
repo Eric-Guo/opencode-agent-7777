@@ -60,11 +60,13 @@ test.each([false, true])("changing sources discards superseded results and error
   expect(calls[1].signal?.aborted).toBe(true)
   expect(calls[2].input).toEqual({ location: { directory: "/workspace" }, mode: "working", context: 3 })
   expect(model.state.diffs).toEqual([])
+  await old
+  expect(model.state.status).toBe("loading")
   calls[2].response.resolve([{ ...diffs()[0], file: "working.txt" }])
   await working
   if (failed) calls[1].response.reject(new Error("old turn failure"))
   else calls[1].response.resolve(diffs())
-  await old
+  await Bun.sleep(0)
   expect(model.state.diffs).toEqual([{ ...diffs()[0], file: "working.txt" }])
   expect(model.state.source).toEqual({ mode: "working" })
   expect(model.state.error).toBeUndefined()
@@ -143,8 +145,10 @@ test.each(["close", "activation"])("%s aborts a VCS read and blocks source chang
   if (reason === "close") model.dispose()
   else abort.abort()
   expect(calls[0].signal?.aborted).toBe(true)
-  calls[0].response.resolve(diffs())
   await pending
+  expect(model.state.status).toBe("disposed")
+  calls[0].response.resolve(diffs())
+  await Bun.sleep(0)
   await model.select({ mode: "branch" })
   expect(calls).toHaveLength(1)
   expect(model.state.source).toEqual({ mode: "committed", base: "release/v2" })
@@ -281,12 +285,13 @@ test.each(["close", "activation"])("%s aborts reads and prevents later refreshes
   expect(model.state.error).toBeUndefined()
 })
 
-test("a failed read can be retried, including a valid empty result", async () => {
+test("a transport timeout keeps its own error and can be retried with a valid empty result", async () => {
   const { model, calls } = fixture()
   const failed = model.refresh()
-  calls[0].response.reject(new Error("offline"))
+  const upstream = new DOMException("Upstream comparison timed out", "TimeoutError")
+  calls[0].response.reject(upstream)
   await failed
-  expect(model.state.error).toEqual(new Error("offline"))
+  expect(model.state.error).toBe(upstream)
   expect(model.state.status).toBe("error")
   const retry = model.refresh()
   expect(model.state.error).toBeUndefined()

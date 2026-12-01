@@ -1,6 +1,7 @@
 import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client/promise"
 import { abort } from "@opencode/util/abort"
 import { createSignal, untrack } from "solid-js"
+import { bounded, OperationTimeoutError } from "@/runtime/server/operation"
 import {
   createReviewState,
   REVIEW_DIFF_TIMEOUT_MS,
@@ -23,7 +24,7 @@ export function createReviewModel(
   },
 ) {
   const [state, setState] = createSignal(createReviewState())
-  let finishRead: ((cancel: boolean) => void) | undefined
+  let activeRead: AbortController | undefined
   let scheduled: ReturnType<typeof setTimeout> | undefined
   const clearScheduled = () => {
     clearTimeout(scheduled)
@@ -43,31 +44,29 @@ export function createReviewModel(
     const previous = untrack(state)
     const next = transitionReview(previous, event)
     if (next === previous) return
-    finishRead?.(event.type !== "loaded" && event.type !== "failed")
-    finishRead = undefined
     if (next.status !== "loading") {
+      if (next.status === "disposed") abort(activeRead)
+      activeRead = undefined
       setState(next)
       return
     }
 
     clearScheduled()
+    abort(activeRead)
     const { attempt, source } = next
     const controller = new AbortController()
-    const done = Promise.withResolvers<void>()
-    const timer = setTimeout(() => dispatch({ type: "timed-out", attempt }), REVIEW_DIFF_TIMEOUT_MS)
-    // A transport may ignore abort. Settle callers as soon as this attempt ends.
-    finishRead = (cancel) => {
-      clearTimeout(timer)
-      if (cancel) abort(controller)
-      done.resolve()
-    }
+    activeRead = controller
     setState(next)
-    if (!controller.signal.aborted)
-      void read(source, controller.signal).then(
-        (diffs) => dispatch({ type: "loaded", attempt, diffs }),
-        (error: unknown) => dispatch({ type: "failed", attempt, error }),
-      )
-    return done.promise
+    return bounded((signal) => read(source, signal), {
+      signal: controller.signal,
+      timeoutMs: REVIEW_DIFF_TIMEOUT_MS,
+    }).then(
+      (diffs) => dispatch({ type: "loaded", attempt, diffs }),
+      (error: unknown) =>
+        dispatch(
+          error instanceof OperationTimeoutError ? { type: "timed-out", attempt } : { type: "failed", attempt, error },
+        ),
+    )
   }
 
   const refresh = () => dispatch({ type: "refresh" }) ?? Promise.resolve()
