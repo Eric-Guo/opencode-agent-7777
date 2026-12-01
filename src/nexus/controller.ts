@@ -3,6 +3,7 @@ import { storageGet, storageRemove, storageSet } from "../runtime/persistence/st
 import type { TurnPage } from "@cybros/agent"
 import { uuid } from "@opencode/util/uuid"
 import { readFollowUpBehavior } from "../runtime/persistence/settings-storage-compact"
+import { bounded } from "../runtime/server/operation"
 import {
   updateLive,
   projectTurn,
@@ -31,21 +32,32 @@ export class RequestError extends Error {
   }
 }
 
-export async function request<T>(path: string, scope?: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(root + path, {
-    signal,
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      ...(scope ? { "x-7777-scope": encodeURIComponent(scope) } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+export async function request<T>(
+  path: string,
+  scope?: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<T> {
+  async function send(signal?: AbortSignal) {
+    const res = await fetch(root + path, {
+      signal,
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        ...(scope ? { "x-7777-scope": encodeURIComponent(scope) } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
 
-  const data = await res.json()
+    const data = await res.json()
+    if (!res.ok) throw new RequestError(res.status, data.error || res.statusText)
+    return data as T
+  }
 
-  if (!res.ok) throw new RequestError(res.status, data.error || res.statusText)
-
+  if (body !== undefined) return send(signal)
+  const data = await bounded(send, { signal, timeoutMs })
+  signal?.throwIfAborted()
   return data
 }
 
@@ -112,7 +124,8 @@ export function createChatController(
   })
   let choicesReady: Promise<void> | undefined
   let modeRead = 0
-  let choicesRead = 0
+  let choicesRead: AbortController | undefined
+  let selectionReads = new AbortController()
   let modelEdited = false
   let runnerEdited = false
   let version = 0
@@ -181,6 +194,8 @@ export function createChatController(
   const path = () => "/chats/" + encodeURIComponent(s.id)
   function clearStream() {
     version++
+    selectionReads.abort()
+    selectionReads = new AbortController()
     clearInterval(poll)
     poll = undefined
     clearTimeout(invalidate)
@@ -200,7 +215,7 @@ export function createChatController(
       try {
         do {
           dirty = false
-          const data = await api<Snapshot>(path(), s.connection!.scope)
+          const data = await api<Snapshot>(path(), s.connection!.scope, undefined, selectionReads.signal)
           if (owner !== version) return
           if (s.snapshot.expanded) {
             data.turns = [
@@ -296,11 +311,13 @@ export function createChatController(
   }
 
   function loadChoices(c: Connection) {
-    const read = ++choicesRead
+    choicesRead?.abort()
+    const read = new AbortController()
+    choicesRead = read
     set("choices", undefined)
-    choicesReady = api<Choices>("/choices", c.scope)
+    choicesReady = api<Choices>("/choices", c.scope, undefined, read.signal)
       .then((choices) => {
-        if (read !== choicesRead || s.connection?.scope !== c.scope || !Array.isArray(choices.models)) return
+        if (read.signal.aborted || s.connection?.scope !== c.scope || !Array.isArray(choices.models)) return
         set("choices", choices)
         if (!s.id && !attempt) {
           const selected = runnerEdited ? s.runner : choices.defaultRunner
@@ -310,13 +327,14 @@ export function createChatController(
         if (!attempt && !choices.approvals.includes(s.approval)) set("approval", choices.approvals[0] ?? "rules")
       })
       .catch((err) => {
-        if (read === choicesRead && s.connection?.scope === c.scope) fail(err)
+        if (!read.signal.aborted && s.connection?.scope === c.scope) fail(err)
       })
   }
 
   async function connect(workspace?: string, conversation?: string) {
     if (s.sending) return
     clearStream()
+    choicesRead?.abort()
     const owner = version
     set({
       connecting: true,
@@ -330,7 +348,8 @@ export function createChatController(
       live: {},
     })
     try {
-      const c = await api<Connection>("/connection" + (workspace ? "?workspace=" + encodeURIComponent(workspace) : ""))
+      const path = "/connection" + (workspace ? "?workspace=" + encodeURIComponent(workspace) : "")
+      const c = await api<Connection>(path, undefined, undefined, selectionReads.signal)
       if (owner !== version) return
       set("connection", c)
       let saved: Partial<Saved> = {}
@@ -408,7 +427,12 @@ export function createChatController(
       read = ++modeRead
     set("savedModes", undefined)
     try {
-      const modes = await api<ConversationModes | null>(path() + "/modes", s.connection.scope)
+      const modes = await api<ConversationModes | null>(
+        path() + "/modes",
+        s.connection.scope,
+        undefined,
+        selectionReads.signal,
+      )
       if (owner === version && read === modeRead) set("savedModes", modes)
     } catch (err) {
       if (owner === version && read === modeRead) fail(err)
@@ -565,6 +589,8 @@ export function createChatController(
       const page = await api<TurnPage>(
         path() + "/history?before=" + (s.snapshot.turns[0]?.position ?? 2147483647),
         s.connection.scope,
+        undefined,
+        selectionReads.signal,
       )
       if (owner !== version) return
       const turns = [
@@ -631,7 +657,10 @@ export function createChatController(
     command,
     refresh,
     earlier,
-    close: clearStream,
+    close() {
+      clearStream()
+      choicesRead?.abort()
+    },
     stop: () => (stoppable() ? command("stop", {}) : Promise.resolve(false)),
     decide: (run: string, key: string, response: Resolution) => command("decisions", { run, key, response }),
   }

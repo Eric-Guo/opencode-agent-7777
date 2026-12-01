@@ -20,12 +20,12 @@ class Events extends EventTarget {
   }
 }
 function fixture(
-  handle: (path: string, body?: any) => Promise<unknown>,
+  handle: (path: string, body?: any, signal?: AbortSignal) => Promise<unknown>,
   saved = new Map<string, string>(),
   defaultRunner = () => "runner",
 ) {
   const sources: Events[] = []
-  const api = (async (path, _scope, body) =>
+  const api = (async (path, _scope, body, signal) =>
     path === "/connection"
       ? connection
       : path === "/choices"
@@ -39,7 +39,7 @@ function fixture(
             approvals: ["ask"],
             modes: { code_mode: true, subagent: false, available: true, code_mode_available: true },
           }
-        : handle(path, body)) as typeof request
+        : handle(path, body, signal)) as typeof request
   const controller = createChatController(
     api,
     () => {
@@ -70,6 +70,7 @@ test("a draft with an unavailable runner leaves the selector empty", async () =>
 
 test("earlier history expands the dialog window, survives refresh, and is fenced on conversation switch", async () => {
   const page = Promise.withResolvers<unknown>()
+  let pendingRead: AbortSignal | undefined
   const later = Array.from({ length: 9 }, (_, index) => ({
     id: String(index + 46),
     input: "input" + index,
@@ -81,7 +82,7 @@ test("earlier history expands the dialog window, survives refresh, and is fenced
     text: "Answer",
     status: "completed",
   }))
-  const { controller: c } = fixture(async (path) => {
+  const { controller: c } = fixture(async (path, _body, signal) => {
     if (path.includes("/history?before=46"))
       return {
         items: Array.from({ length: 36 }, (_, index) => ({
@@ -95,7 +96,10 @@ test("earlier history expands the dialog window, survives refresh, and is fenced
         })),
         before_position: 10,
       }
-    if (path.includes("/history?before=10")) return page.promise
+    if (path.includes("/history?before=10")) {
+      pendingRead = signal
+      return page.promise
+    }
     return { ...empty(), turns: path === "/chats/current" ? later : [] }
   })
   try {
@@ -109,7 +113,9 @@ test("earlier history expands the dialog window, survives refresh, and is fenced
     expect(c.s.snapshot.turns[0].id).toBe("older-0")
     const pending = c.earlier()
     expect(c.s.loadingHistory).toBe(true)
+    expect(pendingRead?.aborted).toBe(false)
     c.select("other")
+    expect(pendingRead?.aborted).toBe(true)
     page.resolve({ items: [], before_position: null })
     await pending
     await c.refresh()
