@@ -1,7 +1,9 @@
+import { uuid } from "@opencode/util/uuid"
 import { batch, createSignal } from "solid-js"
 import { createStore, type SetStoreFunction, type Store } from "solid-js/store"
 import type { ComposerPersistedState } from "@/composer/types"
-import type { PromptAttachment, PromptDraft } from "./schema"
+import type { PromptAttachment, PromptCard, PromptDraft } from "./schema"
+import { hasComment, readCards } from "./comment-note"
 import { promptText, removePromptAttachment, replacePromptText } from "./prompt-parts"
 import { attachmentFromDraft, draftAttachments, draftFromPrompt, promptFromDraft } from "./prompt"
 
@@ -19,10 +21,16 @@ export type PromptState = {
   capture: () => PromptDraft
   persist: () => void
   set: (value: string) => void
+  addCard: (card: PromptCard) => void
+  restoreCards: (cards: unknown) => void
   addAttachment: (attachment: PromptAttachment) => void
   removeAttachment: (id: string) => void
   restore: (draft?: PromptDraft) => void
   reset: () => void
+}
+
+function cardItems(cards: unknown) {
+  return readCards(cards).map((card) => ({ ...card, key: uuid() }))
 }
 
 function promptState(draft?: PromptDraft): ComposerPersistedState {
@@ -30,7 +38,7 @@ function promptState(draft?: PromptDraft): ComposerPersistedState {
     prompt: promptFromDraft(draft),
     cursor: draft?.prompt.length ?? 0,
     retry: draft?.retry && { ...draft.retry },
-    context: { items: [] },
+    context: { items: cardItems(draft?.cards) },
   }
 }
 
@@ -39,7 +47,10 @@ export function createPromptState(initial?: PromptDraft, onChange?: PromptStateC
   const [state, setStore] = createStore(promptState(initial))
   const store: [typeof state, typeof setStore] = [state, setStore]
 
-  const capture = () => draftFromPrompt(state.prompt)
+  const capture = () => {
+    const cards = readCards(state.context.items)
+    return { ...draftFromPrompt(state.prompt), ...(cards.length ? { cards } : {}) }
+  }
   // Content captures also seed forks and queue undo. Only the saved tab draft carries a retry.
   const changed = () => onChange?.({ ...capture(), ...(state.retry && { retry: { ...state.retry } }) })
 
@@ -48,7 +59,10 @@ export function createPromptState(initial?: PromptDraft, onChange?: PromptStateC
     scope,
     current: () => promptText(state.prompt),
     attachments: () => draftAttachments(state.prompt),
-    dirty: () => promptText(state.prompt).trim().length > 0 || draftAttachments(state.prompt).length > 0,
+    dirty: () =>
+      promptText(state.prompt).trim().length > 0 ||
+      draftAttachments(state.prompt).length > 0 ||
+      state.context.items.some(hasComment),
     capture,
     persist: changed,
     set(value: string) {
@@ -57,6 +71,16 @@ export function createPromptState(initial?: PromptDraft, onChange?: PromptStateC
         setStore("cursor", value.length)
         setStore("retry", undefined)
       })
+      changed()
+    },
+    addCard(card) {
+      setStore("context", "items", (items) => [...items, ...cardItems([card])])
+      setStore("retry", undefined)
+      changed()
+    },
+    restoreCards(cards) {
+      setStore("context", "items", cardItems(cards))
+      setStore("retry", undefined)
       changed()
     },
     addAttachment(attachment: PromptAttachment) {

@@ -1,0 +1,142 @@
+import type { SessionMessageInfo } from "@opencode/client/promise"
+import { expect, test, type Page } from "@playwright/test"
+import { setupSession } from "./session.fixture"
+
+test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
+
+function history(): SessionMessageInfo[] {
+  return [
+    { id: "msg_question", type: "user", text: "First question", time: { created: 1 } },
+    {
+      id: "msg_answer",
+      type: "assistant",
+      agent: "7777",
+      model: { id: "test", providerID: "test" },
+      content: [{ type: "text", text: "One paragraph.\n\nAnother paragraph." }],
+      time: { created: 2, completed: 3 },
+    },
+    { id: "msg_idle", type: "idle", outcome: "succeeded", time: { created: 4 } },
+  ]
+}
+
+const editor = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true })
+const chips = (page: Page) => page.locator('[data-slot="composer-attachments"] [data-slot="attachment-card-title"]')
+
+async function selectAnswer(page: Page) {
+  const body = page.locator('[data-slot="text-part-body"]').filter({ hasText: "One paragraph." })
+  await expect(body).toBeVisible()
+  await body.click()
+  return body.evaluate((element) => {
+    const range = document.createRange()
+    range.setStart(element.querySelector("p")!.firstChild!, 4)
+    range.setEnd(element.querySelectorAll("p")[1]!.firstChild!, 7)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    return selection.toString()
+  })
+}
+
+test("server command failure and success both retain a quote-only follow-up", async ({ page }) => {
+  const { sessions, errors } = await setupSession(page, undefined, history())
+  await page.route("**/api/command?**", (route) =>
+    route.fulfill({
+      json: {
+        location: sessions[0].location,
+        data: [{ name: "report", description: "Make a report" }],
+      },
+    }),
+  )
+  await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
+  const sent: unknown[] = []
+  await page.route("**/api/session/ses_0/command", (route) => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status: sent.length === 1 ? 503 : 204 })
+  })
+  await page.reload()
+  await selectAnswer(page)
+  await page.getByRole("button", { name: "Quote in follow-up" }).click()
+  await editor(page).fill("/report argument")
+  const send = page.getByRole("button", { name: "Send", exact: true })
+  await send.click()
+  await expect.poll(() => sent.length).toBe(1)
+  await expect(editor(page)).toHaveText("/report argument")
+  await expect(chips(page)).toHaveCount(1)
+  await send.click()
+  await expect.poll(() => sent.length).toBe(2)
+  for (const request of sent) expect(request).toMatchObject({ name: "report", text: "argument", files: [] })
+  await page.reload()
+  await expect(editor(page)).toHaveText("")
+  await expect(chips(page)).toHaveCount(1)
+  await expect(send).toBeEnabled()
+  const remove = page.locator('[data-slot="composer-attachments"]').getByRole("button", { name: /remove/i })
+  await remove.click()
+  await expect(send).toBeDisabled()
+  expect(errors).toEqual([])
+})
+
+test("a selection stays within one assistant answer and retires on navigation", async ({ page }) => {
+  const messages = history()
+  const answer = messages[1]
+  if (answer.type !== "assistant") throw new Error("Expected assistant fixture")
+  answer.content.push({ type: "text", text: "More in the same answer." })
+  await setupSession(page, undefined, messages)
+  const action = page.getByRole("button", { name: "Quote in follow-up" })
+  const timeline = page.locator('[data-slot="session-message-timeline"]')
+  await timeline.getByText("First question", { exact: true }).dblclick()
+  await expect(action).toHaveCount(0)
+  await expect(timeline.getByText("More in the same answer.")).toBeVisible()
+  await timeline.evaluate((root) => {
+    const parts = root.querySelectorAll('[data-slot="text-part-body"] p')
+    const range = document.createRange()
+    range.setStart(parts[1].firstChild!, 0)
+    range.setEnd(parts[2].firstChild!, 4)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await expect(action).toBeVisible()
+  const oldAction = await action.elementHandle()
+  await page.getByRole("button", { name: "Recent sessions" }).click()
+  await page.getByRole("option", { name: /Second/ }).click()
+  await expect(page.getByRole("button", { name: "Options for Second" })).toBeVisible()
+  await oldAction!.evaluate((button) => (button as HTMLButtonElement).click())
+  await expect(action).toHaveCount(0)
+  await expect(chips(page)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled()
+})
+
+test("Undo and fork restore delivered cards and protect a card-only draft", async ({ page }) => {
+  const messages = history()
+  messages.push({
+    id: "msg_followup",
+    type: "user",
+    text: "Does this still apply?\n\n> archived excerpt",
+    metadata: { displayText: "Does this still apply?", comments: [{ type: "quote", text: "archived excerpt" }] },
+    time: { created: 5 },
+  })
+  const { release, errors } = await setupSession(page, undefined, messages)
+  await page.route("**/api/session/ses_0/revert/stage", (route) =>
+    route.fulfill({ json: { data: { messageID: "msg_followup" } } }),
+  )
+  await page.route("**/api/session/ses_0/revert", (route) => route.fulfill({ status: 204 }))
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(editor(page)).toHaveText("Does this still apply?")
+  await expect(chips(page)).toHaveText(["archived excerpt"])
+  await page.getByRole("button", { name: "Redo", exact: true }).click()
+  await expect(chips(page)).toHaveCount(0)
+  await selectAnswer(page)
+  await page.getByRole("button", { name: "Quote in follow-up" }).click()
+  const message = page.locator('[data-component="user-message"]').filter({ hasText: "Does this still apply?" })
+  await message.locator('[data-slot="user-message-text"]').hover()
+  await message.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Fork from here" }).click()
+  const dialog = page.getByRole("dialog", { name: "Fork from here" })
+  await expect(dialog).toBeVisible()
+  release.resolve()
+  await dialog.getByRole("button", { name: "Replace draft and fork" }).click()
+  await expect(page.getByRole("button", { name: "Options for Fork" })).toBeVisible()
+  await expect(editor(page)).toHaveText("Does this still apply?")
+  await expect(chips(page)).toHaveText(["archived excerpt"])
+  expect(errors).toEqual([])
+})

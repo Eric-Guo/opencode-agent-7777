@@ -2,12 +2,15 @@ import type { SessionDocument } from "@opencode/session-ui/document"
 import type { SessionUserActions } from "@opencode/session-ui/actions"
 import { useData } from "@opencode/session-ui/context"
 import { SessionTimeline, type SessionUserPresentation } from "@opencode/session-ui/timeline"
-import { createMemo } from "solid-js"
+import { createMemo, Show } from "solid-js"
 import { parseCommentNote, readPromptPresentation } from "@opencode/session-ui/presentation"
+import type { ComposerCardTarget } from "@/session/composer/region"
+import { TimelineQuote } from "./quote"
 import { createTimelineMessages } from "./projection"
 
 type CompactMessageTimelineProps = {
   document: SessionDocument
+  cardTarget?: () => ComposerCardTarget | undefined
   actions?: SessionUserActions
   showReasoningSummaries: boolean
   shellToolDefaultOpen?: boolean
@@ -16,6 +19,7 @@ type CompactMessageTimelineProps = {
 }
 
 export function CompactMessageTimeline(props: CompactMessageTimelineProps) {
+  let root!: HTMLDivElement
   const data = useData()
   const messages = createTimelineMessages(() => props.document.messages)
   const document = createMemo(() => ({ ...props.document, messages: messages() }))
@@ -39,6 +43,7 @@ export function CompactMessageTimeline(props: CompactMessageTimelineProps) {
 
   return (
     <div
+      ref={root}
       data-slot="session-message-timeline"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -55,6 +60,9 @@ export function CompactMessageTimeline(props: CompactMessageTimelineProps) {
         turnDiffs={!!data.turnDiff}
         class="session-timeline-compact mx-auto w-full max-w-[1000px]"
       />
+      <Show when={props.cardTarget?.()} keyed>
+        {(target) => <TimelineQuote root={root} messages={props.document.messages} target={target} />}
+      </Show>
     </div>
   )
 }

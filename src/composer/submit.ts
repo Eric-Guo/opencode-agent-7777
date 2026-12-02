@@ -101,7 +101,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     if (current()) setState("submitting", composerSubmitting(machine))
   }
   submissions.set(owner, machine)
-  submission.clear()
+  submission.clear(!!command)
   setState("error", "")
   setState("submitting", composerSubmitting(machine))
   const current = () => (active ? active.current() : currentDraft() === draft)
@@ -117,7 +117,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
             sessionID,
             ...request,
             delivery,
-            metadata: { agent: target.localAgent, ...(model ? { model } : {}) },
+            metadata: { ...request.metadata, agent: target.localAgent, ...(model ? { model } : {}) },
           },
           saved,
           catalogUnavailable,
@@ -127,7 +127,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     const observed = () => attemptPrompt && runtime.admitted(attemptPrompt.input.id)
     const accepted = () => {
       dispatch("accepted")
-      composerHistory.add(historyPrompt, "normal")
+      composerHistory.add(historyPrompt, "normal", command ? undefined : submission.prompt.cards)
       if (!target.current()) return
       runtime.schedule(250)
       void refreshRecentSessions().catch(() => {})
@@ -147,6 +147,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
         id: attemptPrompt.input.id,
         type: "user",
         text: request.text,
+        ...(request.metadata && { metadata: request.metadata }),
         files: attachments.map((attachment) => ({
           data: "",
           mime: attachment.mime,

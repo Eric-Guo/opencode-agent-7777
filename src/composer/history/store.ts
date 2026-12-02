@@ -28,10 +28,16 @@ export function createComposerHistory(): ComposerHistory {
   })
   return {
     // Clone at the editor boundary: a Solid draft may mutate nested attachment references in place.
-    entries: (mode) => (mode === "normal" ? store.entries.map(cloneHistoryEntry) : []),
-    add(prompt, mode) {
+    entries(mode) {
+      if (mode !== "normal") return []
+      return store.entries.map((entry) => {
+        const { prompt, cards } = cloneHistoryEntry(entry)
+        return { prompt, ...(cards && { metadata: cards }) }
+      })
+    },
+    add(prompt, mode, cards) {
       if (mode !== "normal") return
-      const entries = prependHistoryEntry(store.entries, prompt)
+      const entries = prependHistoryEntry(store.entries, prompt, cards)
       if (entries === store.entries) return
       setStore("entries", entries)
     },

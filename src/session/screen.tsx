@@ -131,6 +131,7 @@ export function SessionPage() {
                       shellOutput={shells.output}
                     >
                       <CompactMessageTimeline
+                        cardTarget={region.cardTarget}
                         document={timeline.document()}
                         actions={region.actions.timeline}
                         showReasoningSummaries={settings.general.showReasoningSummaries()}

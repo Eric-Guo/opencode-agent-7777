@@ -50,7 +50,12 @@ export function createSessionFork(input: {
       const seed = extractPromptFromMessage(message)
       const start = dispatch({
         type: "requested",
-        confirm: !!(prompt.current().length || prompt.attachments().length || input.preparingAttachments()),
+        confirm: !!(
+          prompt.current().length ||
+          prompt.attachments().length ||
+          prompt.store[0].context.items.length ||
+          input.preparingAttachments()
+        ),
       })
       const { attempt } = start
       try {

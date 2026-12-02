@@ -70,7 +70,9 @@ export function createSessionQueue(input: {
             end: reference.end + prefix.length,
           })),
         ]
+        const cards = [...(draft.cards ?? []), ...(restored.cards ?? [])]
         input.draft.restore({
+          ...(cards.length ? { cards } : {}),
           prompt: prefix + restored.prompt,
           attachments: [...draft.attachments, ...restored.attachments],
           ...(references.length ? { references } : {}),

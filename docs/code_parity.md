@@ -329,6 +329,14 @@ replacement and disposal cancel stale callbacks; lazy model-manager completion c
 Native/browser pickers still open in the user gesture. These implementations use existing public UI motion and
 control APIs, with no parent-package edits, app-source imports or new shared exports.
 
+Answer quoting follows the local `session/timeline/quote.tsx` boundary. An eligible selection in one assistant answer
+offers a follow-up action in the root timeline.
+
+The quote action appends a removable card through the active composer. Optional card lists in tab drafts and history
+carry quotes through reload, Undo, fork and explicit retry. The message request sends readable
+text and presentation metadata, keeping mention offsets relative to the user's text. Queue Undo restores cards
+after cancellation and preserves hidden text from other clients. Server slash commands leave cards in the draft.
+
 ## Remaining compact responsibilities
 
 - Embedding controls, `current/9`, tab keys, welcome, local assets and the recent-session picker's 12-row page size.
@@ -349,9 +357,6 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
   prompts with comment metadata. The shared review component exposes `onLineComment`, but the compact panel has
   no action to carry the selected file, range and comment into the composer. An initial implementation could
   support latest-turn diffs and test restoration of the comment alongside an unsent draft.
-- **Quote part of an answer in a follow-up.** The compact timeline renders saved quote cards, and
-  **Jump to message** can find their text. Selecting text in an answer has no action to add that excerpt to the
-  composer. A quote action should keep the current draft and preserve the excerpt through submission and reload.
 
 ## Validation
 

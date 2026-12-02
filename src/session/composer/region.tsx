@@ -1,7 +1,10 @@
+import { createMemo } from "solid-js"
+import { prompt } from "@/composer/persistence-singleton"
+import type { PromptCard } from "@/composer/schema"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { Composer } from "@/composer/composer"
 import { createPromptModelSelection } from "@/composer/selection"
-import { currentLocalAgent, state } from "@/runtime/server/session-store-compact"
+import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { createSessionRequestModel } from "@/session/requests/model"
 import { createSessionFork } from "@/session/fork"
 import { createSessionRevert } from "@/session/revert"
@@ -27,7 +30,25 @@ export function createActiveSessionRegion(visibleMessages: () => SessionMessageI
     dock: { state: requests, ready: () => state.status === "ready" && !revert.busy() },
   })
 
+  const cardTarget = createMemo((): ComposerCardTarget | undefined => {
+    const runtime = currentRuntime()
+    const scope = prompt.scope()
+    if (!runtime || state.session?.parentID || state.recentSessionSwitchingID || active.composer.disabled()) return
+    const current = () => cardTarget() === target && runtime.alive() && prompt.scope() === scope
+    const target: ComposerCardTarget = {
+      add(card) {
+        if (!current()) return false
+        prompt.addCard(card)
+        return true
+      },
+      focus() {
+        if (current()) active.composer.restoreFocus()
+      },
+    }
+    return target
+  })
   return {
+    cardTarget,
     active,
     requests,
     actions: {
@@ -43,6 +64,11 @@ export function createActiveSessionRegion(visibleMessages: () => SessionMessageI
       }),
     },
   }
+}
+
+export type ComposerCardTarget = {
+  add: (card: PromptCard) => boolean
+  focus: VoidFunction
 }
 
 export type ActiveSessionRegionModel = ReturnType<typeof createActiveSessionRegion>

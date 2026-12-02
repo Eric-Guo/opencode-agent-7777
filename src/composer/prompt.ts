@@ -1,19 +1,23 @@
 import type { SessionInboxInfo, SessionMessageUser } from "@opencode/client/promise"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { Skill } from "@opencode/schema/skill"
 import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
+import { readCards, textWithCards } from "./comment-note"
 import type { ComposerAttachment, ComposerPrompt } from "./types"
 import type { PromptAttachment, PromptDraft, PromptReference } from "./schema"
 import { createPromptBuilder, isAttachment, promptText } from "./prompt-parts"
-import { readPromptPresentation } from "@opencode/session-ui/presentation"
 
 type PromptContent = Pick<SessionMessageUser, "text" | "files" | "agents" | "skills">
 type PromptFile = NonNullable<PromptContent["files"]>[number]
 
 export function extractPromptFromMessage(message: SessionMessageUser): PromptDraft {
-  const text = readPromptPresentation(message.metadata)?.displayText ?? message.text
+  const presentation = readPromptPresentation(message.metadata)
+  const text = presentation?.displayText ?? message.text
+  const cards = presentation && readCards(message.metadata?.comments)
   const references = restoreReferences(text, messageReferences(message), "message") ?? []
   return {
     prompt: text,
+    ...(cards?.length ? { cards } : {}),
     attachments: messageAttachments(message.id, message),
     ...(references.length ? { references } : {}),
   }
@@ -31,8 +35,21 @@ export function extractPromptFromQueued(item: Extract<SessionInboxInfo, { type: 
     return
   const references = restoreReferences(payload.text, messageReferences(payload, true), "queue")
   if (!references) return
+  const rawCards = payload.metadata?.comments
+  const cards = readCards(rawCards)
+  const display = payload.metadata?.displayText
+  // Recover structured cards only when they reproduce the complete model-visible text.
+  // Foreign notes retain the existing lossless plain-text restoration.
+  const structured =
+    cards.length &&
+    Array.isArray(rawCards) &&
+    rawCards.length === cards.length &&
+    typeof display === "string" &&
+    textWithCards(display, cards) === payload.text
+  if (structured && references.some((reference) => reference.end > display.length)) return
   return {
-    prompt: payload.text,
+    prompt: structured ? display : payload.text,
+    ...(structured ? { cards } : {}),
     attachments: messageAttachments(item.id, payload, true),
     ...(references.length ? { references } : {}),
   }

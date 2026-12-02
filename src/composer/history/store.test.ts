@@ -195,3 +195,14 @@ test("storage denial does not block in-memory recall or sending", () => {
   expect(() => history.add(text("new"), "normal")).not.toThrow()
   expect(history.entries("normal")).toEqual([{ prompt: text("new") }])
 })
+
+test("recalling the same card-only prompt after reload keeps one independent history entry", () => {
+  const card = { type: "quote" as const, text: "First answer" }
+  createComposerHistory().add([], "normal", [card])
+  const reloaded = createComposerHistory()
+  reloaded.add([], "normal", [card])
+  card.text = "edited"
+  const entries = reloaded.entries("normal")
+  expect(entries).toHaveLength(1)
+  expect(entries[0].metadata).toEqual([{ type: "quote", text: "First answer" }])
+})

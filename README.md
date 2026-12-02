@@ -263,6 +263,12 @@ wrapping and scrolling with its own toolbar button.
 Session labels share `@opencode/util/session-title-fallback`, with a local wrapper preserving the recent-session
 agent fallback for absent titles.
 
+Select text in an assistant answer and choose **Quote in follow-up** to add the excerpt to the current draft.
+With a selection active, Tab focuses the action and Enter adds the quote.
+
+You can send cards on their own or with text, mentions and attachments. A server slash command consumes its arguments
+and attachments and keeps the cards for the next message. The local `session/timeline/quote.tsx` owns answer selection.
+
 The timeline shows quoted text, plugin notes, and older browser-element comments attached to user messages.
 Server-file references appear beside inline attachments. Hover over a reference to see its path. Displaying the
 card uses the saved filename and MIME type without fetching the file. The shared `@opencode/session-ui/presentation` reader
@@ -1098,9 +1104,10 @@ Each queued prompt's attachment count includes its payload files, saved file ref
 A file comment counts through its attached file. Older prompts keep their saved preview text.
 
 Use **Undo** on a queued prompt to move it back into the composer. It appends after any current draft text and
-preserves existing attachments and file, agent, and skill mentions. The prompt leaves the queue only after the server confirms
-cancellation; failed requests leave both the queue and draft intact. Undo uses the full prompt text, including
-notes hidden by a shorter queue preview, and restores file mentions from their queued bytes. Prompts containing
+preserves existing attachments and file, agent, and skill mentions. The prompt leaves the queue only after the server
+confirms cancellation. Failed requests leave both the queue and draft intact. Undo restores compact cards alongside
+the editable prompt. For other formats it uses the full prompt text, including notes hidden by a shorter queue
+preview, and restores file mentions from their queued bytes. Prompts containing
 context without a mention, or invalid or overlapping mention ranges, stay
 queued with an explanation. Editing in place and reordering queued prompts remain unavailable.
 

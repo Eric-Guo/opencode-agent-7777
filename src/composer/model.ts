@@ -91,7 +91,11 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     identity: adapter.identity,
     scope: adapter.state.scope,
     onChange: adapter.state.persist,
-    history: composerHistory,
+    history: {
+      ...composerHistory,
+      capture: () => adapter.state.capture().cards,
+      restore: adapter.state.restoreCards,
+    },
     capabilities: {
       commands: true,
       context: true,

@@ -3,6 +3,7 @@ import { useFilteredList } from "@opencode/ui/hooks"
 import { createTypeahead } from "@opencode/ui/typeahead"
 import { abort } from "@opencode/util/abort"
 import { createComposerAttachments, type ComposerAttachmentConfig } from "../attachments/attachments"
+import { hasComment } from "../comment-note"
 import { createComposerEditorActions, type ComposerStateStoreInput } from "./actions"
 import { getCursorPosition, pasteComposerText, setCursorPosition } from "./dom"
 import type {
@@ -502,7 +503,7 @@ export function createComposerEditor(input: {
       return draft.state.context.items.find((item) => item.key === id)
     },
     comments() {
-      return draft.state.context.items.filter((item) => !!item.comment?.trim())
+      return draft.state.context.items.filter(hasComment)
     },
     attachments(): ComposerAttachment[] {
       return draft.state.prompt.filter(isAttachment)
@@ -538,7 +539,7 @@ export function createComposerEditor(input: {
         return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
       }
       if (persisted.prompt.some(isAttachment)) return true
-      if (persisted.context.items.some((item) => !!item.comment?.trim())) return true
+      if (persisted.context.items.some(hasComment)) return true
       return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
     },
     setEditor(element: HTMLElement) {

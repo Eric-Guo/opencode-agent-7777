@@ -80,7 +80,10 @@ export function readPromptDraft(key = AGENT_DEFAULT_CONFIG.storageKeys.promptDra
   const value = storageGet(key)
   if (!value) return undefined
   const decoded = decodePromptDraft(value)
-  if (Option.isNone(decoded) || (!decoded.value.prompt && decoded.value.attachments.length === 0)) {
+  if (
+    Option.isNone(decoded) ||
+    (!decoded.value.prompt && !decoded.value.attachments.length && !decoded.value.cards?.length)
+  ) {
     storageRemove(key)
     return undefined
   }
@@ -88,7 +91,7 @@ export function readPromptDraft(key = AGENT_DEFAULT_CONFIG.storageKeys.promptDra
 }
 
 export function writePromptDraft(draft: PromptDraft, key = AGENT_DEFAULT_CONFIG.storageKeys.promptDraft) {
-  if (!draft.prompt && draft.attachments.length === 0) {
+  if (!draft.prompt && !draft.attachments.length && !draft.cards?.length) {
     storageRemove(key)
     return
   }

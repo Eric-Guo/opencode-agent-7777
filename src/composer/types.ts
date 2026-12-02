@@ -1,5 +1,13 @@
 import type { CommentCardTarget } from "@opencode/session-ui/comment-card"
-import type { AgentPart, ComposerRetry, ImageAttachmentPart, PromptFileReference, SkillPart, TextPart } from "./schema"
+import type {
+  AgentPart,
+  ComposerRetry,
+  ImageAttachmentPart,
+  PromptCard,
+  PromptFileReference,
+  SkillPart,
+  TextPart,
+} from "./schema"
 
 export type { AgentPart, ImageAttachmentPart, SkillPart, TextPart } from "./schema"
 
@@ -49,7 +57,7 @@ export type FileContextItem = {
   preview?: string
 }
 
-export type ContextItem = FileContextItem
+export type ContextItem = FileContextItem | PromptCard
 export type PromptScope = { draftID: string } | { dir: string; id?: string }
 
 export type ComposerStore = {
@@ -78,7 +86,7 @@ export type ComposerHistoryEntry = {
 
 export type ComposerHistory = {
   entries: (mode: "normal" | "shell") => ComposerHistoryEntry[]
-  add: (prompt: ComposerPrompt, mode: "normal" | "shell") => void
+  add: (prompt: ComposerPrompt, mode: "normal" | "shell", cards?: PromptCard[]) => void
   capture?: () => unknown
   restore?: (metadata: unknown) => void
 }
