@@ -1004,7 +1004,9 @@ Cancellation during the read or digest discards the pending attachment. Admissio
 and the embedded drop scope stay in the composer.
 
 Finder audio drops (MP3, M4A and WAV) use `composer/attachments/destination.ts`, matching the main app's destination
-boundary with the compact server SDK. Each import saves a separate copy under the server's temporary uploads directory
+boundary with the compact server SDK. The adapter passes the original `File` directly to the binary write.
+The server-info lookup and file write both receive the preparation signal. Cancelling during lookup skips the write.
+Each import saves a separate copy under the server's temporary uploads directory
 and inserts its absolute path as a file mention for the agent's tools. Audio bytes stay out of inline draft storage and
 model media input, so models without audio input can still use transcription tools and large recordings avoid the
 prompt attachment size limit. Existing image, PDF and text attachments retain their inline handling and embedded scope.
