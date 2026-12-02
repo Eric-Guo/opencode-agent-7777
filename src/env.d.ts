@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { DesktopAPI } from "@/runtime/platform/desktop-api"
+import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
 import type { BrowserPaneAPI } from "@/runtime/platform/browser-pane"
 
 interface ImportMetaEnv {
