@@ -1,5 +1,5 @@
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
-import type { DesktopAPI } from "./desktop-api"
+import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
 
 type DesktopAttachmentAPI = Pick<
   DesktopAPI,
@@ -110,16 +110,13 @@ export function isAgent7777Enabled(userAgent: string, activateInElectronOnly: bo
 export const windowsElectron =
   isElectronUserAgent(navigator.userAgent) && navigator.platform.toLowerCase().startsWith("win")
 
-// Thin bridge to the embedding desktop shell; 7777 does not own a platform context provider.
+if (typeof window !== "undefined" && isElectronUserAgent(navigator.userAgent) && !window.api) {
+  // The preload can deliver its port while the RPC module is loading.
+  const port = waitForDesktopRpcPort()
+  const { createDesktopApi } = await import("@opencode/thape/desktop-renderer")
 
-const desktopRpcPort =
-  typeof window !== "undefined" && isElectronUserAgent(navigator.userAgent) && !window.api
-    ? waitForDesktopRpcPort()
-    : undefined
-const desktopRpcClient = desktopRpcPort ? await import("@/runtime/platform/desktop-rpc-client") : undefined
-const desktopApi = desktopRpcPort && desktopRpcClient ? desktopRpcClient.createDesktopApi(desktopRpcPort) : undefined
-
-if (desktopApi && !window.api) window.api = desktopApi
+  window.api ??= createDesktopApi(port, window)
+}
 
 function waitForDesktopRpcPort() {
   return new Promise<MessagePort>((resolve) => {
