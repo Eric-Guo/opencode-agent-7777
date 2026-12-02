@@ -111,6 +111,14 @@ model list. Nexus supplies model configuration and permissions. Pending decision
 runs. Nexus lifecycle events invalidate the conversation snapshot. An event during a pending read queues a
 fresh snapshot, including approvals and questions. Deletion calls the conversation's SDK method. Child conversations open in their own scope.
 
+Spawn task details, child completion notices and the child list in Activity open a read-only transcript.
+The viewer in `src/shell/routes/subagent-transcript.tsx` reads the latest nine dialogs and follows the child's
+Nexus stream. Escape returns to the originating control, including after viewing a nested child.
+The parent conversation and its draft stay open. **Open** in Activity still navigates to the child conversation.
+
+Recent sessions supports JSON export. Restoring a session from a file requires a conversation-import
+API in Nexus. The current SDK and backend expose a diagnostic export only.
+
 The Nexus Browser pane lives in `src/session/browser/pane.tsx`. SigmaAgents
 mounts the native page in the Nexus tab and sends tab state through the narrow
 `src/runtime/platform/browser-pane.ts` contract. Enable the Desktop backend

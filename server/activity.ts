@@ -1,3 +1,4 @@
+import { isRecord } from "@opencode/util/record"
 import { mcpTarget } from "../src/nexus/inspection"
 import type { Conversation, JsonValue, Run, TaskDetail, Turn } from "@cybros/agent"
 import { outputPaths } from "./output-paths"
@@ -51,7 +52,13 @@ export function taskFiles(detail: TaskDetail, runner: string | null | undefined)
   return [...uploads, ...paths]
 }
 export function taskView(detail: TaskDetail, runner: string | null | undefined) {
+  const result = detail.structured_content
+  const spawn = detail.task.tool_name === "spawn" && !detail.task.target
   return {
+    child:
+      spawn && isRecord(result) && typeof result.conversation_public_id === "string"
+        ? result.conversation_public_id
+        : undefined,
     key: detail.task.key,
     kind: detail.task.kind,
     status: detail.task.status,
