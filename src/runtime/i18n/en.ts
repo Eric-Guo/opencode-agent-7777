@@ -1,4 +1,5 @@
 export const dict = {
+  "session.quote.add": "Quote in follow-up",
   "error.operationTimeout": "The operation timed out. Please try again.",
   "session.fork.replace": "Replace draft and fork",
   "session.fork.confirm": "Forking will replace your unsent draft with the selected message.",

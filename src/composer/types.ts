@@ -1,5 +1,13 @@
 import type { CommentCardTarget } from "@opencode/session-ui/comment-card"
-import type { AgentPart, ComposerRetry, ImageAttachmentPart, PromptFileReference, SkillPart, TextPart } from "./schema"
+import type {
+  AgentPart,
+  ComposerRetry,
+  ImageAttachmentPart,
+  PromptCard,
+  PromptFileReference,
+  SkillPart,
+  TextPart,
+} from "./schema"
 
 export type { AgentPart, ImageAttachmentPart, SkillPart, TextPart } from "./schema"
 
@@ -39,17 +47,17 @@ export type PromptModel = {
   variant?: string | null
 }
 
-export type FileContextItem = {
-  type: "file"
-  path: string
-  selection?: FileSelection
+type FileCard = Extract<PromptCard, { type: "file" }>
+export type FileContextItem = Omit<FileCard, "comment"> & {
   comment?: string
   commentID?: string
   commentOrigin?: "review" | "file"
-  preview?: string
 }
-
-export type ContextItem = FileContextItem
+export type ContextItem = FileContextItem | Extract<PromptCard, { type: "quote" }>
+export type ComposerCardTarget = {
+  add: (card: PromptCard) => boolean
+  focus: VoidFunction
+}
 export type PromptScope = { draftID: string } | { dir: string; id?: string }
 
 export type ComposerStore = {

@@ -106,6 +106,15 @@ Conversation changes cancel pending snapshot, mode and history reads. The worksp
 available across conversation switches. Recorded changes in `src/nexus/output-files.tsx` have a 15-second
 inline deadline and a 30-second deadline when opened manually. Retry reads the same answer variant.
 
+Select assistant text and choose **Quote in follow-up**, or press Tab and Enter to add the selection.
+In a recorded change, select a line or range and add a comment. Both actions add removable cards to the
+conversation draft. Cards survive reload and can be sent alone or with a message.
+
+`src/session/timeline/quote.tsx` handles answer selection. `src/review/comment.ts` reads the selected
+side of the recorded patch, including deleted lines. The Nexus controller formats cards into the text
+used to prepare and submit a reply. Review comments include the runner, root, base, run, turn and variant.
+Delivered and queued Nexus inputs show that text in the transcript.
+
 The **Providers** panel in `src/management/providers.tsx` uses the shared disclosure for a provider's
 model list. Nexus supplies model configuration and permissions. Pending decisions belong to a conversation's
 runs. Nexus lifecycle events invalidate the conversation snapshot. An event during a pending read queues a

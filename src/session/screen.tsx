@@ -9,7 +9,7 @@ import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import { promptText, replacePromptText } from "@/composer/prompt-parts"
-import type { ComposerPersistedState } from "@/composer/types"
+import type { ComposerCardTarget, ComposerPersistedState } from "@/composer/types"
 import { HISTORY_DIALOG_LIMIT, SET_DOCUMENT_TITLE } from "@/constants/session"
 import { Management } from "@/management/shell"
 import { createChatController } from "@/nexus/controller"
@@ -78,6 +78,7 @@ export default function SessionPage() {
     context: () => [],
     searchContextFiles: () => [],
     capabilities: { shell: false, context: false },
+    onContextRemove: (item) => chat.removeCard(item.key),
     onChange: () => chat.edit(promptText(draft[0].prompt)),
     onSuggestionSelect: (item) => (item.id === "session.export" ? runExport : undefined),
     view: {
@@ -85,7 +86,7 @@ export default function SessionPage() {
       submit: {
         sendUnmatchedSlash: true,
         enabled: () => chat.writable() && !s.sending,
-        stopping: () => chat.stoppable() && s.snapshot.busy && !s.sending && (!s.draft.trim() || !chat.writable()),
+        stopping: () => chat.stoppable() && s.snapshot.busy && !s.sending && (!chat.hasDraft() || !chat.writable()),
         onSubmit: (options) => {
           const text = s.draft.trim()
           if (!/^\/export(?=\s|$)/.test(text))
@@ -101,6 +102,17 @@ export default function SessionPage() {
       },
     },
   })
+  const cardTarget = createMemo((): ComposerCardTarget | undefined => {
+    if (!s.id || !chat.writable() || (s.sending && !s.submitting) || navigation.page()) return
+    const owner = chat.selectionSignal()
+    return {
+      add: (card) => !owner.aborted && chat.addCard(card),
+      focus: () => {
+        if (!owner.aborted) editor.restoreFocus()
+      },
+    }
+  })
+  createEffect(() => draft[1]("context", "items", s.cards))
   createEffect(
     on(
       () => s.draft,
@@ -175,7 +187,12 @@ export default function SessionPage() {
                   directory=""
                   data={{ session: [], session_status: { [s.id]: doc().status }, session_diff: {} }}
                 >
-                  <ChatTranscript chat={chat} document={doc()} onPointerGesture={interaction.view.markUserScroll} />
+                  <ChatTranscript
+                    chat={chat}
+                    document={doc()}
+                    cardTarget={cardTarget()}
+                    onPointerGesture={interaction.view.markUserScroll}
+                  />
                 </SessionUIProvider>
               </Show>
             </div>

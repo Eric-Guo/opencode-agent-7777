@@ -7,6 +7,8 @@ import { useLanguage } from "../runtime/i18n/language"
 import { useSettings } from "../settings/model"
 import { SubagentTranscriptButton } from "../shell/routes/subagent-transcript"
 import { CompactMessageTimeline } from "../session/timeline/message-timeline-compact"
+import type { ComposerCardTarget } from "../composer/types"
+import { TimelineQuote } from "../session/timeline/quote"
 import { RoundHistory } from "./activity"
 import { chatPath, Disclosure } from "./detail-read"
 import { AnswerFiles, AnswerReview } from "./output-files"
@@ -15,8 +17,10 @@ import type { ChatController } from "./controller"
 export function ChatTranscript(p: {
   chat: ChatController
   document: SessionDocument
+  cardTarget?: ComposerCardTarget
   onPointerGesture?: (target?: EventTarget | null) => void
 }) {
+  let root!: HTMLDivElement
   const c = p.chat,
     lang = useLanguage()
   const settings = useSettings()
@@ -34,7 +38,7 @@ export function ChatTranscript(p: {
     return map
   })
   return (
-    <div class="mx-auto w-full max-w-[1000px] self-start">
+    <div ref={root} class="mx-auto w-full max-w-[1000px] self-start">
       <For each={[...groups().keys()]}>
         {(id) => {
           const messages = () => groups().get(id) ?? []
@@ -132,6 +136,7 @@ export function ChatTranscript(p: {
                         <AnswerReview
                           chat={c}
                           query={query}
+                          cardTarget={p.cardTarget}
                           valid={() => turn()?.variant === variant}
                           inline={turn()?.status === "completed" && settings.general.showTurnDiffs()}
                         />
@@ -149,6 +154,9 @@ export function ChatTranscript(p: {
           )
         }}
       </For>
+      <Show when={p.cardTarget} keyed>
+        {(target) => <TimelineQuote root={root} messages={p.document.messages} target={target} />}
+      </Show>
     </div>
   )
 }
