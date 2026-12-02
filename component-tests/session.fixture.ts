@@ -10,7 +10,7 @@ export async function setupSession(page: Page, beforeResponse?: WriteEvent[], hi
   const sessions = ["First", "Second"].map((title, index) => ({
     id: `ses_${index}`,
     title,
-    projectID: "project",
+    projectID: `project_${index}`,
     location: index === 0 ? location : { directory: "c:/work/agent/" },
     agent: "7777",
     time: { created: index + 1, updated: index + 1 },

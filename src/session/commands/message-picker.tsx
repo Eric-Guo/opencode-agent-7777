@@ -4,11 +4,10 @@ import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
 import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal } from "solid-js"
-import { readPromptPresentation } from "@/composer/comment-note"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { selectSessionUserMessages } from "@/session/session-domain"
-import { jumpSearchFields, matchingJumpSnippet } from "./jump-to-message"
+import { matchingPickerRows, messagePickerRows, type MessagePickerAction } from "./message-picker-rows"
 
 const LABELS = {
   fork: { title: "command.session.fork", empty: "dialog.fork.empty", noMatches: "dialog.fork.search.empty" },
@@ -16,7 +15,7 @@ const LABELS = {
 } as const
 
 function MessagePicker(props: {
-  action: keyof typeof LABELS
+  action: MessagePickerAction
   messages: SessionMessageUser[]
   onSelect: (id: string) => void
 }) {
@@ -24,27 +23,8 @@ function MessagePicker(props: {
   const dialog = useDialog()
   const labels = LABELS[props.action]
   const [query, setQuery] = createSignal("")
-  const rows = createMemo(() =>
-    props.messages.toReversed().map((message) => {
-      const presentation = readPromptPresentation(message.metadata)
-      // Even an incomplete card envelope can explicitly hide model-only text from Jump.
-      const displayText = props.action === "jump" ? message.metadata?.displayText : presentation?.displayText
-      const text = typeof displayText === "string" ? displayText : message.text
-      const attachment = language.t("ui.message.attachment.alt")
-      const label = text.trim() || message.files?.map((file) => file.name || attachment).join(", ") || message.id
-      const fields =
-        props.action === "jump" ? jumpSearchFields(label, message.files, presentation, attachment) : undefined
-      return { id: message.id, label, fields }
-    }),
-  )
-  const matches = createMemo(() => {
-    const search = (props.action === "jump" ? query().replace(/\s+/g, " ") : query()).trim().toLowerCase()
-    return rows().flatMap(({ id, label, fields }) => {
-      if (!fields) return label.toLowerCase().includes(search) ? [{ id, label }] : []
-      const snippet = matchingJumpSnippet(fields, search)
-      return snippet === undefined ? [] : [{ id, label: snippet }]
-    })
-  })
+  const rows = createMemo(() => messagePickerRows(props.action, props.messages, language.t("ui.message.attachment.alt")))
+  const matches = createMemo(() => matchingPickerRows(rows(), query()))
   return (
     <Dialog fit>
       <DialogHeader>
@@ -79,7 +59,7 @@ function MessagePicker(props: {
 }
 
 // Both actions apply only to delivered user prompts in the currently projected timeline.
-export function useMessagePicker(action: keyof typeof LABELS, visibleMessages: () => SessionMessageInfo[]) {
+export function useMessagePicker(action: MessagePickerAction, visibleMessages: () => SessionMessageInfo[]) {
   const dialog = useDialog()
   return (runtime: SessionRuntime, onSelect: (id: string) => void, signal = runtime.signal) => {
     const id = uuid()

@@ -465,8 +465,9 @@ embedded behavior stay local.
 
 The main app has separate jump and fork pickers. In 7777, both search the same nine-dialog window, so
 `session/commands/message-picker.tsx` shares the public `SearchList` and `Dialog` controls. The local
-`session/commands/jump-to-message.ts` projects searchable card fields from the timeline presentation and
-uses the public session UI attachment predicate. Fork uses the original prompt labels. The session cache
+`session/commands/message-picker-rows.ts` prepares the newest-first rows when messages or labels change.
+Typing filters those rows in memory. Jump gets searchable card fields and excerpts from `jump-to-message.ts`,
+which uses the public session UI attachment predicate. Fork searches the original prompt labels. The session cache
 identifies delivered user prompts, excluding inbox items and optimistic echoes.
 Each dialog closes with its session activation. A jump moves only the transcript's scroll viewport.
 
@@ -783,6 +784,8 @@ until the current one finishes. Local `/export` takes precedence over a same-nam
 a prompt or changes model/session settings. Inline execution preserves attachments; choosing it from the Add menu
 preserves the existing draft and mentions. It needs no app imports, host command provider or native save dialog.
 The compact `session/header/session-options.tsx` menu serves the current session and recent-session rows.
+Its `session/session-copy-menu.tsx` submenu follows the main app's module boundary and uses the public
+`@opencode/session-ui/copy` clipboard helper. It reads the value from the selected session before the menu closes.
 Rename follows `session/commands/rename-session.ts`, which saves the title and reconciles the active session and
 recent list. Delete follows `session/delete-machine.ts`, which tracks the selected session and admits one write
 per confirmation. Both menus use the compact `session/commands/session-actions.tsx` dialog driver for form state,
@@ -988,6 +991,8 @@ and highlighted session stay in place. Clearing the search or reopening the popo
 Use the **…** menu in the header for the current root session. Each recent-session row also has a **…** menu
 and supports right-click. Choose **Rename session** to edit its title, **Export session** to download its JSON,
 or **Delete session** to open a confirmation naming the session. Cancel returns focus to the opener.
+Choose **Copy** for the session ID, project ID, or title. **Title** appears when the session has a nonempty
+title other than a generated timestamp fallback. Copying from a recent row returns focus to **Recent sessions**.
 Editing another session keeps the current conversation and composer draft. Deleting the active session opens
 a neighboring root session from the loaded directory history, or a fresh draft when none is available.
 

@@ -182,8 +182,10 @@ language provider. Synchronous disposal prevents unsent requests and suppresses 
 No shared exports or app-source dependencies are added. Machine tests and the existing queue/revert/transfer suites
 cover these contracts alongside the local export-driver suite.
 
-The current root session and recent-session rows share the compact `session/header/session-options.tsx` menu,
-following the main app's Rename, Export and Delete actions. The local `session/commands/rename-session.ts` owns
+The current root session and recent-session rows share the compact `session/header/session-options.tsx` menu.
+The local `session/session-copy-menu.tsx` follows the main app's Copy submenu boundary. It uses the public
+`@opencode/session-ui/copy` helper to copy the selected session ID, title or project ID. The public fallback-title
+predicate and a blank-title check determine when Title appears. The local `session/commands/rename-session.ts` owns
 the title write and recent-list refresh. It preserves a newer title if another rename lands during the request.
 The local `session/delete-machine.ts` owns delete confirmation and retry. A missing-session response counts as
 success only for the selected session and pending attempt. The compact `session/commands/session-actions.tsx`
@@ -200,7 +202,9 @@ client, share prompt reconstruction with Undo, and protect edits made before or 
 
 The header's **current/9** counter opens **Jump to message**. It shares the local
 `session/commands/message-picker.tsx` dialog with `/fork`. Both read delivered user prompts from the
-visible history. The local `session/commands/jump-to-message.ts` matches each prompt's display text, inline
+visible history. The local `session/commands/message-picker-rows.ts` separates row preparation from filtering
+so each query reuses the decoded prompt metadata. Fork filters the preview label with literal internal whitespace.
+The local `session/commands/jump-to-message.ts` matches each prompt's display text, inline
 and server-reference filenames, quotes, file comments and note labels. It returns the first matching excerpt
 per prompt and keeps the original preview for an empty query. Selecting a result focuses and scrolls
 the embedded transcript through `session/timeline/interaction.ts`. Search and selection run in memory.
@@ -323,6 +327,17 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session copy and message pickers (2026-12-02). The browser fixture copied the active session ID and a recent row's
+distinct project ID, title and session ID. Clipboard actions made zero API requests and preserved the draft.
+A generated title was omitted, and a failed clipboard fallback showed the error toast. On the live agent, both
+Copy submenus opened. Jump and Fork each matched a Chinese search and returned focus to the counter and composer
+respectively on Escape. The session stayed Ready at `1/9`.
+
+All 750 Bun tests, 106 component tests, typecheck and both production builds passed. Both distributions' source maps
+contained zero app or desktop sources. Three-run production medians before and after were 149/146 ms for entry,
+85/82 ms for session switching and 91/89 ms for streaming. Both runs made 87 requests across the same 17 endpoints.
+Logs and benchmark results are in `node_modules/.cache/session-copy-picker/`.
 
 Context usage and timestamps (2026-12-02). The production fixture showed a dash for Last Activity until the
 streamed step reported usage, then displayed the step's start time. The header and dialog showed 26% usage and

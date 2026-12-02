@@ -6,6 +6,7 @@ import { createSignal, type ParentProps } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { currentDraft, currentRuntime, isCurrentDirectory } from "@/runtime/server/session-store-compact"
 import { useSessionCommands } from "@/session/commands/use-session-commands"
+import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { sessionLabel } from "@/session/title"
 
 export function SessionOptions(
@@ -15,15 +16,21 @@ export function SessionOptions(
   const { actions, exporter } = useSessionCommands()
   const [open, setOpen] = createSignal(false)
   let trigger!: HTMLButtonElement
-  const select = (action: "rename" | "delete" | "export") => {
+  const portalMount = () => trigger?.closest<HTMLElement>('[data-component="popover-content"]') ?? undefined
+  const finishSelection = () => {
     const session = props.session
     const owner = currentRuntime() ?? currentDraft()
     if (!owner || owner.signal.aborted || !isCurrentDirectory(session.location.directory)) return
     // Capture the row before its picker clears its query and unmounts.
     if (props.onSelect) props.onSelect()
     else trigger.focus({ preventScroll: true })
-    if (action === "export") void exporter.export({ sessionID: session.id, api: owner.api })
-    else actions.show(action, session)
+    return { session, api: owner.api }
+  }
+  const select = (action: "rename" | "delete" | "export") => {
+    const target = finishSelection()
+    if (!target) return
+    if (action === "export") void exporter.export({ sessionID: target.session.id, api: target.api })
+    else actions.show(action, target.session)
   }
   return (
     <Menu gutter={4} placement="bottom-end" modal={false} open={open()} onOpenChange={setOpen}>
@@ -46,7 +53,7 @@ export function SessionOptions(
           aria-label={language.t("session.options", { name: sessionLabel(props.session) })}
         />
       </div>
-      <Menu.Portal mount={trigger?.closest<HTMLElement>('[data-component="popover-content"]') ?? undefined}>
+      <Menu.Portal mount={portalMount()}>
         <Menu.Content data-owns-escape>
           <Menu.Group>
             <Menu.GroupLabel class="max-w-52 truncate">{sessionLabel(props.session)}</Menu.GroupLabel>
@@ -56,6 +63,7 @@ export function SessionOptions(
             <Menu.Item disabled={exporter.exporting()} onSelect={() => select("export")}>
               {language.t("command.session.export")}
             </Menu.Item>
+            <SessionCopyMenu session={props.session} mount={portalMount()} onSelect={() => !!finishSelection()} />
             <Menu.Separator />
             <Menu.Item disabled={actions.busy()} onSelect={() => select("delete")}>
               {language.t("command.session.delete")}…

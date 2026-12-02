@@ -5,6 +5,77 @@ import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
+test("Copy uses the selected session and restores focus without changing the conversation", async ({ page }) => {
+  const { writes, errors } = await setupSession(page, [])
+  const copied = await page.evaluateHandle(() => {
+    const values: string[] = []
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => values.push(text) } })
+    return values
+  })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep my draft")
+  const active = page.getByRole("button", { name: "Options for First" })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true })
+  const requests: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith("/api/")) requests.push(path)
+  })
+  await active.click()
+  await item("Copy").press("ArrowRight")
+  await expect(item("Session ID")).toBeFocused()
+  requests.length = 0
+  await page.keyboard.press("Enter")
+  await expect(active).toBeFocused()
+  expect(await copied.jsonValue()).toEqual(["ses_0"])
+  expect(requests).toEqual([])
+
+  for (const name of ["Project ID", "Title", "Session ID"]) {
+    await recent.click()
+    await page.getByRole("option", { name: /Second/ }).click({ button: "right" })
+    await item("Copy").click()
+    await expect(item(name)).toBeVisible()
+    requests.length = 0
+    await item(name).click()
+    await expect(recent).toBeFocused()
+    await expect(page.getByRole("combobox")).toHaveCount(0)
+    expect(requests).toEqual([])
+  }
+  expect(await copied.jsonValue()).toEqual(["ses_0", "project_1", "Second", "ses_1"])
+  await expect(active).toBeVisible()
+  await expect(editor).toHaveText("Keep my draft")
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("Copy omits a generated title and reports an unavailable clipboard", async ({ page }) => {
+  const { sessions, writes, errors } = await setupSession(page)
+  sessions[1].title = "New session - 2026-12-02T00:00:00.000Z"
+  const attempts = await page.evaluateHandle(() => {
+    const values: string[] = []
+    Object.defineProperty(navigator, "clipboard", { value: undefined })
+    document.execCommand = (command) => {
+      const area = document.activeElement
+      if (command !== "copy" || !(area instanceof HTMLTextAreaElement)) throw new Error("Expected clipboard fallback")
+      values.push(area.value.slice(area.selectionStart, area.selectionEnd))
+      return false
+    }
+    return values
+  })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await recent.click()
+  await page.getByRole("button", { name: "Options for New session" }).click()
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).press("ArrowRight")
+  await expect(page.getByRole("menuitem", { name: "Title", exact: true })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Project ID" }).click()
+  await expect(page.getByText("Could not copy to clipboard", { exact: true })).toBeVisible()
+  await expect(recent).toBeFocused()
+  expect(await attempts.jsonValue()).toEqual(["project_1"])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test("Changed files loads completed visible turns by default, remembers opt-out and retries the selected turn", async ({
   page,
 }) => {
