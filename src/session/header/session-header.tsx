@@ -7,7 +7,7 @@ import type { CybrosCurrentUser } from "@/runtime/platform/desktop-api"
 import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import { SessionOptions } from "./session-options"
-import { SessionHeaderActions } from "@/session/header/session-header-actions"
+import { HeaderActionButton, SessionHeaderActions } from "./session-header-actions"
 import { SessionContextUsage } from "@/context/indicator"
 import type { SessionRevert } from "@/session/revert"
 import { SettingsGeneral } from "@/settings/general/general"
@@ -100,16 +100,13 @@ export function SessionHeader(props: {
         </Show>
         <SessionHeaderActions revert={props.revert} />
         <ReviewTrigger />
-        <button
-          type="button"
-          class="inline-flex h-[30px] min-w-[30px] items-center justify-center rounded-full border border-v2-border-border-base bg-v2-background-bg-layer-01 px-2 text-xs font-[650] text-v2-text-text-muted hover:enabled:border-v2-border-border-strong hover:enabled:bg-v2-overlay-simple-overlay-hover hover:enabled:text-v2-text-text-base disabled:opacity-55 [&_[data-component=icon]]:h-3.5 [&_[data-component=icon]]:w-3.5"
-          aria-label={language.t("session.new")}
-          title={language.t("session.new")}
+        <HeaderActionButton
+          padded
+          label={language.t("session.new")}
+          icon={<Icon name="plus" />}
           disabled={props.newSessionPending || props.newSessionDisabled}
           onClick={props.onNewSession}
-        >
-          <Icon name="plus" />
-        </button>
+        />
         <button
           type="button"
           data-slot="session-header-mode-toggle"

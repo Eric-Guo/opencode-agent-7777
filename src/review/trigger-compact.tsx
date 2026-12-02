@@ -2,6 +2,7 @@ import { Icon } from "@opencode/ui/icon"
 import { lazy } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { currentRuntime } from "@/runtime/server/session-store-compact"
+import { HeaderActionButton } from "@/session/header/session-header-actions"
 import { useSessionDialog } from "@/shell/commands/session-dialog-compact"
 
 const ReviewPanel = lazy(() => import("./panel"))
@@ -19,15 +20,11 @@ export function ReviewTrigger() {
   })
 
   return (
-    <button
-      type="button"
-      class="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full border border-v2-border-border-base bg-v2-background-bg-layer-01 text-v2-text-text-muted hover:enabled:border-v2-border-border-strong hover:enabled:bg-v2-overlay-simple-overlay-hover hover:enabled:text-v2-text-text-base disabled:opacity-55"
-      aria-label={language.t("review.title")}
-      title={language.t("review.title")}
+    <HeaderActionButton
+      label={language.t("review.title")}
+      icon={<Icon name="code" size="small" />}
       disabled={!currentRuntime()}
       onClick={() => open()}
-    >
-      <Icon name="code" size="small" />
-    </button>
+    />
   )
 }

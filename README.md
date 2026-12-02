@@ -200,6 +200,10 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 
 ## Code Layout Parity Review
 
+Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
+`session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
+Each action owns its label, tooltip, availability and click handler.
+
 New conversations follow the main app's draft-before-submit behavior. `new-session/controller-compact.ts`
 opens a local draft, and the compact-only `new-session/draft.ts` supplies location catalogs without a session ID.
 `composer/submit.ts` creates and activates the server session on the first nonempty submission, then sends the captured

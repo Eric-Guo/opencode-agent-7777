@@ -19,6 +19,9 @@ The compact stylesheet uses the public UI Tailwind theme and scans renderer and 
 `src/tailwind-sources.css` excludes the app, desktop and lab trees. The shared build applies these exclusions to
 each renderer entry while preserving its branch-local styles and utility classes.
 
+The header uses the public `@opencode/ui/icon-button` control for Undo, Redo, Review and New session.
+The local `session/header/session-header-actions.tsx` adapter owns their round sizing and tooltips.
+
 The header uses the public `ContextUsage` indicator from `@opencode/gui-plugins/context/context-usage`.
 The header tooltip and context inspector share one usage calculation and one localized USD cost through
 the screen's session commands. Both use the published session and model catalog. The dialog reads raw
