@@ -1,20 +1,9 @@
-import { ErrorBoundary, lazy, Match, Suspense, Switch } from "solid-js"
-import { Spinner } from "@opencode/ui/spinner"
+import { ErrorBoundary, Suspense, type ComponentProps } from "solid-js"
+import { OfficePreview } from "@opencode/gui-plugins/microsoft-office/preview"
+import { Loader } from "@opencode/ui/loader"
 import { useLanguage } from "@/runtime/i18n/language"
-import type { OfficeKind } from "@/workspaces/files/artifact"
 
-export type OfficeViewerProps = {
-  readonly bytes: Uint8Array
-  onDetails(details: readonly string[]): void
-  onError(): void
-}
-
-// Each format loads only its own engine, worker and fonts when its preview opens.
-const OfficeDocument = lazy(() => import("./document"))
-const OfficePresentation = lazy(() => import("./presentation"))
-const OfficeSpreadsheet = lazy(() => import("./spreadsheet"))
-
-export function OfficePreview(props: OfficeViewerProps & { format: OfficeKind }) {
+export function MeetingOfficePreview(props: Omit<ComponentProps<typeof OfficePreview>, "host">) {
   const language = useLanguage()
 
   return (
@@ -22,22 +11,29 @@ export function OfficePreview(props: OfficeViewerProps & { format: OfficeKind })
       <Suspense
         fallback={
           <div class="file-panel-status" role="status">
-            <Spinner class="size-4" />
+            <Loader />
             {language.t("files.loading")}
           </div>
         }
       >
-        <Switch>
-          <Match when={props.format === "document"}>
-            <OfficeDocument {...props} />
-          </Match>
-          <Match when={props.format === "presentation"}>
-            <OfficePresentation {...props} />
-          </Match>
-          <Match when={props.format === "spreadsheet"}>
-            <OfficeSpreadsheet {...props} />
-          </Match>
-        </Switch>
+        <OfficePreview
+          {...props}
+          host={{
+            t(key, params) {
+              if (key === "common.retry") return language.t("files.retry")
+
+              if (key === "document.pageFailed" || key === "document.layoutFailed")
+                return language.t("files.previewUnavailable")
+
+              return language.t(`office.${key}`, params)
+            },
+            plural: (key, count) => language.plural(`office.${key}`, count),
+            openExternal: (url) => {
+              window.open(url, "_blank", "noopener,noreferrer")
+            },
+            copy: (text) => navigator.clipboard.writeText(text),
+          }}
+        />
       </Suspense>
     </ErrorBoundary>
   )

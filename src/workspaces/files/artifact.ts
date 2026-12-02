@@ -1,6 +1,7 @@
+import { officeProblem, type OfficeKind } from "@opencode/gui-plugins/microsoft-office/preview"
 import { artifactKind } from "@opencode/util/artifact"
 
-export type OfficeKind = "document" | "presentation" | "spreadsheet"
+export type { OfficeKind } from "@opencode/gui-plugins/microsoft-office/preview"
 
 export type FilePreviewContent =
   | { kind: "office"; format: OfficeKind; bytes: Uint8Array }
@@ -16,12 +17,8 @@ export function fileContentFromBytes(path: string, bytes: Uint8Array): FilePrevi
   if (format === "document" || format === "presentation" || format === "spreadsheet") {
     if (bytes.length > MAX_MEDIA_BYTES) return { kind: "binary" }
 
-    if ([0x50, 0x4b, 0x03, 0x04].every((byte, index) => bytes[index] === byte)) {
-      return { kind: "office", format, bytes }
-    }
-
-    const compound = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((byte, index) => bytes[index] === byte)
-    return { kind: "binary", problem: compound ? "compound" : "format" }
+    const problem = officeProblem(bytes)
+    return problem ? { kind: "binary", problem } : { kind: "office", format, bytes }
   }
 
   const extension = path.split(".").at(-1)?.toLowerCase() ?? ""
