@@ -1,24 +1,28 @@
+import { Button } from "@opencode/ui/button"
+import { Collapsible } from "@opencode/ui/collapsible"
 import { createEffect, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { request, type ChatController } from "./controller"
 import { useLanguage } from "../runtime/i18n/language"
 import { OperationTimeoutError } from "../runtime/server/operation"
-import { Button } from "@opencode/ui/button"
 
 export function chatPath(chat: ChatController, action: string, query: Record<string, string> = {}) {
   return "/chats/" + encodeURIComponent(chat.s.id) + "/" + action + "?" + new URLSearchParams(query)
 }
 
 export function Disclosure(p: { title: JSX.Element; children: JSX.Element; defaultOpen?: boolean }) {
-  const [open, set] = createSignal(false)
+  const [open, setOpen] = createSignal(false)
   createEffect(() => {
-    if (p.defaultOpen !== undefined) set(p.defaultOpen)
+    if (p.defaultOpen !== undefined) setOpen(p.defaultOpen)
   })
   return (
-    <details class="chat-disclosure" open={open()} onToggle={(e) => set(e.currentTarget.open)}>
-      <summary>{p.title}</summary>
-      <Show when={open()}>{p.children}</Show>
-    </details>
+    <Collapsible class="chat-disclosure" open={open()} onOpenChange={setOpen}>
+      <Collapsible.Trigger>
+        <Collapsible.Arrow />
+        {p.title}
+      </Collapsible.Trigger>
+      <Collapsible.Content>{p.children}</Collapsible.Content>
+    </Collapsible>
   )
 }
 

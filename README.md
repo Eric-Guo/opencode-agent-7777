@@ -139,6 +139,8 @@ The header gear’s **Timeline → Changed files** preference controls inline di
 **Timeline → Wrap code blocks** sets the default for long lines and remembers it across reloads. Each overflowing block has its own wrap button.
 The Timeline menu also remembers independent expansion defaults for shell and edit calls. Both start off.
 Open **Tools and activity** under an answer to see those defaults applied to its task details. You can still open or close each task manually.
+The Nexus disclosure adapter uses the public `@opencode/ui/collapsible` for activity and on-demand reviews.
+Opening mounts the scoped detail read. Closing releases it, and reopening fetches the current record.
 `src/nexus/transcript.tsx` passes completed answers’ local Markdown image references to the scoped Nexus file bridge. The bridge verifies the reference against the displayed variant and reads from the conversation’s bound runner.
 The Nexus bridge in `server/export.ts` converts the retained conversation's diagnostic stream into a JSON array,
 including records beyond the nine-dialog view. Human members with read access can export the conversation.
