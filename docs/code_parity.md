@@ -27,6 +27,8 @@ The Timeline menu persists independent shell and edit expansion preferences. Nex
 in `src/nexus/activity.tsx` when the reader opens **Tools and activity**.
 
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
+The jump dialog uses the public search list for navigation. Local `session/commands/message-picker-rows.ts`
+prepares previews and filters the loaded, delivered prompts in memory using the existing jump snippet rules.
 
 Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
 and history share one text/mention builder; DOM clipboard and caret behavior stay in `composer/editor/dom.ts`.
