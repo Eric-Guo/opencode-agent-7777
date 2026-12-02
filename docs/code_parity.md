@@ -225,6 +225,8 @@ flags while leaving the main app's multi-server registry and workspace providers
 The saved-session lookup in `global-sync/session-load-current.ts` uses the same ID-specific not-found
 predicate as session actions. A temporary or mismatched response goes to startup Retry with the tab record
 and draft intact. A confirmed deletion opens the saved draft in its directory.
+The local `runtime/server/errors.ts` uses the public client's tagged error guard and also recognizes the
+legacy missing-session message. It uses Effect schemas to decode config and model details for display.
 Stream activity, handshake and retry backoff follow the local `server-sync/{connection,machine}.ts` boundary.
 The first greeting reconciles both pending request lists with the active directory. Heartbeats renew stream readiness
 and the idle deadline. Hydration scheduling, loading and coalescing follow `refresh-machine.ts`. Drivers own
@@ -330,6 +332,17 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Header controls and server error decoding (2026-12-02). Before and after the refactor, the browser fixture
+measured Undo, Redo and Review at 30 × 30 px and New session at 34 × 30 px at both 390 px and 1280 px
+viewport widths. It activated all four actions by keyboard. In the live agent, Escape returned focus to Review
+and preserved the draft at `1/9`. Three formatter tests reproduced exceptions on the original code.
+Malformed config and model details now display the available error message or the caller's fallback.
+
+All 754 Bun tests and 107 browser tests passed, along with typecheck and both production builds. The source maps
+contained zero app or desktop modules. Three-run medians before and after were 152/152 ms for entry, 75/82 ms for
+switching and 92/90 ms for streaming. Both runs made 124 requests across the same 22 endpoints with matching
+counts per endpoint. Logs and benchmarks are in `node_modules/.cache/header-errors/`.
 
 Session copy and message pickers (2026-12-02). The browser fixture copied the active session ID and a recent row's
 distinct project ID, title and session ID. Clipboard actions made zero API requests and preserved the draft.

@@ -1,20 +1,32 @@
-export type ConfigInvalidError = {
-  name: "ConfigInvalidError"
-  data: {
-    path?: string
-    message?: string
-    issues?: Array<{ message: string; path: string[] }>
-  }
-}
+import { isSessionNotFoundError as isClientSessionNotFoundError } from "@opencode/client/promise"
+import { isRecord } from "@opencode/util/record"
+import { Option, Schema } from "effect"
 
-export type ProviderModelNotFoundError = {
-  name: "ProviderModelNotFoundError"
-  data: {
-    providerID: string
-    modelID: string
-    suggestions?: string[]
-  }
-}
+const configIssue = Schema.Struct({
+  message: Schema.String,
+  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+})
+const configInvalid = Schema.Struct({
+  name: Schema.Literal("ConfigInvalidError"),
+  data: Schema.Struct({
+    path: Schema.optional(Schema.String),
+    message: Schema.optional(Schema.String),
+    issues: Schema.optional(Schema.Array(configIssue)),
+  }),
+})
+export type ConfigInvalidError = typeof configInvalid.Type
+
+const modelNotFound = Schema.Struct({
+  name: Schema.Literal("ProviderModelNotFoundError"),
+  data: Schema.Struct({
+    providerID: Schema.String,
+    modelID: Schema.String,
+    suggestions: Schema.optional(Schema.Array(Schema.String)),
+  }),
+})
+export type ProviderModelNotFoundError = typeof modelNotFound.Type
+
+const decodeNamedError = Schema.decodeUnknownOption(Schema.Union([configInvalid, modelNotFound]))
 
 type Translator = (key: string, vars?: Record<string, string | number>) => string
 
@@ -27,14 +39,17 @@ function tr(translator: Translator | undefined, key: string, text: string, vars?
 
 export function formatServerError(error: unknown, translate?: Translator, fallback?: string) {
   const unwrapped = unwrapNamedError(error)
-  if (isConfigInvalidErrorLike(unwrapped)) return parseReadableConfigInvalidError(unwrapped, translate)
-  if (isProviderModelNotFoundErrorLike(unwrapped)) return parseReadableProviderModelNotFoundError(unwrapped, translate)
-  if (typeof unwrapped === "object" && unwrapped !== null) {
-    if ("message" in unwrapped && typeof unwrapped.message === "string" && unwrapped.message) return unwrapped.message
-    if ("data" in unwrapped && typeof unwrapped.data === "object" && unwrapped.data !== null) {
-      const data = unwrapped.data
-      if ("message" in data && typeof data.message === "string" && data.message) return data.message
-    }
+  const decoded = decodeNamedError(unwrapped)
+  if (Option.isSome(decoded)) {
+    const body = decoded.value
+    return body.name === "ConfigInvalidError"
+      ? parseReadableConfigInvalidError(body, translate)
+      : parseReadableProviderModelNotFoundError(body, translate)
+  }
+  if (isRecord(unwrapped)) {
+    if (typeof unwrapped.message === "string" && unwrapped.message) return unwrapped.message
+    const data = unwrapped.data
+    if (isRecord(data) && typeof data.message === "string" && data.message) return data.message
   }
   if (error instanceof Error && error.message) return error.message
   if (typeof error === "string" && error) return error
@@ -44,7 +59,7 @@ export function formatServerError(error: unknown, translate?: Translator, fallba
 
 function unwrapNamedError(error: unknown): unknown {
   if (!(error instanceof Error) || !error.cause || typeof error.cause !== "object") return error
-  if ("body" in error.cause) return (error.cause as Record<string, unknown>).body
+  if ("body" in error.cause) return error.cause.body
   return error.cause
 }
 
@@ -63,23 +78,13 @@ export function isLocalSessionNotFoundError(error: unknown, sessionID: string) {
 
 export function isSessionNotFoundError(error: unknown, sessionID: string) {
   const unwrapped = unwrapNamedError(error)
-  if (typeof unwrapped !== "object" || unwrapped === null) return false
-  const value = unwrapped as Record<string, unknown>
-  if (value._tag === "SessionNotFoundError" && value.sessionID === sessionID) return true
-  if (value.name !== "NotFoundError" || typeof value.data !== "object" || value.data === null) return false
-  return (value.data as Record<string, unknown>).message === sessionNotFoundMessage(sessionID)
-}
-
-function isConfigInvalidErrorLike(error: unknown): error is ConfigInvalidError {
-  if (typeof error !== "object" || error === null) return false
-  const o = error as Record<string, unknown>
-  return o.name === "ConfigInvalidError" && typeof o.data === "object" && o.data !== null
-}
-
-function isProviderModelNotFoundErrorLike(error: unknown): error is ProviderModelNotFoundError {
-  if (typeof error !== "object" || error === null) return false
-  const o = error as Record<string, unknown>
-  return o.name === "ProviderModelNotFoundError" && typeof o.data === "object" && o.data !== null
+  if (isClientSessionNotFoundError(unwrapped)) return unwrapped.sessionID === sessionID
+  return (
+    isRecord(unwrapped) &&
+    unwrapped.name === "NotFoundError" &&
+    isRecord(unwrapped.data) &&
+    unwrapped.data.message === sessionNotFoundMessage(sessionID)
+  )
 }
 
 export function parseReadableConfigInvalidError(errorInput: ConfigInvalidError, translator?: Translator) {

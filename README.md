@@ -204,6 +204,11 @@ Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` con
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
 Each action owns its label, tooltip, availability and click handler.
 
+`runtime/server/errors.ts` decodes config and model error details before formatting them. If the details
+are malformed, the banner uses the server's message, including legacy `data.message`, then the enclosing
+error or localized fallback. Session recovery uses the public client's missing-session guard and matches
+the requested ID. Older servers can identify that session through the legacy not-found message.
+
 New conversations follow the main app's draft-before-submit behavior. `new-session/controller-compact.ts`
 opens a local draft, and the compact-only `new-session/draft.ts` supplies location catalogs without a session ID.
 `composer/submit.ts` creates and activates the server session on the first nonempty submission, then sends the captured

@@ -85,6 +85,29 @@ describe("formatServerError", () => {
     }
   })
 
+  test.each([
+    {
+      name: "ConfigInvalidError",
+      data: { issues: [{ path: ["model"], message: 42 }], message: "Invalid configuration" },
+      expected: "Invalid configuration",
+    },
+    {
+      name: "ProviderModelNotFoundError",
+      message: "Model unavailable",
+      data: { providerID: "fixture", message: "Nested detail" },
+      expected: "Model unavailable",
+    },
+  ])("keeps the server message when $name details are malformed", ({ expected, ...body }) => {
+    expect(formatServerError(body, language.t)).toBe(expected)
+    expect(formatServerError(new Error("Request failed", { cause: { body } }), language.t)).toBe(expected)
+  })
+
+  test("uses the outer error or supplied fallback when malformed details have no message", () => {
+    const body = { name: "ProviderModelNotFoundError", data: { providerID: "fixture" } }
+    expect(formatServerError(new Error("Request failed", { cause: body }), language.t)).toBe("Request failed")
+    expect(formatServerError(body, language.t, "Fallback")).toBe("Fallback")
+  })
+
   test("formats config invalid errors", () => {
     const error = {
       name: "ConfigInvalidError",
@@ -96,6 +119,14 @@ describe("formatServerError", () => {
     const result = formatServerError(error, language.t)
 
     expect(result).toBe("Arquivo de config em config invalido: Missing host")
+  })
+
+  test("preserves array indices in config issue paths", () => {
+    const error = {
+      name: "ConfigInvalidError",
+      data: { issues: [{ message: "Invalid", path: ["models", 0, "id"] }] },
+    } satisfies ConfigInvalidError
+    expect(formatServerError(error, language.t)).toBe("Arquivo de config em config invalido: models.0.id: Invalid")
   })
 
   test("returns error messages", () => {
