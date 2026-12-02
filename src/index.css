@@ -6,6 +6,7 @@
 
 @source "./";
 @source "../../gui-plugins/src/context/context-usage.tsx";
+@source "../../gui-plugins/src/microsoft-office";
 
 @font-face {
   font-family: "Inter";
