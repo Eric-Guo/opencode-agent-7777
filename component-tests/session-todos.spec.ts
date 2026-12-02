@@ -134,7 +134,7 @@ test("idle sessions and working sessions without a plan skip configuration reads
   await running(page)
   await page.route("**/api/session/ses_0/message?*", (route) => route.fulfill({ json: { data: [prompt], cursor: {} } }))
   await page.reload()
-  await expect(page.getByText("Working", { exact: true })).toBeVisible()
+  await expect(page.locator('[data-slot="session-header"]').getByText(/^Working ·/)).toBeVisible()
   await expect(page.getByText(prompt.text, { exact: true })).toBeVisible()
   await expect(pill).toHaveCount(0)
   expect(requests).toEqual([])

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { readFile } from "node:fs/promises"
-import { setupSession } from "./session.fixture"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
+import { dropFiles, setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
@@ -258,7 +259,7 @@ test("active rename retries a failure and confirmed deletion opens a neighbor or
     await page.getByRole("dialog", { name: "Delete session" }).getByRole("button", { name: "Delete session" }).click()
   }
   await expect(page.getByRole("button", { name: "View context usage" })).toBeHidden()
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("opencode.7777.session.id"))).toBeNull()
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), config.storageKeys.sessionID)).toBeNull()
   expect(writes).toEqual(["rename ses_0", "delete ses_0", "delete ses_1"])
   expect(errors).toEqual([])
 })
@@ -834,7 +835,7 @@ test("the fork command searches the visible prompts and forks once from an attac
     if (new URL(request.url()).pathname.endsWith("/message")) reads.push(request.url())
   })
   await editor.fill("Keep this draft")
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
   await page.getByRole("option", { name: /^\/fork / }).click()
   await expect(search).toBeFocused()
@@ -917,7 +918,7 @@ test("typing /fork keeps attached files and excludes pending and reverted prompt
   await page.reload()
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
   await expect(page.locator('[data-component="user-message"]').getByText("Prompt 1", { exact: true })).toBeVisible()
-  await page.locator('input[type="file"]').setInputFiles({
+  await dropFiles(page, {
     name: "unsent.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("draft"),
@@ -961,7 +962,7 @@ test("an unresolved fork trigger retains the draft and a deployed command receiv
     await expect(page.getByRole("dialog")).toHaveCount(0)
     expect(commands).toEqual([])
     catalog.resolve()
-    await page.getByRole("button", { name: "Add images and files" }).click()
+    await page.getByRole("button", { name: "Add", exact: true }).click()
     await page.getByRole("menuitem", { name: /Commands/ }).click()
     await expect(page.getByRole("option", { name: "/fork Server fork" })).toBeVisible()
     await page.getByRole("combobox", { name: "Commands", exact: true }).press("Escape")
