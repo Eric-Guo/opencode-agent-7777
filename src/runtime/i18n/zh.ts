@@ -83,6 +83,8 @@ export const dict = {
   "context.provider": "提供商",
   "context.model": "模型",
   "context.limit": "上下文上限",
+  "context.sessionCreated": "创建时间",
+  "context.lastActivity": "最后活动",
   "context.tokens": "按类别统计的 Token 用量",
   "context.latest": "最新一步",
   "context.sessionTotal": "会话总计",

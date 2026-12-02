@@ -4,7 +4,10 @@ import { sessionContextUsage } from "./model"
 
 function fixture() {
   return {
-    session: { tokens: { input: 1000, output: 200, reasoning: 50, cache: { read: 100, write: 150 } } },
+    session: {
+      time: { created: 1, updated: 5 },
+      tokens: { input: 1000, output: 200, reasoning: 50, cache: { read: 100, write: 150 } },
+    },
     models: [
       {
         id: "model",

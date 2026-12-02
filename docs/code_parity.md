@@ -10,6 +10,7 @@ The [README](../README.md#code-layout-parity-review) owns detailed boundaries an
 | Public package                   | Reused responsibility                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `@opencode/client`               | Data, catalogs, APIs, transport types and context-usage selection                                                         |
+| `@opencode/schema/token-usage`   | Latest-step and cumulative session token totals                                                                           |
 | `@opencode/gui-plugins`          | Display-only context-usage ring                                                                                          |
 | `@opencode/session-ui`           | Timeline, attachment/comment cards, line-selection types, `DockPrompt`, `SessionReview`, context viewers                  |
 | `@opencode/ui`, `@opencode/util` | Controls, typeahead navigation, tooltips, image previews, touch visibility, scrolling, i18n, paths and titles              |
@@ -19,7 +20,11 @@ The compact stylesheet uses the public UI Tailwind theme and scans renderer and 
 each renderer entry while preserving its branch-local styles and utility classes.
 
 The header uses the public `ContextUsage` indicator from `@opencode/gui-plugins/context/context-usage`.
-The compact adapter owns the button, localized cost/context/token tooltip, and dialog focus restoration.
+The header tooltip and context inspector share one usage calculation and one localized USD cost through
+the screen's session commands. Both use the published session and model catalog. The dialog reads raw
+messages and exports from the runtime that opened it. The compact adapter owns the button and focus restoration.
+The dialog follows the GUI plugin's timestamp definitions. **Session Created** uses the session's creation time,
+and **Last Activity** uses the creation time of the assistant step selected for usage.
 
 Timeline charts use the public `MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`.
 Shared Markdown owns fence completion, source copying and block disposal. The 7777 renderer handles ECharts
@@ -318,6 +323,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Context usage and timestamps (2026-12-02). The production fixture showed a dash for Last Activity until the
+streamed step reported usage, then displayed the step's start time. The header and dialog showed 26% usage and
+$1.50 cost. Both three-run benchmarks made 87 requests across the same 17 endpoints, with matching counts per
+endpoint. The live dialog showed both times one minute apart and returned focus to the ring on Escape at `1/9`.
+All 748 Bun tests, 104 browser tests, typecheck and both builds passed. The production source maps contained
+zero app or desktop modules. Evidence is in `node_modules/.cache/context-usage-parity/`.
 
 Review read deadlines (2026-12-02). The production review, runtime and history fixture made the same 139
 requests across 22 endpoints before and after, including four turn reads and 12 VCS comparisons. A stalled

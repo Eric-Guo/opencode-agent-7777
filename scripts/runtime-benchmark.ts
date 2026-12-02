@@ -309,9 +309,10 @@ try {
     await page.waitForTimeout(100)
     const data = { sessionID: sessions[1].id, assistantMessageID: "msg_live" }
     emit("session.execution.started", { sessionID: sessions[1].id })
+    const stepStarted = 1000 + sequence
     emit("session.step.started", {
       ...data,
-      started: 1000 + sequence,
+      started: stepStarted,
       agent: "7777",
       model: { id: "fixture", providerID: "openai" },
     })
@@ -348,6 +349,14 @@ try {
           .click()
         const details = page.getByRole("dialog", { name: "Context usage", exact: true })
         await expect(details.getByRole("status")).toContainText("No assistant usage is available")
+        const stat = (label: string) =>
+          details.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd")
+        await expect(stat("Session Created").locator("time")).toHaveAttribute(
+          "datetime",
+          new Date(sessions[1].time.created).toISOString(),
+        )
+        const activity = stat("Last Activity")
+        await expect(activity).toHaveText("—")
         // Closed disclosures must not serialize and mount a file viewer for every loaded message.
         const files = details.locator('[data-component="file"]')
         await expect(files).toHaveCount(0)
@@ -388,6 +397,7 @@ try {
           tokens: { input: 100_000, output: 200, reasoning: 50, cache: { read: 100, write: 150 } },
         })
         const totals = details.getByRole("row", { name: "Total 25,500 100,500", exact: true })
+        await expect(activity.locator("time")).toHaveAttribute("datetime", new Date(stepStarted).toISOString())
         await expect(details.getByRole("row", { name: "Input 25,450 100,000", exact: true })).toBeVisible()
         await expect(totals).toBeVisible()
         await expect(details.getByText("$1.50", { exact: true })).toBeVisible()

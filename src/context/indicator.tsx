@@ -2,20 +2,12 @@ import { ContextUsage } from "@opencode/gui-plugins/context/context-usage"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { createMemo, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { state } from "@/runtime/server/session-store-compact"
-import { sessionContextUsage } from "./model"
 import { useSessionCommands } from "@/session/commands/use-session-commands"
 
 // The compact button owns dialog activation and focus restoration around the shared indicator.
 export function SessionContextUsage() {
   const language = useLanguage()
-  const { openContext } = useSessionCommands()
-  const usage = createMemo(() =>
-    sessionContextUsage({ session: state.session, messages: state.sessionMessages, models: state.models }),
-  )
-  const cost = createMemo(() =>
-    new Intl.NumberFormat(language.intl(), { style: "currency", currency: "USD" }).format(state.session?.cost ?? 0),
-  )
+  const { open, stats, cost } = useSessionCommands().context
   const labels = createMemo(() => ({
     cost: language.t("usage.cost"),
     usage: language.t("usage.usage"),
@@ -24,12 +16,12 @@ export function SessionContextUsage() {
   }))
   const rows = [
     { label: "cost", value: cost },
-    { label: "usage", value: () => `${usage().usage ?? 0}%` },
-    { label: "tokens", value: () => (usage().total ?? 0).toLocaleString(language.intl()) },
+    { label: "usage", value: () => `${stats().usage ?? 0}%` },
+    { label: "tokens", value: () => (stats().total ?? 0).toLocaleString(language.intl()) },
   ] as const
 
   return (
-    <Show when={state.session}>
+    <Show when={stats().session}>
       <Tooltip
         value={
           <div class="flex w-[120px] flex-col gap-2">
@@ -53,13 +45,13 @@ export function SessionContextUsage() {
           onClick={(event) => {
             // Capture the ring as the return target for pointer and keyboard activation.
             event.currentTarget.focus({ preventScroll: true })
-            openContext(event.currentTarget)
+            open(event.currentTarget)
           }}
         >
           <ContextUsage
             variant="indicator"
-            tokens={usage().message?.tokens}
-            contextLimit={usage().model?.limit.context}
+            tokens={stats().message?.tokens}
+            contextLimit={stats().model?.limit.context}
             labels={labels()}
           />
         </button>

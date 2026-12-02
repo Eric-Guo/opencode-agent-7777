@@ -9,7 +9,7 @@ import { createSessionExporter } from "./export-session"
 export function createSessionCommands() {
   const language = useLanguage()
   const exporter = createSessionExporter(language)
-  const openContext = useContextDialog(exporter)
+  const context = useContextDialog(exporter)
   const actions = createSessionActions()
 
   const commands = (openFork?: () => void): ClientSlashCommand[] =>
@@ -31,7 +31,7 @@ export function createSessionCommands() {
               const runtime = currentRuntime()
               // Let the command menu restore the editor before the dialog captures its return focus.
               requestAnimationFrame(() => {
-                if (runtime && currentRuntime() === runtime) openContext()
+                if (runtime && currentRuntime() === runtime) context.open()
               })
             },
           },
@@ -50,5 +50,5 @@ export function createSessionCommands() {
         ]
       : []
 
-  return { commands, openContext, exporter, actions }
+  return { commands, context, exporter, actions }
 }

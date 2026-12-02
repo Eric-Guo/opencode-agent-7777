@@ -85,6 +85,8 @@ export const dict = {
   "context.provider": "Provider",
   "context.model": "Model",
   "context.limit": "Context limit",
+  "context.sessionCreated": "Session Created",
+  "context.lastActivity": "Last Activity",
   "context.tokens": "Token usage by category",
   "context.latest": "Latest step",
   "context.sessionTotal": "Session total",

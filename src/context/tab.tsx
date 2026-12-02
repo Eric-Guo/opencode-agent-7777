@@ -9,15 +9,16 @@ import { checksum } from "@opencode/util/encode"
 import { createMemo, For, Show } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
-import { state } from "@/runtime/server/session-store-compact"
 import type { SessionExporter } from "@/session/commands/export-session"
-import { sessionContextUsage } from "./model"
+import type { ContextUsageStats } from "./model"
+
+type StatsProps = { stats: ContextUsageStats; cost: string }
 
 // The public GUI plugin exposes the indicator; its full tab requires a plugin host.
-export default function SessionContextTab(props: { runtime: SessionRuntime; exporter: SessionExporter }) {
+export default function SessionContextTab(props: StatsProps & { runtime: SessionRuntime; exporter: SessionExporter }) {
   return (
     <div class="min-h-0 flex-1 overflow-y-auto p-4 text-13-regular" data-scrollable>
-      <SessionContextStats runtime={props.runtime} />
+      <SessionContextStats stats={props.stats} cost={props.cost} />
       <SessionContextMessages
         messages={props.runtime.view().sessionMessages}
         exporting={props.exporter.exporting()}
@@ -29,20 +30,22 @@ export default function SessionContextTab(props: { runtime: SessionRuntime; expo
   )
 }
 
-function SessionContextStats(props: { runtime: SessionRuntime }) {
+function SessionContextStats(props: StatsProps) {
   const language = useLanguage()
-  const session = () => props.runtime.view().session
-  const usage = createMemo(() =>
-    sessionContextUsage({
-      session: session(),
-      messages: props.runtime.view().sessionMessages,
-      models: state.models,
+  const number = (value: number | undefined) => value?.toLocaleString(language.intl()) ?? "—"
+  const dateTime = createMemo(() =>
+    new Intl.DateTimeFormat(language.intl(), {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
     }),
   )
-  const number = (value: number | undefined) => value?.toLocaleString(language.intl()) ?? "—"
-  const cost = createMemo(() =>
-    new Intl.NumberFormat(language.intl(), { style: "currency", currency: "USD" }).format(session().cost),
-  )
+  const times = [
+    { label: "context.sessionCreated", read: () => props.stats.session?.time.created },
+    { label: "context.lastActivity", read: () => props.stats.message?.time.created },
+  ] as const
   const rows = [
     { label: "context.input", read: (tokens) => tokens.input },
     { label: "context.output", read: (tokens) => tokens.output },
@@ -57,22 +60,36 @@ function SessionContextStats(props: { runtime: SessionRuntime }) {
       <dl class="mb-5 grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <dt class="text-12-regular text-text-weak">{language.t("context.provider")}</dt>
-          <dd class="break-words">{usage().model?.providerName ?? usage().message?.model.providerID ?? "—"}</dd>
+          <dd class="break-words">{props.stats.model?.providerName ?? props.stats.message?.model.providerID ?? "—"}</dd>
         </div>
         <div>
           <dt class="text-12-regular text-text-weak">{language.t("context.model")}</dt>
-          <dd class="break-words">{usage().model?.name ?? usage().message?.model.id ?? "—"}</dd>
+          <dd class="break-words">{props.stats.model?.name ?? props.stats.message?.model.id ?? "—"}</dd>
         </div>
         <div>
           <dt class="text-12-regular text-text-weak">{language.t("context.limit")}</dt>
-          <dd>{number(usage().model?.limit.context)}</dd>
+          <dd>{number(props.stats.model?.limit.context)}</dd>
         </div>
         <div>
           <dt class="text-12-regular text-text-weak">{language.t("usage.usage")}</dt>
-          <dd>{usage().usage === undefined ? "—" : `${number(usage().usage)}%`}</dd>
+          <dd>{props.stats.usage === undefined ? "—" : `${number(props.stats.usage)}%`}</dd>
         </div>
+        <For each={times}>
+          {(item) => (
+            <div>
+              <dt class="text-12-regular text-text-weak">{language.t(item.label)}</dt>
+              <dd>
+                <Show when={item.read()} fallback="—">
+                  {(timestamp) => (
+                    <time dateTime={new Date(timestamp()).toISOString()}>{dateTime().format(timestamp())}</time>
+                  )}
+                </Show>
+              </dd>
+            </div>
+          )}
+        </For>
       </dl>
-      <Show when={!usage().message}>
+      <Show when={!props.stats.message}>
         <p class="mb-3 text-text-weak" role="status">
           {language.t("context.unavailable")}
         </p>
@@ -100,9 +117,9 @@ function SessionContextStats(props: { runtime: SessionRuntime }) {
                   {language.t(row.label)}
                 </th>
                 <td class="px-2 py-2 text-right">
-                  {number(usage().message ? row.read(usage().message!.tokens) : undefined)}
+                  {number(props.stats.message && row.read(props.stats.message.tokens))}
                 </td>
-                <td class="py-2 text-right">{number(row.read(session().tokens))}</td>
+                <td class="py-2 text-right">{number(props.stats.session && row.read(props.stats.session.tokens))}</td>
               </tr>
             )}
           </For>
@@ -110,14 +127,14 @@ function SessionContextStats(props: { runtime: SessionRuntime }) {
             <th scope="row" class="py-2 font-medium">
               {language.t("context.total")}
             </th>
-            <td class="px-2 py-2 text-right font-medium">{number(usage().total)}</td>
-            <td class="py-2 text-right font-medium">{number(usage().sessionTotal)}</td>
+            <td class="px-2 py-2 text-right font-medium">{number(props.stats.total)}</td>
+            <td class="py-2 text-right font-medium">{number(props.stats.sessionTotal)}</td>
           </tr>
         </tbody>
       </table>
       <dl class="mt-4 flex items-center justify-between gap-4 border-t border-border-weak-base pt-4">
         <dt class="text-text-weak">{language.t("context.cost")}</dt>
-        <dd class="tabular-nums">{cost()}</dd>
+        <dd class="tabular-nums">{props.cost}</dd>
       </dl>
     </>
   )
