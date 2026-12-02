@@ -1,200 +1,114 @@
-import { createStore, produce, reconcile } from "solid-js/store"
+import { abort } from "@opencode/util/abort"
+import { batch, createSignal, untrack } from "solid-js"
 import type { FileNode } from "@/runtime/server/types"
+import { createFileTreeState, selectTreeNode, transitionFileTree, type FileTreeEvent } from "./tree-machine"
+
+type TreeStoreOptions = {
+  scope: () => unknown
+  normalizeDir: (input: string) => string
+  list: (input: string, signal: AbortSignal) => Promise<FileNode[]>
+  onError: (message: string) => void
+}
+
+type Listing = { result: PromiseWithResolvers<void>; reportError: boolean }
+type ActiveListing = Listing & { controller: AbortController; next?: Listing }
 
 type DirectoryState = {
   expanded: boolean
-  loaded?: boolean
   loading?: boolean
+  loaded?: boolean
   error?: string
   children?: string[]
 }
 
-type TreeStoreOptions = {
-  scope: () => string
-  normalizeDir: (input: string) => string
-  list: (input: string) => Promise<FileNode[]>
-  onError: (message: string) => void
-}
-
 export function createFileTreeStore(options: TreeStoreOptions) {
-  const [tree, setTree] = createStore<{
-    node: Record<string, FileNode>
-    dir: Record<string, DirectoryState>
-  }>({
-    node: {},
-    dir: { "": { expanded: true } },
-  })
+  const [tree, setTree] = createSignal(createFileTreeState())
+  const active = new Map<string, ActiveListing>()
+  const dispatch = (event: FileTreeEvent) => setTree((previous) => transitionFileTree(previous, event))
 
-  let generation = 0
-  const inflight = new Map<string, Promise<void>>()
-  const refreshes = new WeakMap<Promise<void>, Promise<void>>()
-
-  const reset = () => {
-    generation++
-    inflight.clear()
-    setTree("node", reconcile({}))
-    setTree("dir", reconcile({}))
-    setTree("dir", "", { expanded: true })
+  function retire(dir: string, read: ActiveListing) {
+    active.delete(dir)
+    abort(read.controller)
+    read.result.resolve()
+    read.next?.result.resolve()
   }
 
-  const ensureDir = (path: string) => {
-    if (tree.dir[path]) return
-    setTree("dir", path, { expanded: false })
+  function reset() {
+    active.forEach((read, dir) => retire(dir, read))
+    setTree(createFileTreeState())
   }
 
-  const listDir = (input: string, opts?: { force?: boolean; reportError?: boolean }): Promise<void> => {
-    const dir = options.normalizeDir(input)
-    ensureDir(dir)
-
-    const current = tree.dir[dir]
-    if (!opts?.force && current?.loaded) return Promise.resolve()
-
-    const pending = inflight.get(dir)
-    if (pending) {
-      if (!opts?.force) return pending
-      const queued = refreshes.get(pending)
-      if (queued) return queued
-      const version = generation
-      const directory = options.scope()
-      // A watcher event can arrive after a read has taken its snapshot. Refresh
-      // once more after that read, coalescing events without losing the update.
-      const refresh = pending.then(() => {
-        if (generation !== version || options.scope() !== directory || !tree.dir[dir]) return
-        return listDir(dir, opts)
-      })
-      refreshes.set(pending, refresh)
-      return refresh
+  async function start(dir: string, listing: Listing) {
+    const scope = options.scope()
+    const read: ActiveListing = { ...listing, controller: new AbortController() }
+    active.set(dir, read)
+    dispatch({ type: "list.started", dir })
+    let event: Extract<FileTreeEvent, { type: "list.loaded" | "list.failed" }>
+    try {
+      read.controller.signal.throwIfAborted()
+      const nodes = await options.list(dir, read.controller.signal)
+      event = { type: "list.loaded", dir, nodes }
+    } catch (error) {
+      event = { type: "list.failed", dir, message: error instanceof Error ? error.message : String(error) }
     }
 
-    setTree(
-      "dir",
-      dir,
-      produce((draft) => {
-        draft.loading = true
-        draft.error = undefined
-      }),
-    )
-
-    const directory = options.scope()
-    const version = generation
-
-    const promise = options
-      .list(dir)
-      .then((nodes) => {
-        if (generation !== version || options.scope() !== directory || inflight.get(dir) !== promise) return
-        const prevChildren = tree.dir[dir]?.children ?? []
-        const nextChildren = nodes.map((node) => node.path)
-        const nextSet = new Set(nextChildren)
-        const removedDirs = prevChildren.filter((path) => !nextSet.has(path) && tree.node[path]?.type === "directory")
-
-        setTree(
-          "dir",
-          produce((draft) => {
-            for (const path of Object.keys(draft)) {
-              if (!removedDirs.some((removed) => path === removed || path.startsWith(removed + "/"))) continue
-              delete draft[path]
-              inflight.delete(path)
-            }
-          }),
-        )
-
-        setTree(
-          "node",
-          produce((draft) => {
-            for (const child of prevChildren) {
-              if (nextSet.has(child)) continue
-              delete draft[child]
-            }
-
-            if (removedDirs.length > 0) {
-              const keys = Object.keys(draft)
-              for (const key of keys) {
-                for (const removed of removedDirs) {
-                  if (!key.startsWith(removed + "/")) continue
-                  delete draft[key]
-                  break
-                }
-              }
-            }
-
-            for (const node of nodes) {
-              draft[node.path] = node
-            }
-          }),
-        )
-
-        setTree(
-          "dir",
-          dir,
-          produce((draft) => {
-            draft.loaded = true
-            draft.loading = false
-            draft.children = nextChildren
-          }),
-        )
-      })
-      .catch((e) => {
-        if (generation !== version || options.scope() !== directory || inflight.get(dir) !== promise) return
-        setTree(
-          "dir",
-          dir,
-          produce((draft) => {
-            draft.loading = false
-            draft.error = e.message
-          }),
-        )
-        if (opts?.reportError !== false) options.onError(e.message)
-      })
-      .finally(() => {
-        if (inflight.get(dir) === promise) inflight.delete(dir)
-      })
-
-    inflight.set(dir, promise)
-    return promise
+    // A reset or pruned folder has already aborted the read and settled both callers.
+    if (active.get(dir) !== read) return
+    if (options.scope() !== scope) return retire(dir, read)
+    active.delete(dir)
+    batch(() => {
+      const state = dispatch(event)
+      if (event.type === "list.loaded") {
+        active.forEach((other, path) => {
+          if (!state.has(path)) retire(path, other)
+        })
+      }
+      read.result.resolve()
+      if (read.next) void start(dir, read.next)
+      if (event.type === "list.failed" && read.reportError) options.onError(event.message)
+    })
   }
 
-  // `list: false` marks a directory expanded without fetching its children, for
-  // trees whose nodes are synthesized from a filter; listing directories that
-  // only exist on a diff's base branch fails and surfaces error toasts.
-  const expandDir = (input: string, behavior?: { list?: boolean }) => {
+  function listDir(input: string, opts?: { force?: boolean; reportError?: boolean }): Promise<void> {
     const dir = options.normalizeDir(input)
-    ensureDir(dir)
-    setTree("dir", dir, "expanded", true)
-    if (behavior?.list === false) return
-    void listDir(dir)
-  }
-
-  const collapseDir = (input: string) => {
-    const dir = options.normalizeDir(input)
-    ensureDir(dir)
-    setTree("dir", dir, "expanded", false)
-  }
-
-  const dirState = (input: string) => {
-    const dir = options.normalizeDir(input)
-    return tree.dir[dir]
-  }
-
-  const children = (input: string) => {
-    const dir = options.normalizeDir(input)
-    const ids = tree.dir[dir]?.children
-    if (!ids) return []
-    const out: FileNode[] = []
-    for (const id of ids) {
-      const node = tree.node[id]
-      if (node) out.push(node)
+    const read = active.get(dir)
+    if (read) {
+      if (!opts?.force) return read.result.promise
+      // A watcher can arrive after the server took its snapshot. All such callers share one follow-up read.
+      read.next ??= { result: Promise.withResolvers<void>(), reportError: opts.reportError !== false }
+      return read.next.result.promise
     }
-    return out
+    if (!opts?.force && untrack(tree).get(dir)?.entries) return Promise.resolve()
+    const listing = { result: Promise.withResolvers<void>(), reportError: opts?.reportError !== false }
+    void start(dir, listing)
+    return listing.result.promise
   }
 
   return {
     listDir,
-    expandDir,
-    collapseDir,
-    dirState,
-    children,
-    node: (path: string) => tree.node[path],
-    isLoaded: (path: string) => Boolean(tree.dir[path]?.loaded),
+    expandDir(input: string, behavior?: { list?: boolean }) {
+      dispatch({ type: "dir.expanded", dir: options.normalizeDir(input) })
+      if (behavior?.list !== false) void listDir(input)
+    },
+    collapseDir(input: string) {
+      dispatch({ type: "dir.collapsed", dir: options.normalizeDir(input) })
+    },
+    dirState(input: string): DirectoryState | undefined {
+      const entry = tree().get(options.normalizeDir(input))
+      if (!entry) return
+      return {
+        expanded: entry.expanded,
+        loading: entry.loading,
+        error: entry.error,
+        loaded: entry.entries ? true : undefined,
+        get children() {
+          return entry.entries && Array.from(entry.entries.keys())
+        },
+      }
+    },
+    children: (input: string) => Array.from(tree().get(options.normalizeDir(input))?.entries?.values() ?? []),
+    node: (path: string) => selectTreeNode(tree(), path),
+    isLoaded: (path: string) => !!tree().get(options.normalizeDir(path))?.entries,
     reset,
   }
 }
