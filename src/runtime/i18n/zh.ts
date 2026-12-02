@@ -133,6 +133,8 @@ export const dict = {
   "session.import.invalid": "请选择包含会话信息和消息列表的会话导出 JSON 文件。",
   "session.import.exists": "此会话 ID 已存在。",
   "session.import.missingParent": "请先导入父会话 {{id}}。",
+  "session.child.transcript": "子代理会话记录",
+  "session.child.unavailable": "此子代理会话不可用。",
   "session.recent": "最近会话",
   "session.recent.empty": "暂无最近会话",
   "home.sessions.search.placeholder": "搜索会话",

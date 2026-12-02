@@ -10,7 +10,6 @@ import type {
 } from "@opencode/client/promise"
 import { createComputed, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js"
 import { bounded } from "./operation"
-import { clearReadError, reportReadError } from "./read-errors"
 import { createRefreshState, transitionRefresh, refreshLoading, type RefreshEvent } from "./refresh-machine"
 import { FETCH_MESSAGE_LIMIT, HISTORY_DIALOG_LIMIT } from "@/constants/session"
 import { projectTimelineHistory } from "@/session/timeline/controller-projection"
@@ -50,7 +49,8 @@ export type SessionRuntime = {
 export function createSessionRuntime(input: {
   client: OpenCodeClient
   session: SessionInfo
-  changed: (view: SessionView) => void
+  changed?: (view: SessionView) => void
+  historyError?: (failure?: { error: unknown; retry: () => void }) => void
   error: (error: unknown) => void
 }): SessionRuntime {
   return createRoot((dispose) => {
@@ -59,7 +59,6 @@ export function createSessionRuntime(input: {
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const [machine, setMachine] = createSignal(createRefreshState())
     let waiter: ReturnType<typeof Promise.withResolvers<void>> | undefined
-    const errorOwner = {}
     const loading = createMemo(() => refreshLoading(machine()))
     const sessionData = createSessionData({
       client: input.client,
@@ -81,9 +80,9 @@ export function createSessionRuntime(input: {
     const view = (): SessionView => ({ ...sessionData.view(), messagesLoading: loading() })
     const publish = () => {
       const value = view()
-      untrack(() => input.changed(value))
+      untrack(() => input.changed?.(value))
     }
-    createComputed(publish)
+    if (input.changed) createComputed(publish)
     const dispatch = (event: RefreshEvent) => {
       const previous = untrack(machine)
       const next = transitionRefresh(previous, event)
@@ -96,7 +95,7 @@ export function createSessionRuntime(input: {
         }, next.delay)
       }
       if (next.status === "loading" && (previous.status !== "loading" || previous.attempt !== next.attempt)) {
-        clearReadError(errorOwner)
+        input.historyError?.()
         data.session.pending.invalidate(id)
         data.session.message.invalidate(id)
         void bounded(
@@ -117,9 +116,7 @@ export function createSessionRuntime(input: {
         )
       }
       if (next.status === "failed") {
-        reportReadError(errorOwner, next.error, () => {
-          void refreshMessages().catch(() => {})
-        })
+        input.historyError?.({ error: next.error, retry: () => void refreshMessages().catch(() => {}) })
         waiter?.reject(next.error)
         waiter = undefined
       } else if (next.status === "idle" || next.status === "disposed") {
@@ -138,7 +135,7 @@ export function createSessionRuntime(input: {
     onCleanup(() => {
       dispatch({ type: "disposed" })
       abort.abort()
-      clearReadError(errorOwner)
+      input.historyError?.()
     })
     return {
       ...sessionData.mutations,

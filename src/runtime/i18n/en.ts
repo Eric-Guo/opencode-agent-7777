@@ -135,6 +135,8 @@ export const dict = {
   "session.import.invalid": "Choose a session export JSON file with session details and a message list.",
   "session.import.exists": "A session with this ID already exists.",
   "session.import.missingParent": "Import the parent session {{id}} first.",
+  "session.child.transcript": "Subagent transcript",
+  "session.child.unavailable": "This subagent session is unavailable.",
   "session.recent": "Recent sessions",
   "session.recent.empty": "No recent sessions",
   "home.sessions.search.placeholder": "Search sessions",

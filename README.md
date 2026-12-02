@@ -204,6 +204,10 @@ The full app offers session import through its project menu. 7777 owns the same 
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
 The public client's `experimental.session.import` handles the transfer and older export formats.
 
+The compact app opens child sessions in a read-only dialog so the parent composer stays mounted.
+`shell/routes/subagent-transcript.tsx` connects the public timeline's session navigation callback to
+the shared dialog stack. Each open transcript owns its history and listens to the existing event stream.
+
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
 Each action owns its label, tooltip, availability and click handler.
@@ -1015,6 +1019,13 @@ Choose **Copy** for the session ID, project ID, or title. **Title** appears when
 title other than a generated timestamp fallback. Copying from a recent row returns focus to **Recent sessions**.
 Editing another session keeps the current conversation and composer draft. Deleting the active session opens
 a neighboring root session from the loaded directory history, or a fresh draft when none is available.
+
+## Subagent transcripts
+
+Expand the agent group in a conversation and select a subagent task, or select its completion notice.
+The dialog shows the child’s latest nine dialogs and updates as the agent works. You can open another
+subagent from inside the dialog. Press **Escape** or choose **Close** to return to the row you opened.
+Your parent draft stays in place.
 
 ## Fork from here
 

@@ -204,6 +204,11 @@ server event or HTTP success within 15 seconds. Active-session deletion uses the
 activation paths. The context inspector, session menus and `/export` share a screen-owned exporter. A recent-row
 action uses the selected row's session ID.
 
+The public timeline’s `onNavigateToSession` callback opens a task or completion notice in
+`shell/routes/subagent-transcript.tsx`. The viewer checks the immediate parent before reading messages.
+Each dialog uses the compact runtime’s nine-dialog history and receives child events from the existing stream.
+Closing a nested transcript returns focus to its opener. Read failures and deletion appear inside the viewer.
+
 The public timeline’s **Fork from here** action and the local `/fork` picker share
 `session/{fork-machine,fork}.ts`. The picker uses the public `SearchList` and the existing nine-dialog projection.
 It searches delivered user messages in memory. The active directory’s command catalog determines whether
@@ -340,19 +345,25 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 ### Larger feature gaps
 
-- **Inspect a subagent from its parent transcript.** The public timeline can call `onNavigateToSession` for a
-  child task. The compact screen supplies shell output and turn diffs but omits this callback, so a reader must
-  locate the child separately. A compact child transcript opened from that row could use the existing nine-dialog
-  window. Closing it should restore the parent row and its draft, including when the child is already gone.
 - **Turn a reviewed line into a prompt.** The compact review panel displays diffs, and the timeline understands
   prompts with comment metadata. The shared review component exposes `onLineComment`, but the compact panel has
   no action to carry the selected file, range and comment into the composer. An initial implementation could
   support latest-turn diffs and test restoration of the comment alongside an unsent draft.
+- **Quote part of an answer in a follow-up.** The compact timeline renders saved quote cards, and
+  **Jump to message** can find their text. Selecting text in an answer has no action to add that excerpt to the
+  composer. A quote action should keep the current draft and preserve the excerpt through submission and reload.
 
 ## Validation
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Subagent transcripts (2026-12-02). The in-app browser opened a child transcript on an isolated OpenCode 2.4.2
+backend, displayed its prompt and answer, and returned focus to its completion notice at `1/9` on Escape.
+Browser tests cover nested navigation, unsent drafts, pagination, streamed text, renames, deletion, Retry
+and closing a pending read before reopening the same child. All 743 Bun tests and 116 browser tests passed,
+along with typecheck and both production builds. The source maps for each build included the child viewer and contained
+zero app or desktop source modules. The running agent reported Ready at `1/9`.
 
 Session import (2026-12-02). An isolated OpenCode 2.4.2 backend imported and re-exported 14 messages in order
 in the selected directory and rejected a duplicate ID. Browser tests covered an unsent draft, invalid files,

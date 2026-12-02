@@ -3,15 +3,15 @@ import { readRetry } from "@/runtime/server/read-errors"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { ScrollView } from "@opencode/ui/scroll-view"
-import { createMemo, onCleanup, onMount, Show, type ComponentProps } from "solid-js"
-import { readProviderCatalog } from "@/providers/catalog/providers"
+import { createMemo, onCleanup, onMount, Show } from "solid-js"
 import { SessionHeader } from "@/session/header/session-header"
 import { useSettings } from "@/settings/model"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { disposeSessionSync, initializeSessionSync } from "@/runtime/server/sync-session-compact"
 import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { SessionUIProvider } from "@/shell/routes/session-ui-provider"
+import { useSubagentTranscript } from "@/shell/routes/subagent-transcript"
+import { createSessionTimelineData, SessionUIProvider } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "@/session/agent-welcome-compact"
 import { createActiveSessionRegion, ActiveSessionComposerRegion } from "@/session/composer/region"
 import {
@@ -28,10 +28,9 @@ import { useMessagePicker } from "@/session/commands/message-picker"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 import { sessionDirectory } from "@/session/directory"
 
-type SessionUiData = ComponentProps<typeof SessionUIProvider>["data"]
-
 export function SessionPage() {
   const settings = useSettings()
+  const openSubagent = useSubagentTranscript(currentRuntime)
   const timeline = createCompactTimelineModel({
     sessionID: () => state.session?.id ?? "",
     messages: () => state.sessionMessages,
@@ -43,16 +42,10 @@ export function SessionPage() {
   const layout = useSessionLayout({
     userDialogCount: timeline.userDialogCount,
   })
-  const sessionUiData = createMemo((): SessionUiData => {
-    const session = state.session
-    const runtime = currentRuntime()
-    return {
-      provider: session && runtime && readProviderCatalog(runtime.data, sessionDirectory(session)),
-      session: session ? [session] : [],
-      session_status: session ? { [session.id]: state.sessionStatus } : {},
-      session_diff: {},
-    }
-  })
+  const sessionUiData = createSessionTimelineData(
+    () => state.session,
+    () => state.sessionStatus,
+  )
 
   const interaction = createSessionTimelineInteraction({ identity: currentRuntime })
   const pickMessage = useMessagePicker("jump", timeline.visibleMessages)
@@ -130,6 +123,8 @@ export function SessionPage() {
                     <SessionUIProvider
                       runtime={currentRuntime()}
                       data={sessionUiData()}
+                      sessionID={state.session?.id}
+                      onNavigateToSession={openSubagent}
                       directory={state.session ? sessionDirectory(state.session) : ""}
                       turnDiff={turnDiff()}
                       shellRunning={shells.running}

@@ -8,6 +8,7 @@ import { translateSync } from "@/runtime/i18n/language"
 import type { OpencodeClient } from "@/runtime/server/client-compact"
 import type { SessionStatus } from "@opencode/client/promise"
 import { createSessionRuntime, type SessionRuntime } from "./runtime"
+import { clearReadError, reportReadError } from "./read-errors"
 import { createLoadState, transitionLoad } from "./load-machine"
 import { readableError } from "@/shell/errors/readable"
 
@@ -77,9 +78,14 @@ export function setSessionClient(next: OpencodeClient | undefined, session = sta
   // A store setter merges object values. Clear the old view before attaching the new
   // shared object, otherwise the outgoing activation could be mutated in place.
   setState("session", undefined)
+  const historyErrorOwner = {}
   const nextRuntime = createSessionRuntime({
     client: next,
     session,
+    historyError(failure) {
+      if (failure) reportReadError(historyErrorOwner, failure.error, failure.retry)
+      else clearReadError(historyErrorOwner)
+    },
     changed(view) {
       if (attempt !== attachment.attempt || !runtime()?.alive()) return
       batch(() => {
