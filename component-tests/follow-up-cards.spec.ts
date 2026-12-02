@@ -1,5 +1,6 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { expect, test, type Page } from "@playwright/test"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
 import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
@@ -208,7 +209,7 @@ test("VCS review adds comments from the displayed comparison to the current draf
   await page.reload()
   await expect(editor(page)).toHaveText("Review these changes")
   await expect(chips(page)).toHaveCount(3)
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("opencode.7777.prompt.draft")!))
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), config.storageKeys.promptDraft)
   expect(saved.cards).toEqual(
     cases.map(({ mode, side, preview }) => ({
       type: "file",

@@ -1,5 +1,6 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { expect, test } from "@playwright/test"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
 import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
@@ -83,7 +84,7 @@ test("reviews a range of visible prompts and adds a comment from that comparison
   await expect(page.locator('[data-slot="composer-attachments"] [data-slot="attachment-card-title"]')).toHaveText(
     "Check the historical line",
   )
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("opencode.7777.prompt.draft")!))
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), config.storageKeys.promptDraft)
   expect(saved.cards).toMatchObject([{ origin: "review", path: "msg_09-msg_09.ts", preview: "added line" }])
   expect(requests.map((p) => [p.get("from"), p.get("to"), p.get("context")])).toEqual([
     [null, null, "3"],

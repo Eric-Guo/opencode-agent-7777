@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
@@ -9,7 +10,7 @@ test("routes directory requests beyond the recent page and replies to their owni
     title: id,
     parentID,
     location,
-    agent: "7777",
+    agent: config.localAgent,
     projectID: "project",
     time: { created: 1, updated: 1 },
     cost: 0,
@@ -26,10 +27,10 @@ test("routes directory requests beyond the recent page and replies to their owni
   let retry = true
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.addInitScript(() => {
+  await page.addInitScript((key) => {
     Object.assign(window, { api: { awaitInitialization: async () => ({ url: location.origin }) } })
-    localStorage.setItem("opencode.7777.session.id", "root")
-  })
+    localStorage.setItem(key, "root")
+  }, config.storageKeys.sessionID)
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())

@@ -185,7 +185,7 @@ test("streams child output and handles deletion inside the viewer", async ({ pag
   await expect(viewer.getByText("Live child answer")).toHaveCount(0)
   await viewer.getByRole("button", { name: "Close" }).click()
   await expect(opener).toBeFocused()
-  await expect(page.getByRole("main")).not.toContainText("Live child answer")
+  await expect(page.getByRole("tabpanel", { name: "Conversation" })).not.toContainText("Live child answer")
   expect(errors).toEqual([])
 })
 
