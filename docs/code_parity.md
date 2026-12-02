@@ -73,9 +73,10 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
 - `session/composer/todos.ts` selects the latest completed `todowrite` in the visible history. `region.tsx` checks
   the directory's `experimental.todo` setting for unfinished plans while the session works. `todo-pill.tsx`
   shows progress and a read-only task list with the shared popover and menu scroll controls.
-- The PLM composer stages audio for transcription through its temporary-file destination. Images, PDFs and
-  text files stay inline. The Add menu uses
-  `shell/commands/menu-dismiss.ts` to preserve search focus when opening prompt history.
+- The PLM audio destination sends the original `File` through the public client's binary write. The server-info
+  lookup and write share the draft's cancellation signal. A cancelled lookup cannot start a write, and a late
+  write cannot insert a path into a replacement draft. Images, PDFs and text files stay inline.
+- The PLM Add menu uses `shell/commands/menu-dismiss.ts` to preserve search focus when opening prompt history.
 
 See [Composer History and Follow-ups](../README.md#composer-history-and-follow-ups) for editing and delivery shortcuts.
 
