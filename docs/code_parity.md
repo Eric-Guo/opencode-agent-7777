@@ -304,8 +304,10 @@ release them on settlement or navigation, and offer Retry on a failed read or a 
 The recent-session picker retains its 12-row pages.
 
 Attachment preparation follows local `composer/attachments/{preparation-machine,preparation}.ts`, using the main
-app's upload machine/driver separation without a global upload service. Audio uses the PLM temporary-file destination;
-image, PDF and text files remain inline. Paste and drop gestures capture draft ownership before work begins.
+app's upload machine/driver separation without a global upload service. The PLM audio destination passes the original
+`File` to the public client's binary write. The server-info lookup and write share the preparation signal. A cancelled
+lookup cannot start a write, and a late write cannot insert a path into a replacement draft. Image, PDF and text files
+remain inline. Paste and drop gestures capture draft ownership before work begins.
 Reset/restoration, navigation and disposal retire pending reads; completed files and ordinary edits retain the
 existing compact draft rules. A 60-second inactivity deadline
 begins after selection and renews after each processed file. Send and alternate delivery wait for all preparation,
