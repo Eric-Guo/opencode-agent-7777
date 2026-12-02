@@ -1,6 +1,6 @@
 import type { SessionInboxInfo, SessionInboxUser, SessionPromptInput } from "@opencode/client/promise"
 import { expect, test } from "@playwright/test"
-import { setupSession } from "./session.fixture"
+import { dropFiles, setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
@@ -171,13 +171,12 @@ test("Send and Undo publish queue receipts while an older inbox read is in fligh
   await expect(timeline.getByText("Send this", { exact: true })).toHaveCount(0)
   await expect(timeline.getByText("Restore this", { exact: true })).toHaveCount(0)
   const file = { name: "example.json", mimeType: 'application/json;profile="a,b"', buffer: Buffer.from("{}") }
-  const picker = page.locator('input[type="file"]')
-  await picker.setInputFiles(file)
+  await dropFiles(page, file)
   await expect(page.getByText("This file has already been uploaded", { exact: true })).toBeVisible()
   await expect(page.getByText(file.name, { exact: true })).toHaveCount(1)
-  await picker.setInputFiles({ ...file, buffer: Buffer.from('{"edited":true}') })
+  await dropFiles(page, { ...file, buffer: Buffer.from('{"edited":true}') })
   await expect(page.getByText(file.name, { exact: true })).toHaveCount(2)
-  await picker.setInputFiles({ ...file, name: "copy.json" })
+  await dropFiles(page, { ...file, name: "copy.json" })
   await expect(page.getByText("copy.json", { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -283,9 +282,8 @@ async function editableQueue(page: Parameters<typeof setupSession>[0], additiona
 
 test("click and Mod+Up edit queued rows and Escape restores the draft and caret", async ({ page }) => {
   const { editor, edit, writes, errors } = await editableQueue(page)
-  const picker = page.locator('input[type="file"]')
   await editor.fill("Keep my draft")
-  await picker.setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("saved") })
+  await dropFiles(page, { name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("saved") })
   await expect(page.getByText("draft.txt", { exact: true })).toBeVisible()
   await editor.press("Home")
   await editor.press("ArrowRight")

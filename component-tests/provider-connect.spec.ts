@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { MODEL_SELECTION_KEY } from "../src/constants/session"
 import { enableModelManager, setupProviderSession } from "./provider-connect.fixture"
 import { setupSession } from "./session.fixture"
 
@@ -34,7 +35,7 @@ test("connects from the empty composer catalog and selects a model published aft
   await f.button("Refresh models").click()
   await expect(dialog.getByRole("button", { name: "Fixture model" })).toBeVisible()
   const storedChoice = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("opencode.7777.model.selection") ?? "null"))
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), MODEL_SELECTION_KEY)
   expect(await storedChoice()).toBeNull()
   await dialog.getByRole("button", { name: /Fixture model/ }).click()
   expect(await storedChoice()).toEqual({ providerID: "workspace-fixture", modelID: "catalog-test" })

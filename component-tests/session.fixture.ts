@@ -1,10 +1,24 @@
 import { expect, type Page } from "@playwright/test"
 import type { SessionMessageInfo } from "@opencode/client/promise"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
 
 type WriteEvent =
   | { type: "session.deleted"; data: { sessionID: string } }
   | { type: "session.renamed"; data: { sessionID: string; title: string } }
   | { type: "session.revert.staged"; data: { sessionID: string; revert: { messageID: string } } }
+
+export async function dropFiles(page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]) {
+  await page.getByRole("textbox", { name: "Message", exact: true }).evaluate(
+    (editor, files) => {
+      const dataTransfer = new DataTransfer()
+      for (const file of files) {
+        dataTransfer.items.add(new File([Uint8Array.from(file.bytes)], file.name, { type: file.mimeType }))
+      }
+      editor.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
+    },
+    files.map(({ name, mimeType, buffer }) => ({ name, mimeType, bytes: Array.from(buffer) })),
+  )
+}
 
 export async function setupSession(
   page: Page,
@@ -19,7 +33,7 @@ export async function setupSession(
     title,
     projectID: `project_${index}`,
     location: index === 0 ? location : { directory: "c:/work/agent/" },
-    agent: "7777",
+    agent: config.localAgent,
     time: { created: index + 1, updated: index + 1 },
     cost: 0,
     tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
@@ -33,14 +47,29 @@ export async function setupSession(
   const forkResponded = Promise.withResolvers<void>()
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.addInitScript((basePath) => {
-    Object.assign(window, { api: { awaitInitialization: async () => ({ url: window.location.origin + basePath }) } })
-    localStorage.setItem("opencode.7777.session.id", "ses_0")
-  }, apiBasePath)
+  await page.addInitScript(
+    ({ basePath, key }) => {
+      Object.assign(window, { api: { awaitInitialization: async () => ({ url: window.location.origin + basePath }) } })
+      localStorage.setItem(key, "ses_0")
+    },
+    { basePath: apiBasePath, key: config.storageKeys.sessionID },
+  )
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.slice(apiBasePath.length)
     const json = (value: unknown) => route.fulfill({ json: value })
+    if (path === "/api/project") {
+      return json(
+        sessions.map(({ projectID, location, time }) => ({
+          id: projectID,
+          canonical: location.directory,
+          time,
+          sandboxes: [],
+        })),
+      )
+    }
+    if (path === "/api/audio/recording/status")
+      return json({ active: false, state: "idle", recordingID: null, durationMs: 0, progress: "" })
     if (path === "/api/event") {
       if (!firstStream || !beforeResponse)
         return route.fulfill({ contentType: "text/event-stream", body: ": connected\n\n" })
