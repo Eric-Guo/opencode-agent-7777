@@ -1,9 +1,5 @@
 export const dict = {
-  "error.stopRecover": "Stop unconfirmed. Check the conversation, then empty the editor to recover the original draft.",
-  "error.restorePrompt": "Restore draft",
-  "error.stopReviewed": "Reviewed",
-  "error.stopShared": "Other prompts share this response. Stop left it running.",
-  "error.stopUnconfirmed": "Stop could not confirm ownership. Check the conversation before sending again.",
+  "session.quote.add": "Quote in follow-up",
   "error.operationTimeout": "The operation timed out. Please try again.",
   "session.fork.replace": "Replace draft and fork",
   "session.fork.confirm": "Forking will replace your unsent draft with the selected message.",

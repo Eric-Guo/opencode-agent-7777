@@ -137,9 +137,9 @@ export function SendControls(p: { chat: ChatController }) {
           </label>
         </div>
       </Popover>
-      <Show when={s.snapshot.busy && c.writable() && (s.draft.trim() || c.latestSteer())}>
+      <Show when={s.snapshot.busy && c.writable() && (c.hasDraft() || c.latestSteer())}>
         <Button type="button" disabled={s.sending} onClick={() => void c.send(true)}>
-          {lang.t(s.draft.trim() ? "chat.steer_now" : "chat.promote")}
+          {lang.t(c.hasDraft() ? "chat.steer_now" : "chat.promote")}
         </Button>
       </Show>
     </div>
