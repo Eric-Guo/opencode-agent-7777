@@ -211,6 +211,64 @@ test("retry after a lost creation receipt and a lost input receipt reuses the or
   expect(inputs[0]).not.toBe(creates[0])
   next.close()
 })
+test("a card-only retry reuses its ticket after reload and preserves newer draft edits on acceptance", async () => {
+  const storage = new Map<string, string>()
+  const posted: { text: string; key: string; ticket: string }[] = []
+  const accepted = Promise.withResolvers<void>()
+  const retrying = Promise.withResolvers<void>()
+  let prepares = 0
+  const handler = async (path: string, body?: any) => {
+    if (path.endsWith("/prepare")) return { ticket: "prepared-" + ++prepares }
+    if (path.endsWith("/inputs")) {
+      posted.push(body)
+      if (posted.length === 1) throw new Error("receipt lost")
+      retrying.resolve()
+      await accepted.promise
+    }
+    return empty()
+  }
+  const first = fixture(handler, storage).controller
+  try {
+    await first.connect(undefined, "chat")
+    await first.refresh()
+    first.addCard({ type: "quote", text: "One\nTwo" })
+    first.select("other")
+    expect(first.hasDraft()).toBe(false)
+    first.select("chat")
+    await first.refresh()
+    await first.send()
+    expect(first.s.error).toBe("receipt lost")
+  } finally {
+    first.close()
+  }
+  const retry = fixture(handler, storage).controller
+  try {
+    await retry.connect()
+    await retry.refresh()
+    expect(retry.s.prepared).toBe(true)
+    expect(retry.s.draft).toBe("")
+    expect(retry.hasDraft()).toBe(true)
+    const sending = retry.send()
+    await retrying.promise
+    retry.edit("Newer draft")
+    retry.addCard({ type: "quote", text: "Next" })
+    accepted.resolve()
+    await sending
+    expect(posted).toHaveLength(2)
+    expect(posted[1]).toEqual(posted[0])
+    expect(posted[1]).toMatchObject({ text: "> One\n> Two", ticket: "prepared-1" })
+    expect(prepares).toBe(1)
+    expect(retry.s.cards).toHaveLength(1)
+    expect(retry.s.cards[0]).toMatchObject({ type: "quote", text: "Next" })
+    expect(retry.s.draft).toBe("Newer draft")
+    retry.edit("")
+    retry.removeCard(retry.s.cards[0].key)
+    expect(retry.hasDraft()).toBe(false)
+  } finally {
+    retry.close()
+  }
+})
+
 test("a new chat keeps the draft typed during creation and sends the clicked text once", async () => {
   const create = Promise.withResolvers<{ id: string }>()
   const storage = new Map<string, string>()

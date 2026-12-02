@@ -14,7 +14,7 @@ import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { TextInput } from "@opencode/ui/text-input"
 import { AttachmentCard } from "@opencode/session-ui/attachment-card"
-import { CommentCard } from "@opencode/session-ui/comment-card"
+import { CommentCard, commentCardTarget, quoteTooltip } from "@opencode/session-ui/comment-card"
 import { typeLabel } from "@opencode/session-ui/message-file"
 import "../attachments/attachments.css"
 import "./editor.css"
@@ -476,14 +476,14 @@ export function ComposerAttachments(props: {
             {(comment) => (
               <div class="relative group shrink-0">
                 <Tooltip
-                  value={comment.comment}
+                  value={comment.type === "quote" ? quoteTooltip(comment) : comment.comment}
                   placement="top"
                   openDelay={800}
                   contentClass="max-w-[300px] break-words"
                 >
                   <CommentCard
                     comment={comment.comment ?? ""}
-                    target={{ type: "file", path: comment.path, selection: comment.selection }}
+                    target={commentCardTarget(comment)}
                     active={comment.key === props.activeCommentID}
                     onClick={() => props.onCommentClick?.(comment)}
                   />
