@@ -5,6 +5,7 @@ import { artifactMime } from "@opencode/util/artifact"
 import type { SessionDocument } from "@opencode/session-ui/document"
 import { useLanguage } from "../runtime/i18n/language"
 import { useSettings } from "../settings/model"
+import { SubagentTranscriptButton } from "../shell/routes/subagent-transcript"
 import { CompactMessageTimeline } from "../session/timeline/message-timeline-compact"
 import { RoundHistory } from "./activity"
 import { chatPath, Disclosure } from "./detail-read"
@@ -14,7 +15,7 @@ import type { ChatController } from "./controller"
 export function ChatTranscript(p: {
   chat: ChatController
   document: SessionDocument
-  onPointerGesture: (target?: EventTarget | null) => void
+  onPointerGesture?: (target?: EventTarget | null) => void
 }) {
   const c = p.chat,
     lang = useLanguage()
@@ -92,6 +93,13 @@ export function ChatTranscript(p: {
                   </Disclosure>
                 )}
               </Show>
+              <For each={turn()?.children}>
+                {(child) => (
+                  <SubagentTranscriptButton chat={c} child={child}>
+                    {lang.t("session.child.view", { name: child })}
+                  </SubagentTranscriptButton>
+                )}
+              </For>
               <Show when={pending()}>
                 {(input) => (
                   <small>

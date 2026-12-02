@@ -65,6 +65,7 @@ export type ChatTurn = {
   variant: string | null
   run: string | null
   receipt?: string
+  children?: string[]
   kind?: "background" | "summary" | "reference"
   pruned?: boolean
   review?: boolean
@@ -104,7 +105,7 @@ export type Snapshot = {
   decisions: Decision[]
   problem: string | null
 }
-export function projectTurn(turn: Turn): ChatTurn {
+export function projectTurn(turn: Turn, parentID?: string): ChatTurn {
   // A regeneration may already be running while the last completed variant is still marked active.
   const candidate = turn.running_variant
   const variant = candidate ?? turn.active_variant
@@ -117,10 +118,20 @@ export function projectTurn(turn: Turn): ChatTurn {
   const recorded = !!variant && variant.public_id === turn.active_variant?.public_id
   const text = variant?.content ?? variant?.content_preview ?? ""
   const userMessage = turn.kind === "message" && turn.role === "user"
+  const parentBrief =
+    !!parentID &&
+    turn.kind === "direct_reply" &&
+    turn.sender_conversation_public_id === parentID &&
+    (turn.communication_kind === "request" || turn.communication_kind === "message")
+  const children = new Set<string>()
+  if (turn.origin === "child" && turn.sender_conversation_public_id) children.add(turn.sender_conversation_public_id)
+  for (const source of turn.callback_sources ?? []) {
+    if (source.origin === "child") children.add(source.result.conversation_public_id)
+  }
   const internal =
     turn.reference ||
-    !!turn.sender_conversation_public_id ||
-    ["child", "task_result", "agent"].includes(turn.origin ?? "")
+    (!parentBrief &&
+      (!!turn.sender_conversation_public_id || ["child", "task_result", "agent"].includes(turn.origin ?? "")))
   const completions = (variant?.rounds ?? []).flatMap((round) =>
     round && typeof round === "object" && !Array.isArray(round) && typeof round.completed_at === "string"
       ? [Date.parse(round.completed_at)].filter(Number.isFinite)
@@ -163,6 +174,7 @@ export function projectTurn(turn: Turn): ChatTurn {
     variant: variant?.public_id ?? null,
     run: variant?.run_public_id ?? null,
     prompt: internal ? null : userMessage ? text : turn.kind === "direct_reply" ? (variant?.prompt_text ?? "") : null,
+    ...(children.size > 0 && { children: [...children] }),
     text: userMessage && !internal ? "" : text,
     status,
   }
@@ -175,13 +187,13 @@ export function latestDialogs(turns: ChatTurn[]) {
 
 export const HISTORY_PAGE_SIZE = 36
 
-export async function loadTurns(page: (before?: number) => Promise<TurnPage>) {
+export async function loadTurns(page: (before?: number) => Promise<TurnPage>, parentID?: string) {
   const rows = new Map<string, ChatTurn>()
   let before: number | undefined
   let more = false
   do {
     const result = await page(before)
-    for (const turn of result.items) rows.set(turn.public_id, projectTurn(turn))
+    for (const turn of result.items) rows.set(turn.public_id, projectTurn(turn, parentID))
     more =
       result.items.length === HISTORY_PAGE_SIZE &&
       result.before_position !== null &&
@@ -197,14 +209,14 @@ export type Frame = Pick<TranscriptItem, "type" | "turn_public_id" | "variant_pu
   text?: string
   turn?: ChatTurn
 }
-export function projectFrame(item: TranscriptItem): Frame | undefined {
+export function projectFrame(item: TranscriptItem, parentID?: string): Frame | undefined {
   if (!["text_delta", "reasoning_delta", "stream_reset", "turn"].includes(item.type)) return
   return {
     type: item.type,
     turn_public_id: item.turn_public_id,
     variant_public_id: item.variant_public_id,
     text: typeof item.payload.text === "string" ? item.payload.text : undefined,
-    turn: item.turn ? projectTurn(item.turn) : undefined,
+    turn: item.turn ? projectTurn(item.turn, parentID) : undefined,
   }
 }
 
