@@ -26,6 +26,8 @@ for the affected assistant text part while preserving the source text.
 The Timeline menu persists independent shell and edit expansion preferences. Nexus applies them to task disclosures
 in `src/nexus/activity.tsx` when the reader opens **Tools and activity**.
 
+The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
+
 Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
 and history share one text/mention builder; DOM clipboard and caret behavior stay in `composer/editor/dom.ts`.
 Editor DOM synchronization follows `composer/editor/{dom,machine}.ts`: matching text and mentions retain their
