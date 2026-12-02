@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
-import { setupSession } from "./session.fixture"
+import { dropFiles, setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
@@ -194,7 +194,7 @@ test("a just-sent file downloads its local bytes while the prompt awaits a recei
     })
   })
   const bytes = Buffer.from("notes 📝\n")
-  await page.locator('input[type="file"]').setInputFiles({
+  await dropFiles(page, {
     name: "notes.txt",
     mimeType: 'text/plain;profile="a,b"',
     buffer: bytes,

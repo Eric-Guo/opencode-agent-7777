@@ -24,8 +24,8 @@ test("shared controls follow the active language with a picker and unsent draft 
   await expect(page.getByRole("textbox", { name: "消息", exact: true })).toHaveText("Keep this draft")
   await expect(button("发送")).toBeEnabled()
 
-  await button("添加图片和文件").click()
-  await expect(page.getByRole("menuitem", { name: "添加图片和文件" })).toBeVisible()
+  await button("添加").click()
+  await expect(page.getByRole("menuitem", { name: "命令" })).toBeVisible()
   await page.keyboard.press("Escape")
   await button("后续消息处理方式").click()
   await expect(page.getByRole("menuitemradio", { name: "引导" })).toBeVisible()

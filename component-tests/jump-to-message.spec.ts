@@ -190,7 +190,7 @@ test("jump finds matching card excerpts once per prompt without reading history 
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-timeline-row="UserMessage"][data-message-id="cards"]')).toBeInViewport()
   await expect(page.locator('[data-slot="session-message-scroller"] [data-scrollable]').first()).toBeFocused()
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
   await page.getByRole("option", { name: /^\/fork / }).click()
   const fork = page.getByRole("dialog", { name: "Fork from message" })

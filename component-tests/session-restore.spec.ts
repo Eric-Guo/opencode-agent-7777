@@ -1,15 +1,18 @@
 import { expect, test, type Page } from "@playwright/test"
 import config from "../src/new-session/agent-default-config.json" with { type: "json" }
-import { setupSession } from "./session.fixture"
+import { dropFiles, setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
 function savedTab(page: Page) {
-  return page.evaluate(() => ({
-    id: localStorage.getItem("opencode.7777.session.id"),
-    directory: localStorage.getItem("opencode.7777.session.directory"),
-    draft: JSON.parse(localStorage.getItem("opencode.7777.prompt.draft") ?? "null"),
-  }))
+  return page.evaluate(
+    (keys) => ({
+      id: localStorage.getItem(keys.sessionID),
+      directory: localStorage.getItem(keys.sessionDirectory),
+      draft: JSON.parse(localStorage.getItem(keys.promptDraft) ?? "null"),
+    }),
+    config.storageKeys,
+  )
 }
 
 test("a failed saved-session lookup keeps the tab draft through Retry", async ({ page }) => {
@@ -18,7 +21,7 @@ test("a failed saved-session lookup keeps the tab draft through Retry", async ({
   ])
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
   await editor.fill("Keep my work")
-  await page.locator('input[type="file"]').setInputFiles({
+  await dropFiles(page, {
     name: "work.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("saved"),
