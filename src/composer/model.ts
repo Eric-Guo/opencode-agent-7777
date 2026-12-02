@@ -48,12 +48,11 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     undefined,
     { equals: (left, right) => left?.server === right?.server && left?.directory === right?.directory },
   )
-  const files = createFileSearch(() => {
+  const directorySdk = () => {
     const active = location()
-    return active
-      ? { client: createDirectorySdk(active.server, active.directory).client, directory: active.directory }
-      : undefined
-  })
+    return active && createDirectorySdk(active.server, active.directory)
+  }
+  const files = createFileSearch(directorySdk)
   const searchSource = createMemo(() => ({ location: location(), data: currentData() }))
   createEffect(() => {
     const active = location()
@@ -132,7 +131,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       dropTarget: () => document.getElementById("oc-agent") ?? undefined,
       directory: () => currentDirectory() ?? "",
       destination: () => {
-        const active = location()
+        const active = directorySdk()
         return active ? createAttachmentDestination(active) : undefined
       },
       isDialogActive: () => adapter.disabled() || !!dialog.active,
