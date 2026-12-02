@@ -34,10 +34,10 @@ export function SettingsGeneral() {
               }}
             >
               <Menu.RadioItem value="queue" closeOnSelect>
-                {language.t("settings.general.row.followUpBehavior.queue")}
+                {language.t("ui.promptInput.queue")}
               </Menu.RadioItem>
               <Menu.RadioItem value="steer" closeOnSelect>
-                {language.t("settings.general.row.followUpBehavior.steer")}
+                {language.t("ui.promptInput.steer")}
               </Menu.RadioItem>
             </Menu.RadioGroup>
           </Menu.Group>

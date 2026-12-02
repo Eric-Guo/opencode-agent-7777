@@ -20,6 +20,7 @@ export type RunView = {
 export type McpTarget = { connection: string | null; account: string | null; tool: string | null }
 
 export type TaskView = {
+  child?: string
   mcp?: McpTarget
   key: string
   name: string

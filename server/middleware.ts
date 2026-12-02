@@ -67,7 +67,7 @@ function json(res: ServerResponse, code: number, data: unknown) {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" })
   res.end(JSON.stringify(data))
 }
-async function stream(backend: Backend, id: string, res: ServerResponse) {
+async function stream(backend: Backend, id: string, res: ServerResponse, parentID?: string) {
   const rt = backend.realtime()
   const abort = new AbortController()
   const close = () => {
@@ -88,7 +88,7 @@ async function stream(backend: Backend, id: string, res: ServerResponse) {
     await Promise.race([
       (async () => {
         for await (const item of frames) {
-          const frame = projectFrame(item)
+          const frame = projectFrame(item, parentID)
           if (frame) send("frame", frame)
         }
       })(),
@@ -270,9 +270,10 @@ export function middleware(
       const match = /^\/chats\/([\w-]+)(?:\/([a-z-]+))?$/.exec(route)
       if (!match) throw new BridgeError(404, "Unknown chat route.")
       const [, id, action] = match
+      const parentID = url.searchParams.get("parent") ?? undefined
       if (!action && req.method === "GET") {
         const [conversation, defaults] = await Promise.all([
-          snapshot(b, id!),
+          snapshot(b, id!, parentID),
           url.searchParams.get("schedule") === "defaults"
             ? manage(b, config, { action: "schedule.defaults", workspace: b.workspaceID, conversation: id })
             : undefined,
@@ -280,8 +281,8 @@ export function middleware(
 
         return json(res, 200, defaults ? { ...conversation, scheduleDefaults: defaults } : conversation)
       }
-      const { chat, info } = await readChat(b, id!)
-      if (action === "stream" && req.method === "GET") return await stream(b, id!, res)
+      const { chat, info } = await readChat(b, id!, parentID)
+      if (action === "stream" && req.method === "GET") return await stream(b, id!, res, parentID)
 
       if (req.method === "GET") {
         if (action === "export") return await exportConversation(chat, id!, res)
