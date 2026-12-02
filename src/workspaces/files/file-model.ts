@@ -1,5 +1,5 @@
 import type { FileSystemEntry } from "@opencode/client/promise"
-import { createEffect, onCleanup } from "solid-js"
+import { createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { OpencodeClient, OpenCodeEventStream } from "@/runtime/server/client-compact"
 import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
@@ -30,22 +30,21 @@ export function createFileModel(input: {
   onError: (message: string) => void
 }) {
   const [changes, setChanges] = createStore({ revision: 0 })
+  const workspace = createMemo(() => ({ directory: input.directory(), client: input.client() }))
   const tree = createFileTreeStore({
-    scope: input.directory,
+    scope: workspace,
     normalizeDir: (path) => path.replaceAll("\\", "/").replace(/^\/+|\/+$/g, ""),
-    list: async (path) => {
-      const client = input.client()
-      const directory = input.directory()
+    list: async (path, signal) => {
+      const { client, directory } = workspace()
       if (!client || !directory) return []
-      const result = await client.file.list({ path, location: { directory } })
+      const result = await client.file.list({ path, location: { directory } }, { signal })
       return fileNodes(directory, result.data)
     },
     onError: input.onError,
   })
 
   createEffect(() => {
-    input.directory()
-    input.client()
+    workspace()
     tree.reset()
   })
   onCleanup(tree.reset)
@@ -68,7 +67,7 @@ export function createFileModel(input: {
   )
 
   return {
-    directory: input.directory,
+    directory: () => workspace().directory,
     revision: () => changes.revision,
     tree: {
       list: tree.listDir,
