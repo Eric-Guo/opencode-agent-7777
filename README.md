@@ -116,8 +116,11 @@ The viewer in `src/shell/routes/subagent-transcript.tsx` reads the latest nine d
 Nexus stream. Escape returns to the originating control, including after viewing a nested child.
 The parent conversation and its draft stay open. **Open** in Activity still navigates to the child conversation.
 
-Recent sessions supports JSON export. Restoring a session from a file requires a conversation-import
-API in Nexus. The current SDK and backend expose a diagnostic export only.
+In **Recent sessions → Import session**, choose the JSON file saved by **Export session**.
+The Nexus history-import endpoint restores ordered text, prompts, timestamps and visibility into a new
+conversation in the selected workspace. Repeating the same file returns the original import receipt.
+The file retains execution traces, alternate answers and attachment references for diagnosis.
+Importing does not execute work. A conversation can contain up to 1,000 imported turns within the 1 MiB bridge request limit.
 
 The Nexus Browser pane lives in `src/session/browser/pane.tsx`. SigmaAgents
 mounts the native page in the Nexus tab and sends tab state through the narrow
