@@ -24,7 +24,9 @@ The local `session/timeline/projection.ts` supplies stable message and content o
 `SessionTimeline`, which owns row projection. A text delta updates Chinese-parenthesized URL formatting
 for the affected assistant text part while preserving the source text.
 The Timeline menu persists independent shell and edit expansion preferences. Nexus applies them to task disclosures
-in `src/nexus/activity.tsx` when the reader opens **Tools and activity**.
+in `src/nexus/activity.tsx` when the reader opens **Tools and activity**. The Nexus adapter uses
+`@opencode/ui/collapsible` for nested activity and on-demand reviews. It applies preference changes while preserving
+manual expansion across conversation refreshes. Detail reads mount and dispose with the shared content.
 
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
 The jump dialog uses the public search list for navigation. Local `session/commands/message-picker-rows.ts`
@@ -122,6 +124,12 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Nexus header, picker and disclosure validation (2026-12-02). All 462 Bun tests and 130 component tests passed,
+along with typecheck and the production build. Fixtures verified cancellation on collapse, a fresh read on reopen,
+manual task disclosure state across a snapshot refresh, and keyboard activation of the desktop Browser toggle.
+In the live conversation, Escape returned focus to the picker trigger and opening **Tools and activity** displayed
+three recorded rounds. Closing it preserved the draft and `2/9` counter.
 
 Attachment menu focus validation (2026-11-18). The original menu closed on a timer and dropped an immediate Arrow
 Down reopen. Closing in the picker gesture restored keyboard reopening and preserved menu focus after a late read.
