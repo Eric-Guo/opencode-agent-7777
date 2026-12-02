@@ -223,7 +223,7 @@ Time spent choosing files is excluded. Timeout reports one localized error and p
 The package-local picker bridge reports selection before native reads and completion before token cleanup. It
 releases each token once, including selections returned after retirement, and skips subsequent reads after
 cancellation. Native reads that cannot be physically aborted settle locally; their late results are ignored.
-The desktop RPC contract and persisted draft/history formats are unchanged. FileReader work accepts cancellation;
+The standalone renderer listens for the desktop port before loading `@opencode/thape/desktop-renderer`. The isolated Nexus preload continues to supply its own API. FileReader work accepts cancellation;
 hashing and other non-cancellable reads cannot publish retired results. Browser picker events retain their opening
 scope, and focus return rechecks ownership after menu teardown and at the animation frame. New attachment labels
 use the existing English fallback until translated. Machine/driver tests, the existing platform and editor suites,

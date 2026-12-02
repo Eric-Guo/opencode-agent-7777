@@ -24,6 +24,7 @@
     "@opencode/nexus-runtime": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/session-ui": "workspace:*",
+    "@opencode/thape": "workspace:*",
     "@opencode/ui": "workspace:*",
     "@opencode/util": "workspace:*",
     "@solid-primitives/event-listener": "catalog:",
