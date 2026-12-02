@@ -3,6 +3,7 @@ import type { dict as en } from "./en"
 type Keys = keyof typeof en
 
 export const dict = {
+  "session.quote.add": "引用到后续消息",
   "error.operationTimeout": "操作超时，请重试。",
   "session.fork.replace": "替换草稿并创建分支会话",
   "session.fork.confirm": "创建分支会话将用所选消息替换未发送的草稿。",

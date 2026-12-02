@@ -4,6 +4,8 @@ import { Button } from "@opencode/ui/button"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { useLanguage } from "../runtime/i18n/language"
 import { request, type ChatController } from "./controller"
+import { reviewCommentCard } from "../review/comment"
+import type { ComposerCardTarget } from "../composer/types"
 import type { OutputFile, Review } from "./inspection"
 import { chatPath, DetailRead, Disclosure } from "./detail-read"
 
@@ -107,6 +109,7 @@ export function AnswerFiles(p: { chat: ChatController; query: Record<string, str
 export function AnswerReview(p: {
   chat: ChatController
   query: Record<string, string>
+  cardTarget?: ComposerCardTarget
   valid: Accessor<boolean>
   inline: boolean
 }) {
@@ -176,30 +179,19 @@ export function AnswerReview(p: {
                     deletions: f.deletions ?? 0,
                   }))}
                 onLineComment={
-                  p.chat.writable()
+                  p.cardTarget
                     ? (comment) => {
-                        if (!p.valid() || !p.chat.writable() || p.chat.s.sending) return
-                        const note = JSON.stringify(
-                          {
-                            runner: r.runner,
-                            root: r.root,
-                            base: r.base,
-                            run: r.run,
-                            ...p.query,
-                            path: comment.file,
-                            side: comment.selection.side === "deletions" ? "left" : "right",
-                            line: comment.selection.start,
-                            end: comment.selection.end,
-                            excerpt: comment.preview,
-                            text: comment.comment,
-                          },
-                          null,
-                          2,
-                        )
-                        p.chat.edit(
-                          [p.chat.s.draft, lang.t("chat.reviewNote") + "\n" + note].filter(Boolean).join("\n\n"),
-                        )
-                        set("notice", lang.t("chat.added"))
+                        const target = p.cardTarget
+                        if (!p.valid() || !target) return
+                        const file = r.files.find((f) => f.state === "text" && f.path === comment.file)
+                        if (!file) return
+                        const card = reviewCommentCard(comment, { file: file.path, patch: file.patch })
+                        const { runner, root, base, run } = r
+                        const { turn, variant } = p.query
+                        if (target.add({ ...card, nexus: { runner, root, base, run, turn, variant } })) {
+                          set("notice", lang.t("chat.added"))
+                          target.focus()
+                        }
                       }
                     : undefined
                 }
