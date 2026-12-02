@@ -268,6 +268,9 @@ deadline retains local preferences, and older cancellation or acknowledgement ca
 Optional agent-catalog stalls do not disable successfully loaded models.
 
 Permission/question replies and directory lists use compact-local `session/requests/{reply-machine,list-machine}.ts`.
+The directory request reader in `sync-compact.ts` merges events by session and request ID and checks the
+active runtime, directory and read attempt before publication. Each adapter uses its public client payload
+type throughout the read. The prompt widgets use the client's `PermissionReply` and `FormOption` types.
 Replies have 15/30-second deadlines respectively. List reads cannot release active replies; SSE-created requests
 survive older snapshots, and settled IDs cannot be resurrected. Attempt IDs reject older HTTP completion after an
 SSE acknowledgement and a subsequent reply. Child routing, notification delivery, answer state and web-search
@@ -332,6 +335,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Directory request synchronization (2026-12-02). Overlapping permission and form reads completed in reverse
+order and preserved the latest event payloads, including when a child and a directory-wide form shared an ID.
+An empty refresh cleared old forms before an earlier response arrived. All 743 Bun tests and 107 browser
+tests passed, along with typecheck and the default and browser-enabled builds. Both production bundles included
+the compact request reader and contained zero app or desktop source modules. The live agent showed Ready,
+the original chart and its `1/9` counter. Both processes stayed running.
 
 Header controls and server error decoding (2026-12-02). Before and after the refactor, the browser fixture
 measured Undo, Redo and Review at 30 × 30 px and New session at 34 × 30 px at both 390 px and 1280 px

@@ -1,9 +1,21 @@
-import type { OpenCodeClient } from "@opencode/client/promise"
-import { currentRuntime, setState, state } from "@/runtime/server/session-store-compact"
+import type { OpenCodeClient, PermissionRequest } from "@opencode/client/promise"
+import type { FormWithLocation } from "@opencode/client/solid"
+import {
+  currentDirectory,
+  currentRuntime,
+  isCurrentDirectory,
+  setState,
+  state,
+} from "@/runtime/server/session-store-compact"
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { readableError } from "@/shell/errors/readable"
 import { bounded } from "@/runtime/server/operation"
-import { createRequestListState, transitionRequestList, type RequestListState } from "./list-machine"
+import {
+  createRequestListState,
+  transitionRequestList,
+  type RequestListEvent,
+  type RequestListState,
+} from "./list-machine"
 import {
   createReplyState,
   transitionReply,
@@ -13,10 +25,11 @@ import {
   type ReplyEvent,
 } from "./reply-machine"
 
-type Kind = "permission" | "form"
-type Owner = NonNullable<ReturnType<typeof captureSessionOwnership>>["runtime"]
+type Requests = { permission: PermissionRequest; form: FormWithLocation }
+type Kind = keyof Requests
+type ActiveSession = NonNullable<ReturnType<typeof captureSessionOwnership>>
+type Owner = ActiveSession["runtime"]
 const replies = new WeakMap<Owner, Record<Kind, ReturnType<typeof createReplyState>>>()
-const lists = new WeakMap<Owner, Record<Kind, RequestListState>>()
 
 export function requestSessions() {
   const runtime = currentRuntime()
@@ -24,46 +37,54 @@ export function requestSessions() {
   return [state.session, ...state.recentSessions, ...runtime.requestAncestry.records()]
 }
 
-function listMachines(owner: Owner) {
-  let value = lists.get(owner)
-  if (!value) {
-    value = { permission: createRequestListState(), form: createRequestListState() }
-    lists.set(owner, value)
-  }
-  return value
-}
-export function rememberRequest(kind: Kind, request: RequestKey) {
-  const active = captureSessionOwnership()
-  if (!active) return
-  const value = listMachines(active.runtime)
-  value[kind] = transitionRequestList(value[kind], { type: "updated", request })
-}
-export async function readSessionRequests<T extends RequestKey>(
-  kind: Kind,
-  read: (signal: AbortSignal) => Promise<T[]>,
+export function createDirectoryRequestList<K extends Kind>(
+  kind: K,
+  read: (client: OpenCodeClient, directory: string, signal: AbortSignal) => Promise<Requests[K][]>,
 ) {
-  const active = captureSessionOwnership()
-  if (!active) return
-  const value = listMachines(active.runtime)
-  value[kind] = transitionRequestList(value[kind], { type: "started" })
-  const attempt = value[kind].attempt
-  try {
-    const requests = await bounded(read, { signal: active.runtime.signal })
-    const snapshot = value[kind]
-    if (!active.current() || snapshot.status !== "loading" || snapshot.attempt !== attempt) return
-    // Updates retain the complete wire objects; kind-specific adapters keep the two catalogs separate.
-    const updated = snapshot.updates as T[]
-    const merged = [
-      ...updated,
-      ...requests.filter((item) => !updated.some((next) => next.id === item.id && next.sessionID === item.sessionID)),
-    ]
-    return filterSettledRequests(kind, merged)
-  } catch (error) {
-    if (active.current() && value[kind].attempt === attempt) throw error
-  } finally {
-    value[kind] = transitionRequestList(value[kind], { type: "finished", attempt })
+  type Request = Requests[K]
+  const lists = new WeakMap<Owner, RequestListState<Request>>()
+  function update(owner: Owner, event: RequestListEvent<Request>) {
+    const next = transitionRequestList(lists.get(owner) ?? createRequestListState<Request>(), event)
+    lists.set(owner, next)
+    return next
+  }
+
+  return {
+    // Events can reach the dock before activation. Only active list reads need to remember them.
+    accept(request: Request) {
+      const active = captureSessionOwnership()
+      if (!active) return true
+      if (requestSettled(machines(active.runtime)[kind], request)) return false
+      if (lists.get(active.runtime)?.status === "loading") update(active.runtime, { type: "updated", request })
+      return true
+    },
+    async refresh(publish: (groups: Record<string, Request[]>, active: ActiveSession) => void) {
+      const active = captureSessionOwnership()
+      const directory = currentDirectory()
+      if (!active || directory === undefined) return
+      const owner = active.runtime
+      const { attempt } = update(owner, { type: "started" })
+      const current = () => active.current() && isCurrentDirectory(directory) && lists.get(owner)?.attempt === attempt
+      try {
+        const rows = await bounded((signal) => read(active.client, directory, signal), { signal: owner.signal })
+        const snapshot = lists.get(owner)
+        if (!current() || snapshot?.status !== "loading") return
+        const events = snapshot.updates
+        const merged = [
+          ...events,
+          ...rows.filter((row) => !events.some((event) => event.sessionID === row.sessionID && event.id === row.id)),
+        ]
+        const replyState = machines(owner)[kind]
+        publish(groupSessionRequests(merged.filter((row) => !requestSettled(replyState, row))), active)
+      } catch (error) {
+        if (current()) throw error
+      } finally {
+        update(owner, { type: "finished", attempt })
+      }
+    },
   }
 }
+
 function machines(owner: Owner) {
   let value = replies.get(owner)
   if (!value) {
@@ -82,11 +103,7 @@ export function settleRequest(kind: Kind, request: RequestKey) {
   const active = captureSessionOwnership()
   if (active) dispatch(active.runtime, kind, { type: "resolved", request })
 }
-export function filterSettledRequests<T extends RequestKey>(kind: Kind, requests: T[]) {
-  const active = captureSessionOwnership()
-  return active ? requests.filter((request) => !requestSettled(machines(active.runtime)[kind], request)) : requests
-}
-export function groupSessionRequests<T extends { sessionID: string }>(requests: T[]) {
+function groupSessionRequests<T extends { sessionID: string }>(requests: T[]) {
   return requests.reduce<Record<string, T[]>>((result, request) => {
     ;(result[request.sessionID] ??= []).push(request)
     return result

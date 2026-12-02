@@ -9,37 +9,19 @@ import {
 import { reconcile } from "solid-js/store"
 import type { FormWithLocation } from "@opencode/client/solid"
 import { isCurrentDirectory, setState, state } from "@/runtime/server/session-store-compact"
-import { sessionDirectory } from "@/session/directory"
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { translateSync } from "@/runtime/i18n/language"
 import { isRoutedForm } from "./session-request-tree"
-import {
-  groupSessionRequests,
-  respondToRequest,
-  settleRequest,
-  rememberRequest,
-  readSessionRequests,
-  filterSettledRequests,
-} from "./sync-compact"
+import { createDirectoryRequestList, respondToRequest, settleRequest } from "./sync-compact"
+
+const forms = createDirectoryRequestList("form", async (client, directory, signal) => {
+  const page = await client.form.list({ location: { directory } }, { signal })
+  const location = page.location ?? { directory }
+  return page.data.map((form) => (form.sessionID === "global" ? { ...form, location } : form))
+})
 
 export function refreshForms() {
-  const active = captureSessionOwnership()
-  const session = state.session
-  if (!active || !session) return Promise.resolve()
-
-  const directory = sessionDirectory(session)
-  return readSessionRequests("form", async (signal) => {
-    const page = await active.client.form.list({ location: { directory } }, { signal })
-    const location = page.location ?? { directory }
-    return page.data.map((form): FormWithLocation => (form.sessionID === "global" ? { ...form, location } : form))
-  })
-    .then((result) => {
-      if (active.current() && isCurrentDirectory(directory) && result)
-        setState("form", reconcile(groupSessionRequests(result)))
-    })
-    .catch((error) => {
-      if (active.current() && isCurrentDirectory(directory)) throw error
-    })
+  return forms.refresh((requests) => setState("form", reconcile(requests)))
 }
 
 export function handleFormEvent(event: OpenCodeEvent) {
@@ -48,8 +30,7 @@ export function handleFormEvent(event: OpenCodeEvent) {
     if (wire.sessionID === "global" && (!event.location || !isCurrentDirectory(event.location.directory))) return true
     const form = wire.sessionID === "global" ? { ...wire, location: event.location } : wire
     if (!isRoutedForm(form)) return false
-    if (!filterSettledRequests("form", [form]).length) return true
-    rememberRequest("form", form)
+    if (!forms.accept(form)) return true
     // Forms are immutable while pending. A replay must keep the dock and its draft mounted.
     if (form.metadata?.kind === "mcp-elicitation" && state.form[form.sessionID]?.some((item) => item.id === form.id))
       return true

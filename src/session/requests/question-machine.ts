@@ -1,7 +1,9 @@
+import type { FormOption } from "@opencode/client/promise"
+
 export type QuestionPromptQuestion = {
   key: string
   question: string
-  options: readonly { value: string; label: string; description?: string }[]
+  options: readonly FormOption[]
   multiple?: boolean
 }
 

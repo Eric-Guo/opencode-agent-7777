@@ -50,6 +50,75 @@ afterEach(() => {
   setState("error", "")
 })
 
+test("overlapping directory reads keep permission and form events with their owners", async () => {
+  const permissions = Promise.withResolvers<Response>()
+  const forms = Promise.withResolvers<Response>()
+  setSessionClient(
+    OpenCode.make({
+      baseUrl: "http://localhost",
+      fetch: ((input, init) => {
+        const path = new URL(new Request(input, init).url).pathname
+        if (path === "/api/permission/request") return permissions.promise
+        if (path === "/api/form") return forms.promise
+        throw new Error(`Unexpected request to ${path}`)
+      }) as typeof fetch,
+    }),
+    session(),
+  )
+  const permissionRead = refreshPermissions()
+  const formRead = refreshForms()
+  handlePermissionEvent({
+    id: "asked",
+    created: 1,
+    type: "permission.asked",
+    data: { ...permission(), resources: ["notes.md"] },
+  })
+  handleFormEvent({
+    id: "created",
+    created: 2,
+    type: "form.created",
+    data: {
+      form: {
+        ...question(),
+        metadata: { kind: "question" },
+        fields: [{ key: "choice", type: "multiselect", options: [] }],
+      },
+    },
+  })
+
+  // The global form also shares the child form's ID. Its owner and snapshot location distinguish it.
+  const globalForm = { ...question(), sessionID: "global", metadata: { kind: "mcp-elicitation" } }
+  forms.resolve(Response.json({ location: { directory: "/repo/" }, data: [question(), globalForm] }))
+  await formRead
+  permissions.resolve(Response.json({ data: [permission()] }))
+  await permissionRead
+
+  expect(state.permission.child).toEqual([{ ...permission(), resources: ["notes.md"] }])
+  expect(state.form.child).toEqual([
+    { ...question(), metadata: { kind: "question" }, fields: [{ key: "choice", type: "multiselect", options: [] }] },
+  ])
+  expect(state.form.global).toEqual([{ ...globalForm, location: { directory: "/repo/" } }])
+})
+
+test("an empty refresh clears old forms even when a superseded read finishes later", async () => {
+  const first = Promise.withResolvers<Response>()
+  let calls = 0
+  setSessionClient(
+    OpenCode.make({
+      baseUrl: "http://localhost",
+      fetch: (async (_input, _init) => (++calls === 1 ? first.promise : Response.json({ data: [] }))) as typeof fetch,
+    }),
+    session(),
+  )
+  seed()
+  const older = refreshForms()
+  await refreshForms()
+  expect(state.form).toEqual({})
+  first.resolve(Response.json({ data: [question()] }))
+  await older
+  expect(state.form).toEqual({})
+})
+
 for (const action of cases) {
   describe(action.name, () => {
     const responding = action.kind === "permission" ? "permissionResponding" : "questionResponding"

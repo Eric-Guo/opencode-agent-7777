@@ -1,3 +1,4 @@
+import type { PermissionReply } from "@opencode/client/promise"
 import { For, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
@@ -9,7 +10,7 @@ export type PermissionPromptProps = {
   description?: string
   resources: readonly string[]
   responding: boolean
-  onDecide: (response: "once" | "always" | "reject") => void
+  onDecide: (response: PermissionReply) => void
 }
 
 export function PermissionPrompt(props: PermissionPromptProps) {

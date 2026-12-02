@@ -500,7 +500,9 @@ Returning to the same session with the same client still invalidates earlier res
 ID before activation also rejects stale writes. The helper adds no subscriptions or cancellation policy. Existing consumer
 tests retain coverage for draft restoration, request routing, pending flags, errors and successful prompt history.
 
-`session/requests/sync-compact.ts` centralizes permission/question response handling and directory request grouping.
+`session/requests/sync-compact.ts` coordinates directory reads and replies for the permission and form docks.
+Each list retains its public client payload type when combining a server snapshot with events received during
+the read. Only the latest read for that list in the active session and directory can publish or report an error.
 The dock computes one breadth-first set of session IDs for pending permissions, forms and newly discovered
 permission notifications. The active session comes first, followed by its descendants in sibling order.
 Recent-session deletion uses the same traversal for the branch being removed. If a directory read or an event

@@ -1,4 +1,4 @@
-import type { FormAnswer } from "@opencode/client/promise"
+import type { FormAnswer, PermissionReply } from "@opencode/client/promise"
 import type { FormWithLocation } from "@opencode/client/solid"
 import { createEffect, createMemo, on } from "solid-js"
 import {
@@ -114,7 +114,7 @@ export function createSessionRequestModel() {
       if (request === elicitationRequest()) submitElicitationResponse(request, answer)
     },
     questionResponding: () => state.questionResponding === questionRequest()?.id,
-    decidePermission(response: "once" | "always" | "reject") {
+    decidePermission(response: PermissionReply) {
       const request = permissionRequest()
       if (request) decidePermission(request, response)
     },

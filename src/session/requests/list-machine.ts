@@ -1,13 +1,18 @@
 import type { RequestKey } from "./reply-machine"
-export type RequestListState =
+
+export type RequestListState<T extends RequestKey> =
   | { readonly status: "idle"; readonly attempt: number }
-  | { readonly status: "loading"; readonly attempt: number; readonly updates: readonly RequestKey[] }
-export type RequestListEvent =
+  | { readonly status: "loading"; readonly attempt: number; readonly updates: readonly T[] }
+export type RequestListEvent<T extends RequestKey> =
   | { readonly type: "started" }
-  | { readonly type: "updated"; readonly request: RequestKey }
+  | { readonly type: "updated"; readonly request: T }
   | { readonly type: "finished"; readonly attempt: number }
-export const createRequestListState = (): RequestListState => ({ status: "idle", attempt: 0 })
-export function transitionRequestList(state: RequestListState, event: RequestListEvent): RequestListState {
+export const createRequestListState = <T extends RequestKey>(): RequestListState<T> => ({ status: "idle", attempt: 0 })
+
+export function transitionRequestList<T extends RequestKey>(
+  state: RequestListState<T>,
+  event: RequestListEvent<T>,
+): RequestListState<T> {
   if (event.type === "started") return { status: "loading", attempt: state.attempt + 1, updates: [] }
   if (state.status !== "loading") return state
   if (event.type === "updated")
