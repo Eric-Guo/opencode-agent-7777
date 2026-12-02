@@ -148,6 +148,9 @@ per group, opens matching groups during search and applies provider visibility c
 The language adapter reuses the public UI template formatter and parameter type for ordinary, plural and synchronous
 translations. `runtime/i18n/language.tsx` also owns `UiI18nBridge`, following the main app's language boundary;
 `app.tsx` only composes providers. Compact locale detection, storage and eager English/Chinese dictionaries stay local.
+Shared controls read close, clear, send, stop, attachment and question labels from the public UI dictionary.
+Queue controls reuse the same delivery labels as follow-up settings. The compact Chinese steer tooltip stays local.
+The compact translator checks keys at compile time and looks up server-provided permission names at runtime.
 File-mention search follows the main app's separate file-lifecycle machine pattern with local
 `workspaces/files/search-machine.ts`. It owns request attempts and status transitions; `model.tsx` drives HTTP reads
 and cancellation through public `@opencode/util/abort`. Replaced or cleared requests cannot publish paths or change
@@ -335,6 +338,11 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Shared translations (2026-12-02). All 743 Bun tests and 109 browser tests passed, as did typecheck and the
+production build. The production source maps contained zero app or desktop source modules. The language tests
+kept an open picker, an unsent draft and a custom question answer across locale switches. The running agent
+returned to English with its chart, empty composer and `1/9` counter after clearing the Chinese session search.
 
 Directory request synchronization (2026-12-02). Overlapping permission and form reads completed in reverse
 order and preserved the latest event payloads, including when a child and a directory-wide form shared an ID.

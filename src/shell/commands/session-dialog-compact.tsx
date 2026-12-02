@@ -1,7 +1,6 @@
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
 import { ErrorBoundary, Suspense, createEffect, on, onCleanup, type JSX } from "solid-js"
-import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { currentRuntime } from "@/runtime/server/session-store-compact"
 
@@ -14,7 +13,6 @@ export function useSessionDialog(input: {
   containerClass: string
   render: (runtime: SessionRuntime) => JSX.Element
 }) {
-  const language = useLanguage()
   const dialog = useDialog()
   createEffect(on(currentRuntime, () => dialog.close(input.id), { defer: true }))
   onCleanup(() => dialog.close(input.id))
@@ -37,7 +35,7 @@ export function useSessionDialog(input: {
             returnFocus.focus({ preventScroll: true })
           }}
         >
-          <DialogHeader closeLabel={language.t("common.close")}>
+          <DialogHeader>
             <DialogTitle>{input.title()}</DialogTitle>
             <span class="truncate text-12-regular text-text-weak" title={title}>
               {title}

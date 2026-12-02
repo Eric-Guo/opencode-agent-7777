@@ -582,6 +582,9 @@ the provider tree. Ordinary, plural and synchronous translations reuse the publi
 parameter type from `@opencode/ui/context/i18n`. Locale detection, the `opencode.7777.language` plain/legacy formats,
 English fallback and eager English/Chinese dictionaries remain local. The compact adapter keeps `zh-CN` formatting,
 its document language and cookie updates, and synchronous language switching without importing app source.
+The public UI dictionary supplies question hints, clear and close buttons, composer actions, and queue delivery labels.
+Compact tooltips retain their deployment-specific wording. Application translation calls accept known keys,
+and unknown permission actions keep their existing description and notification fallbacks.
 The compact `runtime/i18n/language-context.ts` keeps the provider identity stable across translation hot updates.
 
 `providers/models/configured.ts` resolves the global fallback when the catalog loads. It tries the saved selection,

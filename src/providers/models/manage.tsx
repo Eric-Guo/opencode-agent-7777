@@ -69,7 +69,7 @@ export const DialogManageModels: Component<{ model: ManagedModels }> = (props) =
       class="oc-agent-models-dialog settings-manage-models-dialog"
       containerClass="max-w-[calc(100vw-32px)] max-h-[calc(100dvh-48px)]"
     >
-      <DialogHeader closeLabel={language.t("common.close")}>
+      <DialogHeader>
         <DialogTitleGroup
           title={language.t("dialog.model.manage")}
           description={language.t("dialog.model.manage.description")}
@@ -92,7 +92,6 @@ export const DialogManageModels: Component<{ model: ManagedModels }> = (props) =
             aria-label={language.t("dialog.model.search.placeholder")}
             showClearButton={!!list.filter()}
             clearIcon="circle-xmark"
-            clearLabel={language.t("common.clear")}
             onClearClick={() => list.clear()}
           />
         </div>

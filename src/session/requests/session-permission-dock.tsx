@@ -1,6 +1,6 @@
 import type { PermissionRequest } from "@opencode/client/promise"
 import { PermissionPrompt, type PermissionPromptProps } from "./permission-prompt"
-import { useLanguage } from "@/runtime/i18n/language"
+import { isTranslationKey, useLanguage } from "@/runtime/i18n/language"
 
 export function SessionPermissionDock(props: {
   request: PermissionRequest
@@ -10,8 +10,7 @@ export function SessionPermissionDock(props: {
   const language = useLanguage()
   const description = () => {
     const key = `settings.permissions.tool.${props.request.action}.description`
-    const value = language.t(key as Parameters<typeof language.t>[0])
-    return value === key ? "" : value
+    return isTranslationKey(key) ? language.t(key) : undefined
   }
 
   return (

@@ -49,7 +49,7 @@ export function SessionQueuePanel(props: { queue: SessionQueueView }) {
                     class="shrink-0 ![font-weight:530]"
                     onClick={() => void props.queue.steer(row.id)}
                   >
-                    {props.queue.working() ? language.t("session.queue.steer") : language.t("session.queue.send")}
+                    {props.queue.working() ? language.t("ui.promptInput.steer") : language.t("ui.promptInput.send")}
                   </Button>
                 </Tooltip>
                 <Tooltip placement="top" value={language.t("session.queue.undo")}>

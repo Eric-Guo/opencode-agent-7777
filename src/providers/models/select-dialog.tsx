@@ -224,7 +224,6 @@ export function ModelSelectorPopoverView(props: {
                 leadingIcon={<Icon name="magnifying-glass" size="small" />}
                 showClearButton={!!store.search.trim()}
                 clearIcon="close"
-                clearLabel={language.t("common.clear")}
                 onClearClick={() => {
                   setSearch("")
                   searchRef?.focus()
