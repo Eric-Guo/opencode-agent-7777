@@ -257,8 +257,8 @@ agent fallback for absent titles.
 
 The timeline shows quoted text, plugin notes, and older browser-element comments attached to user messages.
 Server-file references appear beside inline attachments. Hover over a reference to see its path. Displaying the
-card uses the saved filename and MIME type without fetching the file. The local `composer/comment-note.ts` reader
-maps message metadata to the public `SessionUserPresentation` type from `@opencode/session-ui/timeline`.
+card uses the saved filename and MIME type without fetching the file. The shared `@opencode/session-ui/presentation` reader
+maps message metadata to the timeline’s `SessionUserPresentation` type.
 It also handles existing file comments, including the plain-text format used in older sessions.
 
 Click a non-image attachment in the transcript, or focus its card and press Enter or Space, to download it.

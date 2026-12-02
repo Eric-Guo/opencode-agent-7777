@@ -4,7 +4,7 @@ import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
 import type { ComposerAttachment, ComposerPrompt } from "./types"
 import type { PromptAttachment, PromptDraft, PromptReference } from "./schema"
 import { createPromptBuilder, isAttachment, promptText } from "./prompt-parts"
-import { readPromptPresentation } from "./comment-note"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 
 type PromptContent = Pick<SessionMessageUser, "text" | "files" | "agents" | "skills">
 type PromptFile = NonNullable<PromptContent["files"]>[number]

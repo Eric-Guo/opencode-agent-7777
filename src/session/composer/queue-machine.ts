@@ -1,5 +1,5 @@
 import type { SessionInboxInfo } from "@opencode/client/promise"
-import { readPromptPresentation } from "@/composer/comment-note"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import type { PromptDraft } from "@/composer/state"
 
 export type QueuedPrompt = Extract<SessionInboxInfo, { type: "user" }>

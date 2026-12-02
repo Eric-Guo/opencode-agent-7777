@@ -43,7 +43,7 @@ The local `session/timeline/projection.ts` supplies stable message and content o
 `SessionTimeline`, which owns row projection. Only the assistant text part receiving a delta recomputes its
 Chinese-parenthesized URL formatting. The context inspector and export retain the source text.
 
-For user rows, `composer/comment-note.ts` reads prompt metadata into the public `SessionUserPresentation`
+For user rows, `@opencode/session-ui/presentation` reads prompt metadata into the public `SessionUserPresentation`
 type. The shared timeline renders quotes, plugin notes, legacy browser-element comments, and server-file
 references alongside inline attachments. A reference card shows its saved path on hover without reading the
 file. The compact reader preserves the order of valid entries and the existing file-comment fallbacks.

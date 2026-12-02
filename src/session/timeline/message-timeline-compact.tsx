@@ -3,7 +3,7 @@ import type { SessionUserActions } from "@opencode/session-ui/actions"
 import { useData } from "@opencode/session-ui/context"
 import { SessionTimeline, type SessionUserPresentation } from "@opencode/session-ui/timeline"
 import { createMemo } from "solid-js"
-import { parseCommentNote, readPromptPresentation } from "@/composer/comment-note"
+import { parseCommentNote, readPromptPresentation } from "@opencode/session-ui/presentation"
 import { createTimelineMessages } from "./projection"
 
 type CompactMessageTimelineProps = {

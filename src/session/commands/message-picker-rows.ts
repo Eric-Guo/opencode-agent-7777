@@ -1,5 +1,5 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
-import { readPromptPresentation } from "@/composer/comment-note"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { jumpSearchFields, matchingJumpSnippet } from "./jump-to-message"
 
 export type MessagePickerAction = "jump" | "fork"
