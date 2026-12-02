@@ -604,3 +604,56 @@ test("child transcript reads require the direct parent and count its delegated b
     await close()
   }
 })
+
+test("history import supplies the destination agent and runner and forwards only transcript fields", async () => {
+  const key = "a".repeat(64)
+  const requests: unknown[] = []
+  const b = {
+    connection: { scope: "scope", runner: "runner" },
+    agentID: "agent",
+    workspace: {
+      conversations: {
+        importHistory: async (...args: unknown[]) => {
+          requests.push(args)
+          return { conversation: { public_id: "new" } }
+        },
+      },
+    },
+  } as unknown as Backend
+  const { send, close } = await bridge(b)
+  try {
+    const history = [{ role: "assistant", prompt: "Hi", content: "Hello" }]
+    const response = await send("/chats/import", { key, title: "Recovered", history, workspace: "other", access: {} })
+    expect(response.status).toBe(201)
+    expect(await response.json()).toEqual({ id: "new" })
+    expect(requests).toEqual([
+      [
+        {
+          conversation: {
+            title: "Recovered",
+            answering_user_public_id: "agent",
+            default_runner_executor_public_id: "runner",
+          },
+          history,
+        },
+        { idempotencyKey: key },
+      ],
+    ])
+    expect((await send("/chats/import", { key, title: "", history: [{ role: "user", content: {} }] })).status).toBe(400)
+    expect(requests).toHaveLength(1)
+  } finally {
+    await close()
+  }
+})
+
+test("identifies a running bridge that still has the previous SDK loaded", async () => {
+  const backend = { connection: { scope: "scope" }, workspace: { conversations: {} } } as unknown as Backend
+  const { send, close } = await bridge(backend)
+  try {
+    const response = await send("/chats/import", { key: "b".repeat(64), title: "Recovered", history: [] })
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: "The running bridge needs the Nexus SDK with history import." })
+  } finally {
+    await close()
+  }
+})

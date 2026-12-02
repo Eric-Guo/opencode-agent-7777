@@ -3,6 +3,7 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { activityRead, execution, field, ownedRun } from "./activity"
 import { readSystemPrompt } from "./context"
+import { importConversation } from "./import"
 import { exportConversation } from "./export"
 import { fileBytes, outputs, outputTurn, review, restoreReview } from "./outputs"
 import type { ServiceConnection } from "./native"
@@ -246,6 +247,7 @@ export function middleware(
           next: page.next_after,
         })
       }
+      if (route === "/chats/import" && req.method === "POST") return json(res, 201, await importConversation(b, body))
       if (route === "/chats" && req.method === "POST") {
         if (
           typeof body.title !== "string" ||
