@@ -1107,7 +1107,7 @@ SSE-created forms, or resurrect settled IDs. These ledgers belong to one runtime
 answer editing, child-session routing, notifications and the separate web-search protocol stay local.
 
 File browsing follows the main app's `session/files/{file-tree-v2,file-tree-v2-model,open-in-app,
-open-in-app-button,open-in-app-path,file-tabs,file-tab-scroll,tab,session-side-panel}` and `workspaces/files/{file-model,tree-store,path,watcher}`
+open-in-app-button,open-in-app-path,file-tabs,file-tab-scroll,tab,session-side-panel}` and `workspaces/files/{file-model,tree-machine,tree-store,path,watcher}`
 boundaries, using package-local implementations and the shared UI tree styles. The compact file model uses
 `file-model.ts` because it receives the active workspace directly instead of rendering a context provider. The compact app intentionally
 places the tree left of both the conversation and composer. File tab transitions follow
@@ -1158,7 +1158,9 @@ placeholder; adding these files to the prompt or opening them externally remains
 on expansion. Only the active file preview is fetched and rendered; switching back to a file reads its latest
 contents. Pending reads are aborted and media URLs are released when leaving a preview. The existing session event stream delivers `filesystem.changed` updates to the active workspace's
 loaded folders, search results, and open preview. Watcher invalidation follows the main app's file-model boundary,
-with workspace filtering and a queued refresh for changes that arrive during a folder read.
+with workspace filtering and a queued refresh for changes that arrive during a folder read. The local tree machine owns
+expansion, cached entries and subtree removal. The store cancels reads and settles queued refreshes when a workspace
+changes or a listed folder disappears or becomes a file.
 Search requests rerun on watcher updates, but results can lag until the server refreshes its cached search index.
 
 ## Recent Sessions

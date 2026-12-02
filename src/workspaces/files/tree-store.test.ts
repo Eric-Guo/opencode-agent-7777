@@ -75,8 +75,10 @@ describe("workspace file tree", () => {
       const first = tree.listDir("")
       const refresh = tree.listDir("", { force: true })
       tree.reset()
-      pending.resolve([node("old.txt")])
+      // Retiring a scope also releases callers when the old transport never settles.
       await Promise.all([first, refresh])
+      pending.resolve([node("old.txt")])
+      await Promise.resolve()
       expect(tree.children("")).toEqual([])
       expect(list).toHaveBeenCalledTimes(1)
       dispose()
@@ -109,6 +111,40 @@ describe("workspace file tree", () => {
     })
   })
 
+  test("replacing a folder with a file retires descendant reads and their queued refreshes", async () => {
+    const late = deferred<FileNode[]>()
+    const onError = mock(() => {})
+    let replaced = false
+    let signal: AbortSignal | undefined
+    const list = mock(async (path: string, readSignal: AbortSignal) => {
+      if (!path) return [node("docs", replaced ? "file" : "directory"), node("docs-old", "directory")]
+      if (path === "docs-old") return [node("docs-old/keep.md")]
+      if (path === "docs") return [node("docs/notes", "directory")]
+      signal = readSignal
+      return late.promise
+    })
+    const tree = createFileTreeStore({ scope: () => "/workspace", normalizeDir: (path) => path, list, onError })
+    await tree.listDir("")
+    await tree.listDir("docs-old")
+    await tree.listDir("docs")
+    const first = tree.listDir("docs/notes")
+    const queued = tree.listDir("docs/notes", { force: true })
+    replaced = true
+    await tree.listDir("", { force: true })
+    expect(tree.dirState("docs")).toBeUndefined()
+    expect(tree.node("docs")?.type).toBe("file")
+    expect(tree.node("docs/notes")).toBeUndefined()
+    expect(tree.node("docs-old/keep.md")?.type).toBe("file")
+    expect(signal?.aborted).toBe(true)
+    await Promise.all([first, queued])
+
+    late.reject(new Error("removed"))
+    await Promise.resolve()
+    expect(tree.dirState("docs/notes")).toBeUndefined()
+    expect(onError).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledTimes(5)
+  })
+
   test("deduplicates folder requests, expands lazily, and retries failures", async () => {
     await createRoot(async (dispose) => {
       const pending = deferred<FileNode[]>()
@@ -134,6 +170,18 @@ describe("workspace file tree", () => {
       expect(tree.dirState("docs")?.loading).toBe(false)
       dispose()
     })
+  })
+
+  test("filtered expansion skips the read and survives an unrelated listing", async () => {
+    const list = mock(async (_path: string) => [node("notes-old", "directory")])
+    const tree = createFileTreeStore({ scope: () => "/workspace", normalizeDir: (path) => path, list, onError() {} })
+    tree.expandDir("notes/deep", { list: false })
+    tree.expandDir("notes-old/deep", { list: false })
+    expect(tree.dirState("notes/deep")?.expanded).toBe(true)
+    expect(list).not.toHaveBeenCalled()
+    await tree.listDir("")
+    expect(tree.dirState("notes/deep")?.expanded).toBe(true)
+    expect(tree.dirState("notes-old/deep")?.expanded).toBe(true)
   })
 
   test.each([false, true])(
