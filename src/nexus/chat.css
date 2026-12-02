@@ -93,15 +93,28 @@
 .chat-disclosure {
   min-width: 0;
 }
-.chat-disclosure summary {
+.chat-row > .chat-disclosure {
+  width: auto;
+  max-width: 100%;
+}
+.chat-disclosure > [data-slot="collapsible-trigger"] {
+  height: auto;
+  gap: 0.25em;
+  padding: 0.25rem 0;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
   color: var(--v2-text-text-muted);
-  padding: 0.25rem 0;
 }
-.chat-disclosure[open] > summary {
+.chat-disclosure > [aria-expanded="true"] {
   color: var(--v2-text-text-base);
 }
-.chat-disclosure > :not(summary) {
+.chat-disclosure > button > [data-slot="collapsible-arrow"] {
+  width: 1em;
+  height: 1em;
+  opacity: 1;
+}
+.chat-disclosure > [data-slot="collapsible-content"] {
   margin-inline-start: 0.65rem;
 }
 .chat-file {
