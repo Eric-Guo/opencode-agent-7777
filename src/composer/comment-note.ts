@@ -1,5 +1,7 @@
 import type { PromptComment } from "@opencode/session-ui/presentation"
-import type { FileSelection } from "./types"
+import { Option, Schema } from "effect"
+import { PromptCard } from "./schema"
+import type { ContextItem, FileSelection } from "./types"
 
 export function createCommentMetadata(input: PromptComment) {
   return {
@@ -23,4 +25,43 @@ export function formatCommentNote(input: { path: string; selection?: FileSelecti
         ? `line ${start}`
         : `lines ${start} through ${end}`
   return `The user made the following comment regarding ${range} of ${input.path}: ${input.comment}`
+}
+
+const decodeCard = Schema.decodeUnknownOption(PromptCard)
+
+// Decoding builds independent snapshots, strips editor keys and preserves collection order.
+export function readCards(items: unknown): PromptCard[] {
+  if (!Array.isArray(items)) return []
+  return items.flatMap((item) => Option.toArray(decodeCard(item)))
+}
+
+export function hasComment(item: ContextItem) {
+  return item.type === "quote" ? !!item.text.trim() : !!item.comment?.trim()
+}
+
+export function textWithCards(text: string, cards: readonly PromptCard[]) {
+  if (!cards.length) return text
+  const quote = (value: string) =>
+    value
+      .split("\n")
+      .map((line) => (line ? `> ${line}` : ">"))
+      .join("\n")
+  return [
+    text.trim(),
+    ...cards.map((card) => {
+      if (card.type === "quote") return [card.source?.label, quote(card.text), card.comment].filter(Boolean).join("\n")
+      const side =
+        card.side && (card.endSide && card.side !== card.endSide ? `${card.side} to ${card.endSide}` : card.side)
+      return [
+        formatCommentNote(card),
+        side && `Diff side: ${side}`,
+        card.preview && quote(card.preview),
+        card.nexus && `Recorded change: ${JSON.stringify(card.nexus)}`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    }),
+  ]
+    .filter(Boolean)
+    .join("\n\n")
 }

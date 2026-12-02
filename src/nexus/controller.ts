@@ -1,6 +1,8 @@
 import { createStore, reconcile } from "solid-js/store"
 import { storageGet, storageRemove, storageSet } from "../runtime/persistence/storage"
 import type { TurnPage } from "@cybros/agent"
+import { readCards, textWithCards } from "../composer/comment-note"
+import type { PromptCard } from "../composer/schema"
 import { uuid } from "@opencode/util/uuid"
 import { readFollowUpBehavior } from "../runtime/persistence/settings-storage-compact"
 import { bounded } from "../runtime/server/operation"
@@ -78,6 +80,7 @@ type Attempt = {
 type Saved = {
   id: string
   text: string
+  cards?: PromptCard[]
   attempt?: Attempt
   draftModes?: Partial<ModeValues>
   model?: string
@@ -110,6 +113,7 @@ export function createChatController(
     accessDenied: false,
     id: "",
     draft: "",
+    cards: [] as (PromptCard & { key: string })[],
     snapshot: empty(),
     live: {} as Record<string, string>,
     connected: false,
@@ -144,10 +148,13 @@ export function createChatController(
     set("error", err instanceof Error ? err.message : String(err))
   }
   const storageKey = () => "7777.nexus." + s.connection?.scope
+  const messageText = () => textWithCards(s.draft, s.cards)
+  const hasDraft = () => !!s.draft.trim() || s.cards.length > 0
   const persist = () => {
     if (!s.connection) return
     const entry = {
       text: s.draft,
+      ...(s.cards.length > 0 && { cards: s.cards.map(({ key, ...card }) => card) }),
       attempt,
       model: s.model,
       modelEdited,
@@ -168,14 +175,16 @@ export function createChatController(
   }
   function restore(id: string, legacy: Partial<Saved> = {}) {
     const entry = savedDraft(id, legacy)
+    const cards = readCards(entry.cards).map((card) => ({ ...card, key: uuid() }))
     attempt = entry.attempt
     modelEdited = entry.modelEdited ?? !!entry.model
     runnerEdited = entry.runnerEdited ?? (!!entry.runner && entry.runner !== s.connection?.runner)
     set("draftModes", reconcile(!id ? (entry.draftModes ?? {}) : {}))
     const approval = entry.approval ?? "ask"
     set({
-      prepared: !!attempt && attempt.text === entry.text,
+      prepared: !!attempt && attempt.text === textWithCards(entry.text ?? "", cards),
       draft: entry.text ?? "",
+      cards,
       model: entry.model ?? "",
       runner: attempt ? attempt.runner : (entry.runner ?? null),
       approval:
@@ -349,6 +358,7 @@ export function createChatController(
       connection: undefined,
       id: "",
       draft: "",
+      cards: [],
       snapshot: empty(),
       live: {},
     })
@@ -402,11 +412,26 @@ export function createChatController(
       set("sending", false)
     }
   }
+  function draftChanged() {
+    if (!s.sending && s.prepared) attempt = undefined
+    set("prepared", !!attempt && attempt.text === messageText())
+    persist()
+  }
   function edit(text: string) {
     if ((s.sending && !s.submitting) || s.draft === text) return
-    if (!s.sending && s.prepared) attempt = undefined
-    set({ draft: text, prepared: !!attempt && attempt.text === text })
-    persist()
+    set("draft", text)
+    draftChanged()
+  }
+  function addCard(card: PromptCard) {
+    if (!writable() || (s.sending && !s.submitting)) return false
+    set("cards", (cards) => [...cards, { ...card, key: uuid() }])
+    draftChanged()
+    return true
+  }
+  function removeCard(key: string) {
+    if (!writable() || (s.sending && !s.submitting)) return
+    set("cards", (cards) => cards.filter((card) => card.key !== key))
+    draftChanged()
   }
 
   const manageable = () =>
@@ -475,12 +500,14 @@ export function createChatController(
     const c = s.connection
 
     if (!c || s.sending || s.accessDenied || (!writable() && !(s.prepared && !s.hydrated && s.id))) return
-    if (!s.draft.trim()) {
+    if (!hasDraft()) {
       const pending = latestSteer()
       if (now && pending) await command("promote", { id: pending.id, version: pending.version })
       return
     }
-    const text = s.draft
+    const draft = s.draft
+    const submittedCards = new Set(s.cards.map((card) => card.key))
+    const text = messageText()
     if (attempt && attempt.text !== text) attempt = undefined
     const running = !!s.snapshot.detail?.active || (!s.snapshot.detail && s.snapshot.busy)
     const delivery = running || (now && latestSteer()) ? (now ? "steer_now" : preference) : "queue"
@@ -513,7 +540,7 @@ export function createChatController(
         inputKey: uuid(),
       }
       const submission = attempt
-      set("prepared", s.draft === submission.text)
+      set("prepared", messageText() === submission.text)
       persist()
       if (!s.id) {
         const created = await api<{ id: string }>("/chats", c.scope, {
@@ -578,7 +605,11 @@ export function createChatController(
       await api(path() + "/inputs", c.scope, { ...body, ticket: submission.ticket })
       modelEdited = false
       attempt = undefined
-      set({ draft: s.draft === submission.text ? "" : s.draft, prepared: false })
+      set({
+        draft: s.draft === draft ? "" : s.draft,
+        cards: s.cards.filter((card) => !submittedCards.has(card.key)),
+        prepared: false,
+      })
       persist()
       await refresh()
     } catch (err) {
@@ -641,6 +672,9 @@ export function createChatController(
     },
     select,
     edit,
+    hasDraft,
+    addCard,
+    removeCard,
     send,
     configure,
     async schedulePreferences(id: string) {
