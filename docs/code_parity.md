@@ -329,9 +329,12 @@ replacement and disposal cancel stale callbacks; lazy model-manager completion c
 Native/browser pickers still open in the user gesture. These implementations use existing public UI motion and
 control APIs, with no parent-package edits, app-source imports or new shared exports.
 
-Answer quoting follows the local `session/timeline/quote.tsx` boundary. An eligible selection in one assistant answer
-offers a follow-up action in the root timeline. Latest-turn review uses the public `SessionReview.onLineComment`
-callback and `session-diff` parser. The compact `review/comment.ts` adapter maps both sides of partial patches
+Answer quoting follows local `session/timeline/{quote-text,quote-machine,quote}` and `composer/quote-position.ts`
+boundaries. The reader uses the public timeline projection to recognize text parts belonging to one answer.
+The machine retains the selected excerpt while it is offscreen and remembers Escape for that range. The timeline
+component measures placement, handles keyboard focus and adds the quote through the active composer.
+Latest-turn review uses the public `SessionReview.onLineComment` callback and `session-diff` parser.
+The compact `review/comment.ts` adapter maps both sides of partial patches
 to their original line numbers using the diff already on screen.
 
 Both actions append removable cards through the active composer. Optional card lists in tab drafts and history
@@ -357,6 +360,16 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Quote selection (2026-12-03). The browser regression reproduced a highlighted excerpt losing its action after
+scrolling away and back. The updated fixture recovered the action, kept Escape dismissal across scrolling,
+and reselected the same text to add exactly one card beside an existing draft. The live agent passed the scroll
+and keyboard checks and returned to its empty draft at `1/9` after the temporary card was removed.
+
+All 750 Bun tests and 121 browser tests passed, along with typecheck and the standalone and browser-enabled
+production builds. Both sets of source maps contained zero app or desktop source modules. Three-run median
+entry, switch and streaming times went from 149, 82 and 91 ms to 149, 83 and 92 ms. Both runs made 87 requests
+across the same 17 endpoints. Evidence is in `node_modules/.cache/quote-selection/`.
 
 Follow-up cards (2026-12-03). The production fixture selected a multiline answer excerpt and added a comment
 on deleted line 42 of a partial patch. Both cards survived reload, appeared in the optimistic and delivered

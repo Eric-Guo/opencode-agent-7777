@@ -264,13 +264,18 @@ Session labels share `@opencode/util/session-title-fallback`, with a local wrapp
 agent fallback for absent titles.
 
 Select text in an assistant answer and choose **Quote in follow-up** to add the excerpt to the current draft.
-With a selection active, Tab focuses the action and Enter adds the quote. In **Review turn changes → Latest turn**,
-click a line number or select a range, enter a comment, and choose **Comment**. The dialog returns to the composer.
+Tab focuses the action and Enter adds the quote. Scrolling the excerpt out of view hides the action. It returns
+when the selection comes back into view. Escape dismisses it until you change or clear the selection.
+
+In **Review turn changes → Latest turn**, click a line number or select a range, enter a comment, and choose
+**Comment**. The dialog returns to the composer.
 The card records the file, line range, diff side, and up to two preview lines from the reviewed patch, including
 deleted lines.
 
 You can send cards on their own or with text, mentions and attachments. A server slash command consumes its arguments
-and attachments and keeps the cards for the next message. The local `session/timeline/quote.tsx` owns answer selection.
+and attachments and keeps the cards for the next message. Under `session/timeline/`, `quote-text.ts` captures
+eligible answer ranges, `quote-machine.ts` tracks selection and dismissal, and `quote.tsx` handles browser
+events and focus. The local `composer/quote-position.ts` places the button in the visible transcript.
 The compact review adapter in `review/comment.ts` translates shared line selections into draft cards. Both use the
 existing composer context and the public session UI card and presentation contracts.
 
