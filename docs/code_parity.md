@@ -13,7 +13,7 @@ The [README](../README.md#code-layout-parity-review) owns detailed boundaries an
 | `@opencode/schema/token-usage` | Latest-step and cumulative session token totals |
 | `@opencode/gui-plugins` | Display-only context-usage ring |
 | `@opencode/session-ui` | Timeline, attachment/comment cards, line-selection types, `DockPrompt`, `SessionReview`, context viewers |
-| `@betteroffice/docx`, `@betteroffice/pptx`, `@betteroffice/xlsx`, `@betteroffice/fonts`, `@betteroffice/fonts-cjk` | Office preview engines and bundled Word/PowerPoint Latin/CJK fonts |
+| `@opencode/gui-plugins/microsoft-office/preview` | Office preview engines and bundled Word/PowerPoint Latin/CJK fonts |
 | `@opencode/ui`, `@opencode/util` | Controls, typeahead navigation, tooltips, image previews, touch visibility, scrolling, i18n, paths and titles |
 
 The compact stylesheet uses the public UI Tailwind theme and scans renderer and shared-component sources.
@@ -442,10 +442,9 @@ keeps the last listing during refresh and removes descendants when a directory d
 shares active reads and coalesces forced refreshes. Changing workspace or pruning a directory aborts its pending reads
 and settles their callers, including transports that finish late.
 
-Read-only DOCX, PPTX, and XLSX rendering follows the GUI extension's `microsoft-office` module boundaries, copied at
-`dc2148dd6460a2ef4c10a58a6f25c4ee691b7558`. The local renderer replaces extension-host language, link, and clipboard
-services; the workers, pagination, text layer, image resolver, sheet grid, and RPC retain the reference behavior. Byte routing stays in
-`workspaces/files/artifact.ts`, while compact file loading and toolbar details stay in `session/files/file-tabs.tsx`.
+Read-only DOCX, PPTX, and XLSX rendering uses `@opencode/gui-plugins/microsoft-office/preview`.
+PLM supplies localized labels, link handling and clipboard access. File loading, size limits and toolbar details
+stay in the PLM file panel.
 Vite serves Office assets without pre-bundling and removes unused emitted engines, as the main app does.
 
 Browser storage now follows the local `runtime/persistence/storage.ts` boundary across drafts, history,

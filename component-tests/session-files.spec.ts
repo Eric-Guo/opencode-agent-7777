@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 
 test("browses and previews workspace files without persisting a new session", async ({ page }) => {
@@ -45,4 +46,49 @@ test("browses and previews workspace files without persisting a new session", as
   await expect(page.getByLabel("Session ID")).toHaveText("No session")
   expect(requests.some((request) => request.startsWith("GET ") && request.includes("/api/fs/list?"))).toBe(true)
   expect(requests.filter((request) => request.startsWith("POST "))).toEqual([])
+})
+
+test("opens Office files with their workers and copies a spreadsheet selection", async ({ page, context }) => {
+  const files = ["agenda.docx", "briefing.pptx", "actions.xlsx"]
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.route("**/api/fs/list?*", (route) =>
+    route.fulfill({
+      json: {
+        location: { directory: "/workspace/agent-plm-meeting" },
+        data: files.map((path) => ({ path, type: "file" })),
+      },
+    }),
+  )
+
+  for (const file of files) {
+    await page.route(`**/api/fs/read/**${file}*`, (route) =>
+      route.fulfill({
+        path: fileURLToPath(new URL(`./fixtures/${file}`, import.meta.url)),
+        contentType: "application/octet-stream",
+      }),
+    )
+  }
+
+  await page.goto("/component-tests/session-files.html")
+  const tree = page.locator('[data-slot="session-file-tree"]')
+
+  await tree.getByText("agenda.docx", { exact: true }).click()
+  await expect(page.getByText("2 pages", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Page 1", { exact: true })).toContainText("会议资料")
+  const next = page.getByLabel("Page 2", { exact: true })
+  await next.scrollIntoViewIfNeeded()
+  await expect(next).toContainText("Action items")
+
+  await tree.getByText("briefing.pptx", { exact: true }).click()
+  await expect(page.getByLabel("Slide 1", { exact: true })).toBeVisible()
+  await expect(page.getByRole("note", { name: "Speaker notes" })).toContainText("Review the open decisions.")
+
+  await tree.getByText("actions.xlsx", { exact: true }).click()
+  await page.getByRole("tab", { name: "Actions", exact: true }).click()
+  const grid = page.getByRole("grid", { name: "Actions", exact: true })
+  await grid.focus()
+  await grid.press("Shift+ArrowRight")
+  await grid.press("ControlOrMeta+c")
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Owner\tDeadline")
 })
