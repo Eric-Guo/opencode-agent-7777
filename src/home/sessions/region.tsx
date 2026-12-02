@@ -1,3 +1,4 @@
+import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Popover } from "@opencode/ui/popover"
 import { createEffect, createMemo, on, onCleanup, Show } from "solid-js"
@@ -9,6 +10,7 @@ import type { createSessionExporter } from "@/session/commands/export-session"
 import type { createSessionActions } from "@/session/commands/session-actions"
 import { SessionOptions } from "@/session/header/session-options"
 import { createHomeSessionsController } from "./controller"
+import { createSessionImport } from "./import-session"
 import { createHomeSessionIndex } from "./queries"
 import { recentSessionTitle } from "./records"
 import { createHomeSessionSearchController } from "./search"
@@ -20,6 +22,7 @@ export function HomeSessionsRegion(props: {
   exporter: ReturnType<typeof createSessionExporter>
   actions: ReturnType<typeof createSessionActions>
 }) {
+  let fileInput!: HTMLInputElement
   let trigger!: HTMLButtonElement
   const language = useLanguage()
   const fallbackTitle = () => props.chat.s.connection?.agent ?? "OpenCode"
@@ -46,6 +49,11 @@ export function HomeSessionsRegion(props: {
     open: (session) => props.chat.select(session.id),
   })
   const search = createHomeSessionSearchController(sessions, () => setOpen(false))
+  const importer = createSessionImport(props.chat, () => {
+    if (!local.open) return
+    if (local.archived) setLocal("archived", false)
+    else void data.refresh(search.query.value())
+  })
   const setOpen = (open: boolean) => {
     search.query.reset()
     setLocal("open", open)
@@ -135,6 +143,17 @@ export function HomeSessionsRegion(props: {
             )
           }}
         />
+        <input hidden ref={fileInput} type="file" accept=".json,application/json" />
+        <Button
+          type="button"
+          size="small"
+          variant="ghost"
+          class="mt-2 w-full"
+          disabled={importer.busy() || sessions.session.switching()}
+          onClick={() => importer.choose(fileInput)}
+        >
+          {language.t(importer.busy() ? "session.import.pending" : "command.session.import")}
+        </Button>
       </Show>
     </Popover>
   )
