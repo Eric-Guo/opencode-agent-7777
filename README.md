@@ -200,6 +200,10 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 
 ## Code Layout Parity Review
 
+The full app offers session import through its project menu. 7777 owns the same action in
+`home/sessions/import-session.ts` because the active directory's session picker is its entry point.
+The public client's `experimental.session.import` handles the transfer and older export formats.
+
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
 Each action owns its label, tooltip, availability and click handler.
@@ -998,6 +1002,11 @@ session ID to find it directly. Search results also support **Load more** and ar
 loaded. **Arrow Up** and **Arrow Down** select a result, **Enter** opens it, and **Escape** closes the popover.
 If a page takes longer than 30 seconds, choose **Retry** to load it again. Your search, previously loaded rows,
 and highlighted session stay in place. Clearing the search or reopening the popover starts again with the first batch.
+
+Choose **Import session** in **Recent sessions** to restore an exported JSON transcript into the active directory.
+Importing keeps your current conversation, unsent draft and session search open. Search by title or ID to open the
+imported session. The server preserves the session ID, so importing an existing ID reports a conflict. For a child
+session, import its parent first.
 
 Use the **…** menu in the header for the current root session. Each recent-session row also has a **…** menu
 and supports right-click. Choose **Rename session** to edit its title, **Export session** to download its JSON,

@@ -1,3 +1,4 @@
+import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Popover } from "@opencode/ui/popover"
 import { createEffect, createMemo, on, onCleanup, Show } from "solid-js"
@@ -12,11 +13,13 @@ import { createHomeSessionSearchController } from "./search"
 import { openRecentSession } from "./switcher-compact"
 import { SessionOptions } from "@/session/header/session-options"
 import { useSessionCommands } from "@/session/commands/use-session-commands"
+import { createSessionImport } from "./import-session"
 import { HomeSessionsView } from "./view"
 
 // The compact Home region is hosted in the session header instead of a route.
 export function HomeSessionsRegion() {
   let trigger!: HTMLButtonElement
+  let fileInput!: HTMLInputElement
   const language = useLanguage()
   const { actions } = useSessionCommands()
   const [local, setLocal] = createStore({ open: false })
@@ -34,6 +37,9 @@ export function HomeSessionsRegion() {
     open: (session) => void openRecentSession(session),
   })
   const search = createHomeSessionSearchController(sessions, () => setOpen(false))
+  const importer = createSessionImport(() => {
+    if (local.open) void data.refresh(search.query.value())
+  })
   const setOpen = (open: boolean) => {
     search.query.reset()
     setLocal("open", open)
@@ -99,6 +105,17 @@ export function HomeSessionsRegion() {
             </SessionOptions>
           )}
         />
+        <input hidden ref={fileInput} type="file" accept=".json,application/json" />
+        <Button
+          type="button"
+          size="small"
+          variant="ghost"
+          class="mt-2 w-full"
+          disabled={importer.busy() || sessions.session.switching()}
+          onClick={() => importer.choose(fileInput)}
+        >
+          {language.t(importer.busy() ? "session.import.pending" : "command.session.import")}
+        </Button>
       </Show>
     </Popover>
   )

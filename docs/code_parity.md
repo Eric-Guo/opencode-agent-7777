@@ -181,6 +181,10 @@ shared loading state remains independently owned. Uncertain outcomes trigger exi
 The local queue machine also owns the row projection. It reads saved references, quotes and notes through the
 composer's presentation reader. The controller reconciles the projected rows by inbox ID so a refresh can update
 their text and counts while the reader keeps keyboard focus on the same action.
+The compact Recent sessions picker owns JSON import in `home/sessions/import-session.ts`. It captures the active
+directory when the file picker opens and sends the transcript to the public client's `experimental.session.import`.
+The server validates and upgrades the messages. Importing refreshes an open session search and leaves the
+current conversation and its draft in place.
 JSON export follows local `session/commands/{export-machine,export-session}` boundaries. The exporter keeps
 its original target across navigation and serializes requests. A 60-second deadline covers fetch and decoding;
 timeout or disposal dismisses loading, aborts the read and rejects late downloads. Notifications follow the active
@@ -334,10 +338,26 @@ Queue editing/reordering, credentials, staged/history/comment review, docking, t
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 
+### Larger feature gaps
+
+- **Inspect a subagent from its parent transcript.** The public timeline can call `onNavigateToSession` for a
+  child task. The compact screen supplies shell output and turn diffs but omits this callback, so a reader must
+  locate the child separately. A compact child transcript opened from that row could use the existing nine-dialog
+  window. Closing it should restore the parent row and its draft, including when the child is already gone.
+- **Turn a reviewed line into a prompt.** The compact review panel displays diffs, and the timeline understands
+  prompts with comment metadata. The shared review component exposes `onLineComment`, but the compact panel has
+  no action to carry the selected file, range and comment into the composer. An initial implementation could
+  support latest-turn diffs and test restoration of the comment alongside an unsent draft.
+
 ## Validation
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session import (2026-12-02). An isolated OpenCode 2.4.2 backend imported and re-exported 14 messages in order
+in the selected directory and rejected a duplicate ID. Browser tests covered an unsent draft, invalid files,
+a missing parent, and switching sessions during upload. All 743 Bun tests and 112 browser tests passed, along with
+typecheck and the production build. The live Recent sessions picker displayed the import action.
 
 Shared translations (2026-12-02). All 743 Bun tests and 109 browser tests passed, as did typecheck and the
 production build. The production source maps contained zero app or desktop source modules. The language tests
