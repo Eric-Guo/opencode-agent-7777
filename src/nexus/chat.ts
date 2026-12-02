@@ -11,6 +11,10 @@ export type Connection = {
   runner: string | null
 }
 
+export function workspaceFromScope(scope?: string) {
+  return scope?.startsWith("[") ? (JSON.parse(scope) as string[])[2] : undefined
+}
+
 // The bridge writes this only after it has read the entire gzip stream and its completion record.
 export const CONVERSATION_EXPORT_END = "\n]\n"
 
@@ -82,6 +86,8 @@ export type Snapshot = {
     runner: string | null
     bot?: string
     active: string | null
+    createdAt?: Conversation["created_at"]
+    lastActivityAt?: Conversation["last_activity_at"]
     usage: Conversation["usage_summary"]
     context: Conversation["context"]
   }

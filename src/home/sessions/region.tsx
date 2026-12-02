@@ -119,6 +119,7 @@ export function HomeSessionsRegion(props: {
               <SessionOptions
                 target={{ id: session.id, scope }}
                 title={recentSessionTitle(session, fallbackTitle())}
+                storedTitle={session.title}
                 archived={local.archived}
                 loadDetail
                 busy={props.chat.s.sending}

@@ -68,6 +68,45 @@ test("a draft with an unavailable runner leaves the selector empty", async () =>
   }
 })
 
+test("a live invalidation during a decision read refreshes the selected conversation again", async () => {
+  const staleRead = Promise.withResolvers<Snapshot>()
+  let hold = false
+  let reads = 0
+  const { controller: chat, sources } = fixture(async (path) => {
+    if (path !== "/chats/chat" || !hold) return empty()
+    reads++
+    return reads === 1 ? staleRead.promise : empty()
+  })
+  const decision = {
+    run: "run",
+    key: "ask",
+    kind: "ask",
+    tool: null,
+    prompt: "Outstanding question",
+    options: null,
+    multi: null,
+    fields: null,
+    tool_input: null,
+  } satisfies Snapshot["decisions"][number]
+  try {
+    await chat.connect()
+    chat.select("chat")
+    await chat.refresh()
+    hold = true
+    const refresh = chat.refresh()
+    sources[0].dispatchEvent(new Event("refresh"))
+    // Hold the HTTP response until the stream's batched invalidation has arrived.
+    await Bun.sleep(70)
+    expect(reads).toBe(1)
+    staleRead.resolve({ ...empty(), decisions: [decision] })
+    await refresh
+    expect(reads).toBe(2)
+    expect(chat.s.snapshot.decisions).toEqual([])
+  } finally {
+    chat.close()
+  }
+})
+
 test("earlier history expands the dialog window, survives refresh, and is fenced on conversation switch", async () => {
   const page = Promise.withResolvers<unknown>()
   let pendingRead: AbortSignal | undefined

@@ -206,6 +206,8 @@ export async function snapshot(backend: Backend, id: string): Promise<Snapshot> 
       runner: info.default_runner?.display_name || info.default_runner?.executor_public_id || null,
       bot: typeof info.metadata["opencode.bot"] === "string" ? info.metadata["opencode.bot"] : undefined,
       active,
+      createdAt: info.created_at,
+      lastActivityAt: info.last_activity_at,
       usage: info.usage_summary,
       context: info.context,
     },

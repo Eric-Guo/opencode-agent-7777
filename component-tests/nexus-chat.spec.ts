@@ -842,6 +842,8 @@ test("inspects the latest recorded system prompt and fetches raw messages on dem
       problem: null,
       detail: {
         title: "Context fixture",
+        createdAt: "2026-01-31T10:24:00Z",
+        lastActivityAt: "2026-02-01T16:00:00Z",
         owned: false,
         writable: false,
         archived: false,
@@ -855,6 +857,9 @@ test("inspects the latest recorded system prompt and fetches raw messages on dem
   await expect(page.getByRole("tooltip")).toContainText("4,400")
   await ring.click()
   const dialog = page.getByRole("dialog", { name: "Context usage" })
+  await expect(dialog.locator("time")).toHaveCount(2)
+  await expect(dialog.locator("time").first()).toHaveAttribute("datetime", "2026-01-31T10:24:00Z")
+  await expect(dialog.locator("time").last()).toHaveAttribute("datetime", "2026-02-01T16:00:00Z")
   const system = dialog.getByRole("button", { name: "System prompt", exact: true })
   const messages = dialog.getByRole("button", { name: "Raw messages", exact: true })
   await expect(system).toHaveAttribute("aria-expanded", "false")
@@ -1264,6 +1269,51 @@ test("renames, archives, reopens from a later archived page and restores the con
   expect(pageRequests).toEqual(["first", "second"])
   await page.getByRole("button", { name: "New session" }).click()
   await expect(editor).toHaveText("Different draft")
+})
+
+test("copies Nexus conversation details from the header and recent rows without switching chats", async ({ page }) => {
+  await mockEvents(page)
+  const scope = JSON.stringify(["origin", "human", "workspace-id", "agent"])
+  const chats = [
+    { id: "current", title: "" },
+    { id: "other", title: "Other chat" },
+  ]
+  await page.route("**/api/7777/**", (route) => {
+    const [resource, id, action] = new URL(route.request().url()).pathname.slice("/api/7777/".length).split("/")
+    const json = (body: unknown) => route.fulfill({ json: body })
+    if (resource === "connection") return json({ scope, user: "Human", agent: "OpenCode", workspace: "Shared" })
+    if (resource === "choices") return json({ models: [], runners: [], approvals: ["ask"] })
+    if (resource !== "chats") return json([])
+    if (!id) return json({ items: chats.map((chat) => ({ ...chat, time: { created: 1 } })), next: null })
+    const detail = { title: chats.find((chat) => chat.id === id)?.title, archived: false, owned: false }
+    if (action === "options") return json(detail)
+    return json({ turns: [], pending: [], decisions: [], busy: false, detail })
+  })
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/workspace-id/conversations/current")
+  const copied = await page.evaluateHandle(() => {
+    const values: string[] = []
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => values.push(text) } })
+    return values
+  })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  const active = optionsFor(page, "OpenCode")
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await editor.fill("Keep this draft")
+  await active.click()
+  await sessionItem(page, "Copy").press("ArrowRight")
+  await expect(sessionItem(page, "Title")).toHaveCount(0)
+  await sessionItem(page, "Conversation ID").press("Enter")
+  await expect(active).toBeFocused()
+  for (const label of ["Title", "Workspace ID", "Conversation ID"]) {
+    await recent.click()
+    await optionsFor(page, "Other chat").click()
+    await sessionItem(page, "Copy").press("ArrowRight")
+    await sessionItem(page, label).click()
+    await expect(recent).toBeFocused()
+  }
+  expect(await copied.jsonValue()).toEqual(["current", "Other chat", "workspace-id", "other"])
+  await expect(page).toHaveURL(/conversations\/current$/)
+  await expect(editor).toHaveText("Keep this draft")
 })
 
 test("session menus target the chosen row and confirm deletion without replacing another draft", async ({ page }) => {

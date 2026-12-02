@@ -1,6 +1,7 @@
 import { createEffect, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { storageGet, storageSet } from "../runtime/persistence/storage"
+import { workspaceFromScope } from "./chat"
 import type { ChatController } from "./controller"
 
 const pages: Record<string, string> = {
@@ -45,11 +46,7 @@ export function createNavigation(chat: ChatController) {
   const owner = { revision: 0 }
   onCleanup(() => owner.revision++)
 
-  const workspace = () => {
-    const scope = chat.s.connection?.scope
-
-    return scope?.startsWith("[") ? (JSON.parse(scope) as string[])[2] : undefined
-  }
+  const workspace = () => workspaceFromScope(chat.s.connection?.scope)
 
   const apply = async () => {
     const revision = ++owner.revision
