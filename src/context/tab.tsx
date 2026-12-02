@@ -1,7 +1,7 @@
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
-import { For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { Activity } from "@/nexus/activity"
 import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -21,6 +21,13 @@ export function SessionContextTab(props: {
   const occupancy = () => context()?.used_percent?.toLocaleString(language.intl(), { maximumFractionDigits: 1 })
   const number = (value: number | null | undefined) =>
     value?.toLocaleString(language.intl()) ?? language.t("chat.unknown")
+  const dateTime = createMemo(
+    () => new Intl.DateTimeFormat(language.intl(), { dateStyle: "medium", timeStyle: "short" }),
+  )
+  const times = [
+    ["context.sessionCreated", "createdAt"],
+    ["context.lastActivity", "lastActivityAt"],
+  ] as const
   const contextRows = [
     ["chat.inputTokens", "input_tokens"],
     ["chat.outputTokens", "output_tokens"],
@@ -39,6 +46,24 @@ export function SessionContextTab(props: {
     <div class="chat-inspect" data-scrollable>
       <h3>{language.t("chat.context")}</h3>
       <dl>
+        <For each={times}>
+          {([label, field]) => {
+            const timestamp = () => {
+              const value = detail()?.[field]
+              if (value && Number.isFinite(Date.parse(value))) return value
+            }
+            return (
+              <>
+                <dt>{language.t(label)}</dt>
+                <dd>
+                  <Show when={timestamp()} fallback={language.t("chat.unknown")}>
+                    {(value) => <time dateTime={value()}>{dateTime().format(Date.parse(value()))}</time>}
+                  </Show>
+                </dd>
+              </>
+            )
+          }}
+        </For>
         <dt>{language.t("chat.occupancy")}</dt>
         <dd>
           {number(context()?.used_tokens)} / {number(context()?.window_tokens)}{" "}
