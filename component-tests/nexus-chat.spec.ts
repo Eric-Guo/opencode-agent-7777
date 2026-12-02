@@ -693,7 +693,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
   expect(inputs.length).toBe(3)
 
   const controls = page.locator('[data-slot="session-header-controls"]')
-  expect(await controls.getByRole("button").evaluateAll((buttons) =>
+  await expect.poll(() => controls.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim()),
   )).toEqual([
     "Jump to message (1/9)",

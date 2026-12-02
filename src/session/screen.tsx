@@ -243,9 +243,8 @@ export default function SessionPage() {
                   ? settings.general.followUpBehavior() === "queue"
                     ? "chat.queue"
                     : "chat.steer"
-                  : "prompt.send",
+                  : "ui.promptInput.send",
               ),
-              stop: language.t("prompt.stop"),
             }}
           />
         </div>

@@ -552,3 +552,55 @@ test("the bridge prepares and submits through runtime admission with Human autho
     await close()
   }
 })
+
+test("child transcript reads require the direct parent and count its delegated briefs as dialogs", async () => {
+  const reads: string[] = []
+  const b = {
+    workspaceID: "w",
+    connection: { scope: "scope" },
+    workspace: {
+      conversation: (id: string) => ({
+        fetch: async () => ({ public_id: id, workspace_public_id: "w", parent: { public_id: "parent" }, metadata: {} }),
+        turns: {
+          list: async () => {
+            reads.push(id)
+            return {
+              items: Array.from({ length: 11 }, (_, i) => ({
+                public_id: "t" + i,
+                position: i,
+                kind: "direct_reply",
+                role: "assistant",
+                origin: "agent",
+                sender_conversation_public_id: "parent",
+                communication_kind: "request",
+                active_variant: { public_id: "v" + i, prompt_text: "brief " + i, content: "answer " + i },
+              })),
+              before_position: 0,
+            }
+          },
+        },
+      }),
+    },
+  } as unknown as Backend
+  const { send, close } = await bridge(b)
+  try {
+    expect((await send("/chats/child?parent=wrong")).status).toBe(404)
+    expect((await send("/chats/child/stream?parent=wrong")).status).toBe(404)
+    expect(reads).toEqual([])
+    const transcript = await (await send("/chats/child?parent=parent")).json()
+    expect(transcript.turns.map((turn: { prompt: string }) => turn.prompt)).toEqual([
+      "brief 2",
+      "brief 3",
+      "brief 4",
+      "brief 5",
+      "brief 6",
+      "brief 7",
+      "brief 8",
+      "brief 9",
+      "brief 10",
+    ])
+    expect(reads).toEqual(["child"])
+  } finally {
+    await close()
+  }
+})

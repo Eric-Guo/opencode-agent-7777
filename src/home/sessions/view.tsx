@@ -63,7 +63,6 @@ export function HomeSessionsView(props: {
         leadingIcon={<Icon name="magnifying-glass" size="small" />}
         showClearButton={!!props.search.query.value()}
         clearIcon="close"
-        clearLabel={language.t("common.clear")}
         onClearClick={() => {
           props.search.query.input("")
           input.focus()

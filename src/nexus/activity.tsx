@@ -11,7 +11,7 @@ import { useSettings } from "../settings/model"
 import { chatPath, DetailRead, Disclosure } from "./detail-read"
 import { FileRow } from "./output-files"
 import type { ChatController } from "./controller"
-import type { ChatTurn } from "./chat"
+import { SubagentTranscriptButton } from "../shell/routes/subagent-transcript"
 import type { Related, RunView, TaskView, Rounds } from "./inspection"
 
 function Task(p: { chat: ChatController; run: string; task: string; name: string; defaultOpen?: boolean }) {
@@ -39,6 +39,7 @@ function Task(p: { chat: ChatController; run: string; task: string; name: string
                 values={{ task: data(), target: { run: p.run, task: p.task }, conversation: p.chat.s.id }}
               />
             </Show>
+            <Show when={data().child}>{(id) => <SubagentTranscriptButton chat={p.chat} child={id()} />}</Show>
             <Show when={data().prompt}>
               <Markdown text={data().prompt!} />
             </Show>
@@ -204,20 +205,9 @@ function RelatedPage(p: { chat: ChatController; kind: "children" | "links"; afte
               return (
                 <div class="chat-row">
                   <Show when={p.kind === "children"} fallback={<span>{item().name}</span>}>
-                    <Disclosure title={item().name + " · " + lang.t(item().busy ? "chat.running" : "chat.idle")}>
-                      <DetailRead<ChatTurn[]> chat={c} path={chatPath(c, "child", { id })}>
-                        {(rows) => (
-                          <For each={rows()}>
-                            {(turn) => (
-                              <section>
-                                <strong>{turn.prompt}</strong>
-                                <Markdown text={turn.text} />
-                              </section>
-                            )}
-                          </For>
-                        )}
-                      </DetailRead>
-                    </Disclosure>
+                    <SubagentTranscriptButton chat={c} child={id}>
+                      {item().name + " · " + lang.t(item().busy ? "chat.running" : "chat.idle")}
+                    </SubagentTranscriptButton>
                   </Show>
                   <Show when={p.kind === "children"}>
                     <Button

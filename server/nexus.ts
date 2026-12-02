@@ -103,11 +103,13 @@ async function connectMember(
 export async function readChat(
   backend: Backend,
   id: string,
+  parentID?: string,
 ): Promise<{ chat: ReturnType<Workspace["conversation"]>; info: Conversation }> {
   const chat = backend.workspace.conversation(id)
   const info = await chat.fetch()
   if (info.workspace_public_id !== backend.workspaceID)
     throw new BridgeError(404, "This conversation is outside the selected Nexus workspace.")
+  if (parentID !== undefined && info.parent?.public_id !== parentID) throw new BridgeError(404, "Unknown child.")
   return { chat, info }
 }
 export function ownership(info: Conversation) {
@@ -133,21 +135,34 @@ export async function conversationOptions(b: Backend, info: Conversation): Promi
   }
 }
 
-export async function snapshot(backend: Backend, id: string): Promise<Snapshot> {
-  const { chat, info } = await readChat(backend, id)
+export async function snapshot(backend: Backend, id: string, parentID?: string): Promise<Snapshot> {
+  const { chat, info } = await readChat(backend, id, parentID)
 
   // Unbounded turns.list starts at the oldest turn. A before-position window reads newest first.
-  const [history, inputs, options] = await Promise.all([
-    loadTurns((before_position) =>
-      chat.turns.list({ before_position: before_position ?? 2_147_483_647, limit: HISTORY_PAGE_SIZE }),
-    ),
-    chat.inputs.list(),
-    conversationOptions(backend, info),
-  ])
+  const turns = () =>
+    loadTurns(
+      (before_position) =>
+        chat.turns.list({ before_position: before_position ?? 2_147_483_647, limit: HISTORY_PAGE_SIZE }),
+      parentID,
+    )
+  const detail = {
+    ...(await conversationOptions(backend, info)),
+    runner: info.default_runner?.display_name || info.default_runner?.executor_public_id || null,
+    bot: typeof info.metadata["opencode.bot"] === "string" ? info.metadata["opencode.bot"] : undefined,
+    active: info.active_turn_public_id,
+    createdAt: info.created_at,
+    lastActivityAt: info.last_activity_at,
+    usage: info.usage_summary,
+    context: info.context,
+  }
+  if (parentID !== undefined) {
+    return { ...(await turns()), detail, busy: !!detail.active, decisions: [], pending: [], problem: null }
+  }
+  const [history, inputs] = await Promise.all([turns(), chat.inputs.list()])
   const pending = inputs.items.filter((item) => ["pending", "blocked", "held", "steering"].includes(item.state))
   const decisions: Decision[] = []
   let problem = pending.find((item) => item.state === "blocked")?.blocked_reason ?? null
-  const active = info.active_turn_public_id
+  const { active, owned } = detail
   const runs = new Set(
     history.turns
       .filter(
@@ -190,7 +205,7 @@ export async function snapshot(backend: Backend, id: string): Promise<Snapshot> 
         kind: task.status === "needs_approval" ? "approval" : "ask",
         tool: detail.task.tool_alias || detail.task.tool_name,
         mcp: mcpTarget(detail.task),
-        siteGrant: !options.owned && canWrite(backend, info) ? grantSite(detail, backend.localRunner) : undefined,
+        siteGrant: !owned && canWrite(backend, info) ? grantSite(detail, backend.localRunner) : undefined,
         prompt: detail.prompt,
         options: detail.options,
         multi: detail.multi,
@@ -201,16 +216,7 @@ export async function snapshot(backend: Backend, id: string): Promise<Snapshot> 
   }
   return {
     ...history,
-    detail: {
-      ...options,
-      runner: info.default_runner?.display_name || info.default_runner?.executor_public_id || null,
-      bot: typeof info.metadata["opencode.bot"] === "string" ? info.metadata["opencode.bot"] : undefined,
-      active,
-      createdAt: info.created_at,
-      lastActivityAt: info.last_activity_at,
-      usage: info.usage_summary,
-      context: info.context,
-    },
+    detail,
     pending: pending
       .filter((item) => item.origin !== "child" && item.origin !== "task_result" && item.text !== null)
       .map((item) => ({

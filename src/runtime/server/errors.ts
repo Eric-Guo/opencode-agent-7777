@@ -1,6 +1,7 @@
 import { isSessionNotFoundError as isClientSessionNotFoundError } from "@opencode/client/promise"
 import { isRecord } from "@opencode/util/record"
 import { Option, Schema } from "effect"
+import type { TranslationKey } from "@/runtime/i18n/language"
 
 const configIssue = Schema.Struct({
   message: Schema.String,
@@ -28,9 +29,10 @@ export type ProviderModelNotFoundError = typeof modelNotFound.Type
 
 const decodeNamedError = Schema.decodeUnknownOption(Schema.Union([configInvalid, modelNotFound]))
 
-type Translator = (key: string, vars?: Record<string, string | number>) => string
+type ErrorKey = Extract<TranslationKey, `error.chain.${string}`>
+type Translator = (key: ErrorKey, vars?: Record<string, string | number>) => string
 
-function tr(translator: Translator | undefined, key: string, text: string, vars?: Record<string, string | number>) {
+function tr(translator: Translator | undefined, key: ErrorKey, text: string, vars?: Record<string, string | number>) {
   if (!translator) return text
   const out = translator(key, vars)
   if (!out || out === key) return text
