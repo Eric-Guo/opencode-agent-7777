@@ -69,7 +69,7 @@ service does not provide newer management commands; use a matching development b
 ## Conversation behavior
 
 - Workspace, conversation, Bot, plugin and management links are kept in the URL fragment. Reload, Back and Forward restore that view; the embedding host's path and query stay intact. The current workspace is remembered in this browser. A new workspace opens immediately without changing the service default. Leaving the page closes its streams; returning from the back/forward cache reconnects the same conversation.
-- **Recent sessions** searches and pages through active or archived root conversations in the current workspace. The header and recent rows have an options menu for renaming, exporting, archiving, restoring and deleting a conversation. Delete requires confirmation. Archived and channel-owned chats cannot receive new messages here.
+- **Recent sessions** searches and pages through active or archived root conversations in the current workspace. The header and recent rows have an options menu for renaming, exporting, archiving, restoring and deleting a conversation. Its **Copy** submenu offers the conversation ID, saved title when available, and workspace ID. Delete requires confirmation. Archived and channel-owned chats cannot receive new messages here.
 - Human read-only access disables sending, conversation edits and execution controls. Losing access closes the live stream and disables further writes while retaining the unsent draft. Restoring an archived conversation remains available to a Human with full access.
 - The new-chat draft and each conversation’s draft, send choices and uncertain submission receipt are stored separately under the Nexus origin, Human, workspace and answering agent. Switching chats or reloading never resubmits a message. A deliberate retry uses the original input and mutation keys.
 - New chats leave their title to the runtime's existing automatic-title policy. The selected conversation rereads authoritative HTTP state every three seconds, alongside realtime updates, so idle title, access and execution changes recover without a stream event. Leaving the conversation or losing access stops those reads.
@@ -108,7 +108,8 @@ inline deadline and a 30-second deadline when opened manually. Retry reads the s
 
 The **Providers** panel in `src/management/providers.tsx` uses the shared disclosure for a provider's
 model list. Nexus supplies model configuration and permissions. Pending decisions belong to a conversation's
-runs, and deletion calls that conversation's SDK method. Child conversations open in their own scope.
+runs. Nexus lifecycle events invalidate the conversation snapshot. An event during a pending read queues a
+fresh snapshot, including approvals and questions. Deletion calls the conversation's SDK method. Child conversations open in their own scope.
 
 The Nexus Browser pane lives in `src/session/browser/pane.tsx`. SigmaAgents
 mounts the native page in the Nexus tab and sends tab state through the narrow
@@ -124,9 +125,10 @@ Management pages and their drafts are recreated when the authenticated workspace
 `server/activity.ts` retains structured task output for the local `src/nexus/activity.tsx` disclosure,
 including Code Mode's false, zero and null selections alongside ordered printed output.
 `src/context/indicator.tsx` adapts Nexus's latest reported context to the public `@opencode/gui-plugins` ring.
-`src/context/tab.tsx` shows current context, accumulated usage and the existing Nexus activity controls in one dialog.
+`src/context/tab.tsx` shows conversation creation time, last activity, current context, accumulated usage and the existing Nexus activity controls in one dialog.
 `src/context/messages.tsx` follows the main branch’s context accordions with scoped Nexus reads for the system prompt and raw turns.
 `src/session/header/session-options.tsx` shares the options menu between the header and recent rows.
+`src/session/session-copy-menu.tsx` reads the selected Nexus conversation and its workspace scope for clipboard actions.
 `src/session/commands/session-actions.tsx` owns the rename and delete dialogs and calls the scoped Nexus bridge.
 `src/session/commands/export-session.tsx` owns downloads from the options menu, context dialog and `/export`.
 New session and the desktop Browser toggle use the public `@opencode/ui/icon-button` in the header.
