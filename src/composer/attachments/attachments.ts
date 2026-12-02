@@ -108,7 +108,7 @@ export function createComposerAttachments(
         operation.progress()
         return false
       }
-      const path = await target.destination.upload(file)
+      const path = await target.destination.upload(file, operation.signal)
       if (!operation.current()) return false
       const content = `@${path}`
       const cursor = target.prompt.cursor() ?? target.cursor
