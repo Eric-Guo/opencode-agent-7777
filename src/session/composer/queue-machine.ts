@@ -1,5 +1,6 @@
 import type { SessionInboxInfo } from "@opencode/client/promise"
 import { readPromptPresentation } from "@opencode/session-ui/presentation"
+import { readCards } from "@/composer/comment-note"
 import type { PromptDraft } from "@/composer/state"
 
 export type QueuedPrompt = Extract<SessionInboxInfo, { type: "user" }>
@@ -8,12 +9,17 @@ export type QueueRow = { id: string; text: string; attachments: number }
 export function queuedPromptRows(items: readonly QueuedPrompt[]): QueueRow[] {
   return items.map((item) => {
     const presentation = readPromptPresentation(item.payload.metadata)
-    // A file comment already contributes its context file in the payload.
+    // Compact review cards carry a diff side and snapshot. Other clients attach the context file.
     const cards = presentation?.comments.filter((card) => card.type === "quote" || card.type === "note")
+    const reviews = readCards(item.payload.metadata?.comments).filter((card) => card.type === "file" && card.side)
     return {
       id: item.id,
       text: queuedPromptText(item),
-      attachments: (item.payload.files?.length ?? 0) + (presentation?.references?.length ?? 0) + (cards?.length ?? 0),
+      attachments:
+        (item.payload.files?.length ?? 0) +
+        (presentation?.references?.length ?? 0) +
+        (cards?.length ?? 0) +
+        reviews.length,
     }
   })
 }

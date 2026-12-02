@@ -264,10 +264,15 @@ Session labels share `@opencode/util/session-title-fallback`, with a local wrapp
 agent fallback for absent titles.
 
 Select text in an assistant answer and choose **Quote in follow-up** to add the excerpt to the current draft.
-With a selection active, Tab focuses the action and Enter adds the quote.
+With a selection active, Tab focuses the action and Enter adds the quote. In **Review turn changes → Latest turn**,
+click a line number or select a range, enter a comment, and choose **Comment**. The dialog returns to the composer.
+The card records the file, line range, diff side, and up to two preview lines from the reviewed patch, including
+deleted lines.
 
 You can send cards on their own or with text, mentions and attachments. A server slash command consumes its arguments
 and attachments and keeps the cards for the next message. The local `session/timeline/quote.tsx` owns answer selection.
+The compact review adapter in `review/comment.ts` translates shared line selections into draft cards. Both use the
+existing composer context and the public session UI card and presentation contracts.
 
 The timeline shows quoted text, plugin notes, and older browser-element comments attached to user messages.
 Server-file references appear beside inline attachments. Hover over a reference to see its path. Displaying the
@@ -451,8 +456,8 @@ or switching sessions aborts the active read. The dialog and inline turn diffs s
 `runtime/server/operation.ts`. It enforces a 30-second deadline for the dialog and 15 seconds for inline diffs,
 including response decoding. A dialog timeout offers Retry for the same mode and base. The review machine
 discards late replies, and transport failures keep their original error. Drafts are preserved. Staged-only review
-(unsupported by the current public API), comments, arbitrary history ranges, and docked extension panels remain
-outside this compact view.
+(unsupported by the current public API), comments on VCS comparisons, arbitrary history ranges, and docked extension
+panels remain outside this compact view.
 
 `runtime/server/runtime.ts` and `runtime/server/data.ts` follow the main app's separate orchestration and data-adapter
 boundaries. The runtime owns the activation's disposable Solid root, cancellation, publication, refresh scheduling
@@ -1100,8 +1105,9 @@ menu to **Move to queue** or **Delete** it. Delete withdraws the follow-up and k
 From the queue, **Steer** (or **Send** when idle) returns the same prompt to the transcript. Once the server
 delivers it, the message offers its usual history actions.
 
-Each queued prompt's attachment count includes its payload files, saved file references, quotes, and notes.
-A file comment counts through its attached file. Older prompts keep their saved preview text.
+Each queued prompt's attachment count includes its payload files, saved file references, quotes, notes, and compact
+review cards. File comments from clients that attach the context file count through that file. Older prompts keep
+their saved preview text.
 
 Use **Undo** on a queued prompt to move it back into the composer. It appends after any current draft text and
 preserves existing attachments and file, agent, and skill mentions. The prompt leaves the queue only after the server

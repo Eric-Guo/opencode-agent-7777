@@ -47,17 +47,13 @@ export type PromptModel = {
   variant?: string | null
 }
 
-export type FileContextItem = {
-  type: "file"
-  path: string
-  selection?: FileSelection
+type FileCard = Extract<PromptCard, { type: "file" }>
+export type FileContextItem = Omit<FileCard, "comment"> & {
   comment?: string
   commentID?: string
   commentOrigin?: "review" | "file"
-  preview?: string
 }
-
-export type ContextItem = FileContextItem | PromptCard
+export type ContextItem = FileContextItem | Extract<PromptCard, { type: "quote" }>
 export type PromptScope = { draftID: string } | { dir: string; id?: string }
 
 export type ComposerStore = {

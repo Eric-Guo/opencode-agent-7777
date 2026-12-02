@@ -1,16 +1,26 @@
-import { SessionReview, type SessionReviewDiffStyle } from "@opencode/session-ui/session-review"
+import {
+  SessionReview,
+  type SessionReviewDiffStyle,
+  type SessionReviewLineComment,
+} from "@opencode/session-ui/session-review"
 import { Button } from "@opencode/ui/button"
 import { Spinner } from "@opencode/ui/spinner"
-import { Show, onCleanup } from "solid-js"
+import { Show, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { readableError } from "@/shell/errors/readable"
+import type { ComposerCardTarget } from "@/session/composer/region"
+import { reviewCommentCard } from "./comment"
 import { createReviewModel } from "./model"
 import { ReviewDescription, ReviewEmpty, ReviewTitle } from "./parts"
 
-export default function ReviewPanel(props: { runtime: SessionRuntime }) {
+export default function ReviewPanel(props: {
+  runtime: SessionRuntime
+  target?: ComposerCardTarget
+  close: (focus: VoidFunction) => void
+}) {
   const language = useLanguage()
   const [view, setView] = createStore({ diffStyle: "unified" as SessionReviewDiffStyle })
   const review = createReviewModel({
@@ -18,6 +28,16 @@ export default function ReviewPanel(props: { runtime: SessionRuntime }) {
     sessionID: props.runtime.id,
     directory: props.runtime.view().session.location.directory,
     signal: props.runtime.signal,
+  })
+  const addComment = createMemo(() => {
+    const target = props.target
+    const snapshot = review.state
+    if (!target || snapshot.status !== "ready" || snapshot.source.mode !== "turn") return
+    return (comment: SessionReviewLineComment) => {
+      if (review.state !== snapshot || props.target !== target) return
+      const diff = snapshot.diffs.find((entry) => entry.file === comment.file)
+      if (diff && target.add(reviewCommentCard(comment, diff))) props.close(target.focus)
+    }
   })
   onCleanup(review.dispose)
   onCleanup(sessionEvents.listen(review.event))
@@ -61,6 +81,7 @@ export default function ReviewPanel(props: { runtime: SessionRuntime }) {
           class="min-h-0 flex-1"
           classes={{ header: "px-4 !h-auto min-h-12 !py-2 max-sm:!flex max-sm:flex-wrap max-sm:gap-2" }}
           diffs={review.state.diffs}
+          onLineComment={addComment()}
           diffStyle={view.diffStyle}
           onDiffStyleChange={(style) => setView("diffStyle", style)}
           empty={<ReviewEmpty review={review} />}

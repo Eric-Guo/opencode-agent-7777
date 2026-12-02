@@ -63,12 +63,31 @@ export const ComposerRetry = Persistence.struct({
 })
 export type ComposerRetry = typeof ComposerRetry.Type
 
-export const PromptCard = Persistence.struct({
+const ReviewSide = Schema.Literals(["additions", "deletions"])
+const QuoteCard = Persistence.struct({
   type: Schema.Literal("quote"),
   text: Schema.NonEmptyString,
   comment: Persistence.optional(Schema.String),
   source: Persistence.optional(Persistence.struct({ label: Schema.String, icon: Schema.String })),
 })
+const ReviewCard = Persistence.struct({
+  type: Schema.Literal("file"),
+  path: Schema.NonEmptyString,
+  comment: Schema.NonEmptyString,
+  selection: Persistence.optional(
+    Persistence.struct({
+      startLine: Schema.Number,
+      startChar: Schema.Number,
+      endLine: Schema.Number,
+      endChar: Schema.Number,
+    }),
+  ),
+  side: Persistence.optional(ReviewSide),
+  endSide: Persistence.optional(ReviewSide),
+  origin: Persistence.optional(Schema.Literals(["review", "file"])),
+  preview: Persistence.optional(Schema.String),
+})
+export const PromptCard = Schema.Union([QuoteCard, ReviewCard])
 export type PromptCard = typeof PromptCard.Type
 const cards = Persistence.optional(Persistence.array(PromptCard))
 

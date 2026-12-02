@@ -238,6 +238,36 @@ browserSuite(import.meta.path, () => {
     expect(writes).toEqual(["queued"])
   })
 
+  test("Undo merges queued review context with a quote added while cancellation is pending", async () => {
+    const response = Promise.withResolvers<Response>()
+    connect(OpenCode.make({ baseUrl: "http://localhost", fetch: ((_input) => response.promise) as typeof fetch }))
+    const card = {
+      type: "file" as const,
+      path: "old.ts",
+      comment: "Keep it",
+      side: "deletions" as const,
+      preview: "old line",
+    }
+    const request = buildPromptRequest({ prompt: "", attachments: [], cards: [card] })
+    const original = item()
+    original.payload = { text: request.text, metadata: request.metadata }
+    currentRuntime()!.updatePending(() => [original])
+    const draft = createPromptState()
+    const queue = makeQueue({ draft })
+    const pending = queue.undo("queued")
+    draft.addCard({ type: "quote", text: "another thought" })
+    response.resolve(new Response(null, { status: 204 }))
+    await pending
+    expect(draft.capture()).toEqual({
+      prompt: "",
+      attachments: [],
+      cards: [
+        { type: "quote", text: "another thought" },
+        { type: "file", path: "old.ts", comment: "Keep it", side: "deletions", preview: "old line" },
+      ],
+    })
+  })
+
   test("blocks actions while the dock is disabled", async () => {
     let calls = 0
     connect(

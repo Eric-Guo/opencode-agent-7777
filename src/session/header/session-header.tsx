@@ -11,6 +11,7 @@ import { HeaderActionButton, SessionHeaderActions } from "./session-header-actio
 import { SessionContextUsage } from "@/context/indicator"
 import type { SessionRevert } from "@/session/revert"
 import { SettingsGeneral } from "@/settings/general/general"
+import type { ComposerCardTarget } from "@/session/composer/region"
 import { ReviewTrigger } from "@/review/trigger-compact"
 
 const CYBROS_CURRENT_USER_URL = "https://cybros.thape.com.cn/api/sigma_agents/me.json"
@@ -37,6 +38,7 @@ async function fetchCybrosCurrentUser(ssoJwtSecretKey?: string) {
 }
 
 export function SessionHeader(props: {
+  cardTarget: () => ComposerCardTarget | undefined
   revert: SessionRevert
   status: string
   userDialogCount: number
@@ -99,7 +101,7 @@ export function SessionHeader(props: {
           {(runtime) => <SessionOptions session={runtime.view().session} />}
         </Show>
         <SessionHeaderActions revert={props.revert} />
-        <ReviewTrigger />
+        <ReviewTrigger cardTarget={props.cardTarget} />
         <HeaderActionButton
           padded
           label={language.t("session.new")}

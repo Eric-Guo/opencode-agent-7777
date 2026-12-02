@@ -32,7 +32,9 @@ const decodeCard = Schema.decodeUnknownOption(PromptCard)
 // Decoding builds independent snapshots, strips editor keys and preserves collection order.
 export function readCards(items: unknown): PromptCard[] {
   if (!Array.isArray(items)) return []
-  return items.flatMap((item) => Option.toArray(decodeCard(item)))
+  return items.flatMap((item) =>
+    Option.toArray(decodeCard(item && typeof item === "object" && !item.type ? { ...item, type: "file" } : item)),
+  )
 }
 
 export function hasComment(item: ContextItem) {
@@ -48,7 +50,14 @@ export function textWithCards(text: string, cards: readonly PromptCard[]) {
       .join("\n")
   return [
     text,
-    ...cards.map((card) => [card.source?.label, quote(card.text), card.comment].filter(Boolean).join("\n")),
+    ...cards.map((card) => {
+      if (card.type === "quote") return [card.source?.label, quote(card.text), card.comment].filter(Boolean).join("\n")
+      const side =
+        card.side && (card.endSide && card.side !== card.endSide ? `${card.side} to ${card.endSide}` : card.side)
+      return [formatCommentNote(card), side && `Diff side: ${side}`, card.preview && quote(card.preview)]
+        .filter(Boolean)
+        .join("\n")
+    }),
   ]
     .filter(Boolean)
     .join("\n\n")

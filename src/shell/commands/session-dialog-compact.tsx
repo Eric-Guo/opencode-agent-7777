@@ -11,7 +11,7 @@ export function useSessionDialog(input: {
   loading: () => string
   failed: () => string
   containerClass: string
-  render: (runtime: SessionRuntime) => JSX.Element
+  render: (runtime: SessionRuntime, closeWithFocus: (focus: VoidFunction) => void) => JSX.Element
 }) {
   const dialog = useDialog()
   createEffect(on(currentRuntime, () => dialog.close(input.id), { defer: true }))
@@ -21,6 +21,11 @@ export function useSessionDialog(input: {
     const runtime = currentRuntime()
     if (!runtime || runtime.signal.aborted) return
     const title = runtime.view().session.title
+    let afterClose: VoidFunction | undefined
+    const closeWithFocus = (focus: VoidFunction) => {
+      afterClose = focus
+      dialog.close(input.id)
+    }
 
     void dialog.show(
       () => (
@@ -29,8 +34,13 @@ export function useSessionDialog(input: {
           onCloseAutoFocus={(event) => {
             // A show following a command dialog can inherit its earlier focus origin.
             // An explicit header opener owns final focus; commands keep the provider's caret restoration.
-            if (!returnFocus?.isConnected || currentRuntime() !== runtime || runtime.signal.aborted || dialog.active)
+            if (currentRuntime() !== runtime || runtime.signal.aborted || dialog.active) return
+            if (afterClose) {
+              event.preventDefault()
+              afterClose()
               return
+            }
+            if (!returnFocus?.isConnected) return
             event.preventDefault()
             returnFocus.focus({ preventScroll: true })
           }}
@@ -57,7 +67,7 @@ export function useSessionDialog(input: {
                   </div>
                 }
               >
-                {input.render(runtime)}
+                {input.render(runtime, closeWithFocus)}
               </Suspense>
             </ErrorBoundary>
           </DialogBody>

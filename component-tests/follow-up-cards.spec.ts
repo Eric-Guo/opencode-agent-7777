@@ -37,6 +37,121 @@ async function selectAnswer(page: Page) {
   })
 }
 
+test("an answer quote and deleted-line comment survive reload, admission and history recall", async ({ page }) => {
+  const messages = history()
+  const { errors } = await setupSession(page, undefined, messages)
+  const timeline = page.locator('[data-slot="session-message-timeline"]')
+  await editor(page).fill("Please explain")
+  const text = await selectAnswer(page)
+  expect(text).toMatch(/paragraph\.\s*\n\s*Another/)
+  const add = page.getByRole("button", { name: "Quote in follow-up" })
+  await expect(add).toBeVisible()
+  await page.keyboard.press("ControlOrMeta+c")
+  await expect(chips(page)).toHaveCount(0)
+  await page.keyboard.press("Tab")
+  await expect(add).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(chips(page)).toHaveCount(1)
+  await expect(editor(page)).toBeFocused()
+  await expect(editor(page)).toHaveText("Please explain")
+  await page.route("**/api/session/ses_0/diff?**", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            file: "src/old.ts",
+            patch: "@@ -42,1 +41,0 @@\n-removed code\n",
+            additions: 0,
+            deletions: 1,
+            status: "modified",
+          },
+        ],
+      },
+    }),
+  )
+  await page.getByRole("button", { name: "Review turn changes" }).click()
+  const review = page.getByRole("dialog")
+  const file = review.getByRole("button", { name: /old\.ts/ }).first()
+  await expect(file).toBeVisible()
+  if ((await file.getAttribute("aria-expanded")) !== "true") await file.click()
+  await review.locator('[data-column-number="42"]').click()
+  const comment = review.getByRole("textbox")
+  await comment.fill("Why remove this?")
+  await comment.press("Enter")
+  await expect(review).toHaveCount(0)
+  await expect(editor(page)).toBeFocused()
+  await expect(chips(page)).toHaveCount(2)
+  await page.reload()
+  await expect(chips(page)).toHaveCount(2)
+  await expect(editor(page)).toHaveText("Please explain")
+
+  await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
+  const received = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route("**/api/session/ses_0/prompt", async (route) => {
+    const input = route.request().postDataJSON()
+    const row = {
+      id: input.id,
+      type: "user" as const,
+      text: input.text,
+      metadata: input.metadata,
+      time: { created: 5 },
+    }
+    messages.push(row)
+    received.resolve()
+    await release.promise
+    await route.fulfill({
+      json: {
+        data: {
+          id: input.id,
+          sessionID: "ses_0",
+          type: "user",
+          delivery: "steer",
+          payload: { text: input.text, metadata: input.metadata },
+          time: row.time,
+        },
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Send", exact: true }).click()
+  try {
+    await received.promise
+    const row = messages.at(-1)!
+    expect(row).toMatchObject({
+      metadata: {
+        displayText: "Please explain",
+        comments: [
+          { type: "quote", text },
+          {
+            type: "file",
+            path: "src/old.ts",
+            side: "deletions",
+            selection: { startLine: 42, endLine: 42 },
+            preview: "removed code",
+            comment: "Why remove this?",
+          },
+        ],
+      },
+    })
+    await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("opencode.7777.prompt.history") ?? "{}").entries?.length),
+    )
+    .toBe(1)
+  await page.reload()
+  await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
+  await expect(chips(page)).toHaveCount(0)
+  await editor(page).press("ArrowUp")
+  await expect(chips(page)).toHaveCount(2)
+  await expect(editor(page)).toHaveText("Please explain")
+  await expect(page.locator("header")).toContainText("2/9")
+  expect(errors).toEqual([])
+})
+
 test("server command failure and success both retain a quote-only follow-up", async ({ page }) => {
   const { sessions, errors } = await setupSession(page, undefined, history())
   await page.route("**/api/command?**", (route) =>

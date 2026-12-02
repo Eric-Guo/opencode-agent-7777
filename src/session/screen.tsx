@@ -79,6 +79,7 @@ export function SessionPage() {
       <ComposerDropzone active={region.active.drop.active()} identity={() => state.session?.id} />
       <SessionHeader
         {...layout.header()}
+        cardTarget={region.cardTarget}
         revert={region.actions.revert}
         onJumpToMessage={openJump}
         showReasoningSummaries={settings.general.showReasoningSummaries()}

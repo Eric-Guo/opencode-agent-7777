@@ -330,10 +330,12 @@ Native/browser pickers still open in the user gesture. These implementations use
 control APIs, with no parent-package edits, app-source imports or new shared exports.
 
 Answer quoting follows the local `session/timeline/quote.tsx` boundary. An eligible selection in one assistant answer
-offers a follow-up action in the root timeline.
+offers a follow-up action in the root timeline. Latest-turn review uses the public `SessionReview.onLineComment`
+callback and `session-diff` parser. The compact `review/comment.ts` adapter maps both sides of partial patches
+to their original line numbers using the diff already on screen.
 
-The quote action appends a removable card through the active composer. Optional card lists in tab drafts and history
-carry quotes through reload, Undo, fork and explicit retry. The message request sends readable
+Both actions append removable cards through the active composer. Optional card lists in tab drafts and history
+carry quotes and file comments through reload, Undo, fork and explicit retry. The message request sends readable
 text and presentation metadata, keeping mention offsets relative to the user's text. Queue Undo restores cards
 after cancellation and preserves hidden text from other clients. Server slash commands leave cards in the draft.
 
@@ -347,21 +349,26 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Question state stays local without the main app's global draft cache, collapse controls or global shortcuts.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue editing/reordering, credentials, staged/history/comment review, docking, terminal, summary panels,
+Queue editing/reordering, credentials, staged/history review, VCS line comments, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
-
-### Larger feature gaps
-
-- **Turn a reviewed line into a prompt.** The compact review panel displays diffs, and the timeline understands
-  prompts with comment metadata. The shared review component exposes `onLineComment`, but the compact panel has
-  no action to carry the selected file, range and comment into the composer. An initial implementation could
-  support latest-turn diffs and test restoration of the comment alongside an unsent draft.
 
 ## Validation
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Follow-up cards (2026-12-03). The production fixture selected a multiline answer excerpt and added a comment
+on deleted line 42 of a partial patch. Both cards survived reload, appeared in the optimistic and delivered
+transcript, and returned through history recall. Separate fixtures exercised slash-command success and failure,
+retired selections, Undo and fork. The live tab added and removed a quote, returned focus to the composer, and
+showed Ready at `1/9`. Its latest turn had no file changes.
+
+All 750 Bun tests and 120 browser tests passed. The four follow-up browser tests also passed against the
+production bundle. Typecheck and the standalone, browser-enabled and shared builds passed. Their source maps
+contained zero app or desktop source modules. Before/after three-run medians were 155/152 ms for entry,
+84/80 ms for session switching and 92/90 ms for streaming. Both runs made 87 requests across the same 17
+endpoints. Evidence is in `node_modules/.cache/follow-up-cards/`.
 
 Subagent transcripts (2026-12-02). The in-app browser opened a child transcript on an isolated OpenCode 2.4.2
 backend, displayed its prompt and answer, and returned focus to its completion notice at `1/9` on Escape.
