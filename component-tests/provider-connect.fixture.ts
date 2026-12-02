@@ -52,10 +52,13 @@ export async function setupProviderSession(
   // Use the shared session fixture only for these expected composer reads.
   const composerReads = new Set([
     "agent",
+    "audio/recording/status",
     "command",
     "event",
     "form",
+    "fs/list",
     "permission/request",
+    "project",
     "session",
     "session/active",
     "session/ses_0",
