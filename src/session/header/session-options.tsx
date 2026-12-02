@@ -7,11 +7,13 @@ import { request } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { createSessionExporter } from "@/session/commands/export-session"
 import type { createSessionActions } from "@/session/commands/session-actions"
+import { SessionCopyMenu } from "@/session/session-copy-menu"
 
 export function SessionOptions(
   props: ParentProps<{
     target: ConversationTarget
     title: string
+    storedTitle?: string
     archived?: boolean
     detail?: ConversationOptions
     loadDetail?: boolean
@@ -56,13 +58,18 @@ export function SessionOptions(
     )
   })
 
+  const portalMount = () => trigger?.closest<HTMLElement>('[data-component="popover-content"]') ?? undefined
+  function finishSelection() {
+    if (props.onSelect) props.onSelect()
+    else trigger.focus({ preventScroll: true })
+  }
+
   function select(action: ConversationAction | "export") {
     const target = props.target
     const detail = options()
     const name = detail?.title || props.title
     if (action === "export" ? props.exporter.running() : !canEdit()) return
-    if (props.onSelect) props.onSelect()
-    else trigger.focus({ preventScroll: true })
+    finishSelection()
     if (action === "export") void props.exporter.run(target)
     else if (detail) props.actions.show(action, target, detail, name)
   }
@@ -86,7 +93,7 @@ export function SessionOptions(
           aria-label={language.t("session.options", { name: props.title })}
         />
       </div>
-      <Menu.Portal mount={trigger?.closest<HTMLElement>('[data-component="popover-content"]') ?? undefined}>
+      <Menu.Portal mount={portalMount()}>
         <Menu.Content data-owns-escape>
           <Menu.Group>
             <Menu.GroupLabel class="max-w-52 truncate">{props.title}</Menu.GroupLabel>
@@ -96,6 +103,12 @@ export function SessionOptions(
             <Menu.Item disabled={props.exporter.running()} onSelect={() => select("export")}>
               {language.t("command.session.export")}
             </Menu.Item>
+            <SessionCopyMenu
+              target={props.target}
+              title={options()?.title ?? props.storedTitle}
+              mount={portalMount()}
+              onSelect={finishSelection}
+            />
             <Menu.Item disabled={!canEdit()} onSelect={() => select(archived() ? "restore" : "archive")}>
               {language.t(archived() ? "chat.restore" : "chat.archive")}
             </Menu.Item>
