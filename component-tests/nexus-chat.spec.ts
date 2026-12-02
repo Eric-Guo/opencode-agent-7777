@@ -79,7 +79,10 @@ test("resizes the Browser beside the conversation and keeps the timeline inset",
   const browser = page.getByRole("complementary", { name: "Browser" })
   const handle = browser.locator('[data-component="resize-handle"]')
 
-  await page.getByRole("button", { name: "Browser", exact: true }).click()
+  const toggle = page.getByRole("button", { name: "Browser", exact: true })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await toggle.press("Enter")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
   await expect(handle).toBeVisible()
   await expect.poll(inset).toEqual([14, 14])
 
@@ -98,6 +101,7 @@ test("resizes the Browser beside the conversation and keeps the timeline inset",
   await expect(handle).toBeHidden()
   await expect.poll(async () => (await browser.boundingBox())?.width).toBe(390)
   await page.getByRole("button", { name: "Close Browser pane" }).click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
   await expect.poll(inset).toEqual([14, 14])
 })
 
