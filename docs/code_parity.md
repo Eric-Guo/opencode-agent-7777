@@ -25,7 +25,9 @@ The local `session/timeline/projection.ts` supplies stable message and content o
 `SessionTimeline`, which owns row projection. A text delta updates Chinese-parenthesized URL formatting
 for the affected assistant text part while preserving the source text.
 The Timeline menu persists independent shell and edit expansion preferences. Nexus applies them to task disclosures
-in `src/nexus/activity.tsx` when the reader opens **Tools and activity**.
+in `src/nexus/activity.tsx` when the reader opens **Tools and activity**. The Nexus adapter uses
+`@opencode/ui/collapsible` for nested activity and on-demand reviews. It applies preference changes while preserving
+manual expansion across conversation refreshes. Detail reads mount and dispose with the shared content.
 
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
 The jump dialog uses the public search list for navigation. Local `session/commands/message-picker-rows.ts`
@@ -132,6 +134,9 @@ bun run build
 For UI changes, run `bun run test:components` and verify the affected interaction in the existing Nexus tab
 without restarting the app or server. For shared builds, run `bun run build:shared` with the sibling checkout
 present. Check generated source maps for accidental inclusion of app or desktop sources.
+For activity and review changes, check that collapse cancels a detail read, reopening starts a fresh read, and
+conversation refreshes preserve manual expansion. Verify keyboard activation of the desktop Browser toggle and
+focus return after dismissing the message picker.
 Keep local evidence in ignored `node_modules/.cache/`.
 
 For the earlier compact-app review and verification results, run `git show 275486f9:docs/code_parity.md`.
