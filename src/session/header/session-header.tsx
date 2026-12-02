@@ -2,6 +2,7 @@ import { Show } from "solid-js"
 import { ConversationActions } from "./conversation-actions"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
 import { SettingsGeneral } from "@/settings/general/general"
 import { SessionContextUsage } from "@/context/indicator"
@@ -94,27 +95,29 @@ export function SessionHeader(props: {
             />
           )}
         </Show>
-        <Button
+        <IconButton
+          size="large"
+          class="w-auto px-[11px] enabled:cursor-pointer"
+          icon={<Icon name="plus" />}
           disabled={!s.connection || s.sending}
           aria-label={language.t("session.new")}
           onClick={() => chat.select("")}
-        >
-          <Icon name="plus" />
-        </Button>
+        />
         <SessionContextUsage chat={chat} exporter={props.exporter} />
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />
         <ConversationActions chat={chat} />
         <SettingsGeneral />
         <Show when={props.browser}>
           {(browser) => (
-            <Button
+            <IconButton
+              size="large"
+              class="w-auto px-[11px] enabled:cursor-pointer"
+              icon={<Icon name="globe" />}
               aria-label={language.t("browser.title")}
               aria-expanded={browser().open}
               aria-controls="nexus-browser-pane"
               onClick={() => browser().toggle()}
-            >
-              <Icon name="globe" />
-            </Button>
+            />
           )}
         </Show>
         <Button onClick={() => language.setLocale(language.locale() === "en" ? "zh" : "en")}>

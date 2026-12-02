@@ -129,6 +129,7 @@ including Code Mode's false, zero and null selections alongside ordered printed 
 `src/session/header/session-options.tsx` shares the options menu between the header and recent rows.
 `src/session/commands/session-actions.tsx` owns the rename and delete dialogs and calls the scoped Nexus bridge.
 `src/session/commands/export-session.tsx` owns downloads from the options menu, context dialog and `/export`.
+New session and the desktop Browser toggle use the public `@opencode/ui/icon-button` in the header.
 `src/session/commands/message-picker.tsx` follows the main branch's jump-to-message dialog using delivered prompts
 from the Nexus transcript's latest-nine window. `src/session/commands/jump-to-message.ts` searches loaded prompt
 presentation in memory. `src/session/timeline/interaction.ts` scrolls and focuses the selected prompt in the transcript.
