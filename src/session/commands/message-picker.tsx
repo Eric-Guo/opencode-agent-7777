@@ -4,33 +4,15 @@ import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
 import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
-import { readPromptPresentation } from "@/composer/comment-note"
 import { useLanguage } from "@/runtime/i18n/language"
-import { jumpSearchFields, matchingJumpSnippet } from "./jump-to-message"
+import { matchingPickerRows, messagePickerRows } from "./message-picker-rows"
 
 function MessagePicker(props: { messages: SessionMessageUser[]; onSelect: (id: string) => void }) {
   const language = useLanguage()
   const dialog = useDialog()
-  const normalize = (text: string) => text.replace(/\s+/g, " ")
   const [query, setQuery] = createSignal("")
-  const rows = createMemo(() =>
-    props.messages.toReversed().map((message) => {
-      const presentation = readPromptPresentation(message.metadata)
-      const displayText = message.metadata?.displayText
-      const text = typeof displayText === "string" ? displayText : message.text
-      const attachment = language.t("ui.message.attachment.alt")
-      const filenames = message.files?.map((file) => file.name || attachment).join(", ")
-      const fields = jumpSearchFields(text.trim() || filenames || message.id, message.files, presentation, attachment)
-      return { id: message.id, fields }
-    }),
-  )
-  const matches = createMemo(() => {
-    const search = normalize(query()).trim().toLowerCase()
-    return rows().flatMap(({ id, fields }) => {
-      const label = matchingJumpSnippet(fields, search)
-      return label === undefined ? [] : [{ id, label }]
-    })
-  })
+  const rows = createMemo(() => messagePickerRows(props.messages, language.t("ui.message.attachment.alt")))
+  const matches = createMemo(() => matchingPickerRows(rows(), query()))
   return (
     <Dialog fit>
       <DialogHeader>
