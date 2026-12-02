@@ -3,7 +3,7 @@ import { Button } from "@opencode/ui/button"
 import { Spinner } from "@opencode/ui/spinner"
 import { Match, Show, Switch, createEffect, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import { OfficePreview } from "@/microsoft-office/renderer"
+import { MeetingOfficePreview } from "@/microsoft-office/renderer"
 import { useLanguage } from "@/runtime/i18n/language"
 import { fileContentFromBytes, type FilePreviewContent } from "@/workspaces/files/artifact"
 import { OpenInAppButton } from "./open-in-app-button"
@@ -107,7 +107,7 @@ export function SessionFileView(props: {
           </Match>
           <Match when={preview.content.kind === "office" && preview.content}>
             {(content) => (
-              <OfficePreview
+              <MeetingOfficePreview
                 bytes={content().bytes}
                 format={content().format}
                 onDetails={(details) => setPreview({ details })}
