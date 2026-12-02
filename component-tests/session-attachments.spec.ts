@@ -109,3 +109,23 @@ test("cancelling a file during hashing preserves the draft and accepts the next 
   await expect(editor).toHaveText("Keep this draft")
   expect(errors).toEqual([])
 })
+
+test("a dropped recording reaches the file API as binary and inserts the returned path", async ({ page }) => {
+  const { errors, sessions } = await setupSession(page)
+  const buffer = Buffer.from([73, 68, 51, 0, 255, 128])
+  await page.route("**/api/info", (route) => route.fulfill({ json: { paths: { tmp: "/tmp" } } }))
+  const uploads: Buffer[] = []
+  await page.route("**/api/experimental/fs/write?*", (route) => {
+    const request = route.request()
+    const params = new URL(request.url()).searchParams
+    expect(params.get("location[directory]")).toBe(sessions[0].location.directory)
+    expect(params.get("path")).toMatch(/^\/tmp\/uploads\/[^/]+\/meeting\.mp3$/)
+    uploads.push(request.postDataBuffer()!)
+    return route.fulfill({ json: { data: { path: "/resolved/meeting.mp3" } } })
+  })
+  await dropFiles(page, { name: "meeting.mp3", mimeType: "audio/mpeg", buffer })
+  await expect(page.getByRole("textbox", { name: "Message" })).toContainText("@/resolved/meeting.mp3")
+  expect(uploads).toEqual([buffer])
+  expect(await savedAttachments(page)).toEqual([])
+  expect(errors).toEqual([])
+})

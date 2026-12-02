@@ -68,7 +68,8 @@ browserSuite(import.meta.path, () => {
         return read.promise.then(() => blob())
       },
       destination: () => ({
-        upload: () => {
+        upload: (_file, value) => {
+          signal = value
           started.resolve()
           return read.promise
         },
@@ -89,7 +90,7 @@ browserSuite(import.meta.path, () => {
     if (exit === "cancel") input.attachments.cancelPending()
     expect(input.attachments.preparing()).toBe(false)
     await expect(pending).resolves.toBeUndefined()
-    if (kind === "inline") expect(signal?.aborted).toBe(true)
+    expect(signal?.aborted).toBe(true)
     read.resolve("/server/tmp/uploads/record.mp3")
     await read.promise
     await Promise.resolve()
