@@ -204,9 +204,12 @@ The full app offers session import through its project menu. 7777 owns the same 
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
 The public client's `experimental.session.import` handles the transfer and older export formats.
 
-The compact app opens child sessions in a read-only dialog so the parent composer stays mounted.
-`shell/routes/subagent-transcript.tsx` connects the public timeline's session navigation callback to
-the shared dialog stack. Each open transcript owns its history and listens to the existing event stream.
+The compact app opens subagent tasks and session references in a read-only dialog so the parent composer stays mounted.
+`shell/routes/session-transcript.tsx` connects both navigation actions to the shared dialog stack. Task cards require a
+direct child. Text references use the public Markdown provider’s `sessionTitle` and `openSession` callbacks and require
+an unarchived session in the same directory. Each open transcript owns its history and listens to the existing event stream.
+`shell/routes/session-reference-lookup.ts` resolves titles for IDs encountered in messages, including sessions beyond
+the latest Recent sessions page. Copy and Quote in follow-up preserve the original reference token.
 
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
@@ -1018,8 +1021,7 @@ answer editing, child-session routing, notifications and the separate web-search
 Open **Recent sessions** in the header to browse other sessions in the active directory, grouped by local calendar
 day and sorted by most recent activity. The list starts with 12 sessions; **Load more** fetches the next batch of 12
 until the history is exhausted. Type a title to search the full server history in this directory, or paste a full
-session ID to find it directly. Search results also support **Load more** and are not limited to sessions already
-loaded. **Arrow Up** and **Arrow Down** select a result, **Enter** opens it, and **Escape** closes the popover.
+session ID or `@session:ses_…` reference to find it directly. Search results also support **Load more** across the directory’s history. **Arrow Up** and **Arrow Down** select a result, **Enter** opens it, and **Escape** closes the popover.
 If a page takes longer than 30 seconds, choose **Retry** to load it again. Your search, previously loaded rows,
 and highlighted session stay in place. Clearing the search or reopening the popover starts again with the first batch.
 
@@ -1035,6 +1037,13 @@ Choose **Copy** for the session ID, project ID, or title. **Title** appears when
 title other than a generated timestamp fallback. Copying from a recent row returns focus to **Recent sessions**.
 Editing another session keeps the current conversation and composer draft. Deleting the active session opens
 a neighboring root session from the loaded directory history, or a fresh draft when none is available.
+
+## Session references
+
+Select a named session reference in a prompt or an answer to read that conversation’s latest nine dialogs.
+You can follow another reference from inside the viewer. Escape returns to the link you opened.
+Your active conversation and draft stay in place. Unavailable sessions and sessions in other directories
+display their original IDs.
 
 ## Subagent transcripts
 

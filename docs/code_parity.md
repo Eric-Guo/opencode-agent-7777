@@ -204,9 +204,14 @@ server event or HTTP success within 15 seconds. Active-session deletion uses the
 activation paths. The context inspector, session menus and `/export` share a screen-owned exporter. A recent-row
 action uses the selected row's session ID.
 
-The public timeline’s `onNavigateToSession` callback opens a task or completion notice in
-`shell/routes/subagent-transcript.tsx`. The viewer checks the immediate parent before reading messages.
-Each dialog uses the compact runtime’s nine-dialog history and receives child events from the existing stream.
+The public timeline’s `onNavigateToSession` callback opens a subagent task or completion notice in
+`shell/routes/session-transcript.tsx`. The viewer verifies the immediate parent. The shared Markdown provider's
+`sessionTitle` and `openSession` callbacks use the same viewer for references in prompts and answers.
+`shell/routes/session-reference-lookup.ts` resolves unknown titles on first mention. Opening a reference
+rechecks its ID, archive state and directory before reading messages. Copy and follow-up quotes keep the source token.
+The recent-session picker accepts raw IDs and prefixed references through `@opencode/util/session-mention`.
+
+Each open transcript uses the compact runtime’s latest nine dialogs and receives events from the existing stream.
 Closing a nested transcript returns focus to its opener. Read failures and deletion appear inside the viewer.
 
 The public timeline’s **Fork from here** action and the local `/fork` picker share
@@ -360,6 +365,17 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session references (2026-12-03). The production fixture opened an older session from both a prompt and an answer,
+navigated a nested reference, and returned to the original draft and opener. It also checked that copying and
+quoting a partial title kept the original token, and that a late lookup could not restore a deleted link.
+On the running agent, a prefixed ID found the expected Recent sessions row. Escape returned focus to the picker at `1/9`.
+
+All 750 Bun tests and 125 browser tests passed. The four reference tests also passed against the browser-enabled
+production build. Typecheck and both standalone builds passed. Their source maps contained zero app or desktop
+source modules. Each three-run benchmark made 87 requests across the same 17 endpoints. Across two comparisons
+in opposite order, the six-run median changed from 143 to 146 ms for entry, 71 to 79 ms for switching, and stayed
+at 88 ms for streaming. Evidence is in `node_modules/.cache/session-references/`.
 
 Quote selection (2026-12-03). The browser regression reproduced a highlighted excerpt losing its action after
 scrolling away and back. The updated fixture recovered the action, kept Escape dismissal across scrolling,

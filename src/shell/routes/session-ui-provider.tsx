@@ -35,7 +35,12 @@ export function createSessionTimelineData(
   })
 }
 
-export function SessionUIProvider(props: ComponentProps<typeof DataProvider> & { runtime?: SessionRuntime }) {
+export function SessionUIProvider(
+  props: ComponentProps<typeof DataProvider> & {
+    runtime?: SessionRuntime
+    references?: { title: (id: string) => string | undefined; reference: (id: string) => void }
+  },
+) {
   const language = useLanguage()
   const settings = useSettings()
   const codeBlocks = createMarkdownEcharts()
@@ -66,6 +71,8 @@ export function SessionUIProvider(props: ComponentProps<typeof DataProvider> & {
         codeBlocks={codeBlocks}
         codeWrap={settings.general.wrapCodeBlocks()}
         readImage={readImage()}
+        sessionTitle={props.references?.title}
+        openSession={props.references?.reference}
         openLocalFile={window.api?.openPath ? openLocalFile : undefined}
       >
         {props.children}

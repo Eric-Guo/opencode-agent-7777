@@ -1,5 +1,6 @@
 import type { SessionInfo, SessionListInput, SessionsResponse } from "@opencode/client/promise"
 import { sameDirectory } from "@opencode/util/path"
+import { parseSessionID } from "@opencode/util/session-mention"
 import { RECENT_SESSION_PAGE_SIZE } from "@/constants/session"
 
 export type HomeSessionPageQuery = { cursor?: string; search?: string; knownIDs?: string[] }
@@ -37,7 +38,7 @@ export function createHomeSessionSearchPage(
           ...(search ? { search } : {}),
           ...(cursor ? { cursor } : {}),
         },
-        exactID: !cursor && search?.startsWith("ses_") && search.length > 20 ? search : undefined,
+        exactID: !cursor && search ? parseSessionID(search) : undefined,
       }
     },
     accept(page: SessionsResponse, exact?: SessionInfo) {

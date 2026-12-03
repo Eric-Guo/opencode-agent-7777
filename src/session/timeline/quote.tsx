@@ -5,7 +5,7 @@ import { quotePosition } from "@/composer/quote-position"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ComposerCardTarget } from "@/session/composer/region"
 import { IDLE_QUOTE, transitionQuote, type QuoteEvent, type QuoteState } from "./quote-machine"
-import { answerSelection, hasQuoteSource, sameRange, type AnswerSelection } from "./quote-text"
+import { answerSelection, hasQuoteSource, quotedText, sameRange, type AnswerSelection } from "./quote-text"
 
 export function TimelineQuote(props: {
   root: HTMLElement
@@ -114,7 +114,7 @@ export function TimelineQuote(props: {
         ? sameRange(current.quote.source, selection.getRangeAt(0)) && selection.toString() === current.quote.text
         : doc.activeElement === button
     if (!matches || !hasQuoteSource(props.root, current.quote)) return clear()
-    if (props.target.add({ type: "quote", text: current.quote.text })) {
+    if (props.target.add({ type: "quote", text: quotedText(props.root, current.quote) })) {
       selection?.removeAllRanges()
       props.target.focus()
     }

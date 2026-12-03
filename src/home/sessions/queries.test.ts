@@ -109,7 +109,10 @@ test("exact ID lookup finds old sessions, deduplicates title results, and respec
     },
   )
   expect((await loadHomeSessionPage(api, { search: id })).items.map((item) => item.id)).toEqual([id])
-  expect(lookups).toEqual([id])
+  expect((await loadHomeSessionPage(api, { search: "  @session:" + id + "  " })).items.map((item) => item.id)).toEqual([
+    id,
+  ])
+  expect(lookups).toEqual([id, id])
   directory = "/other"
   api.list = async () => page([])
   expect((await loadHomeSessionPage(api, { search: id })).items).toEqual([])

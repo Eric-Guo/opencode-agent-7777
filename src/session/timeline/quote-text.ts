@@ -3,7 +3,9 @@ import { Timeline } from "@opencode/session-ui/timeline/projection"
 
 const answerBody =
   '[data-slot="session-turn-assistant-content"] [data-component="text-part"] > [data-slot="text-part-body"]'
-const controls = 'button, input, textarea, select, [role="button"], [data-component="markdown-echarts"]'
+const reference = "button[data-session-reference]"
+const controls =
+  'button:not([data-session-reference]), input, textarea, select, [role="button"], [data-component="markdown-echarts"]'
 
 function elementOf(node: Node) {
   return node instanceof Element ? node : node.parentElement
@@ -51,6 +53,27 @@ export function answerSelection(root: HTMLElement, messages: readonly SessionMes
 }
 
 export type AnswerSelection = NonNullable<ReturnType<typeof answerSelection>>
+
+// The shared renderer displays a title in place of the token. Expand partial title selections to
+// the whole reference, as shared Markdown does for Copy, and retain the rendered paragraph breaks.
+export function quotedText(root: HTMLElement, quote: AnswerSelection) {
+  if (![...root.querySelectorAll(reference)].some((element) => quote.range.intersectsNode(element))) return quote.text
+  const range = quote.range.cloneRange()
+  const start = elementOf(range.startContainer)?.closest(reference)
+  const end = elementOf(range.endContainer)?.closest(reference)
+  if (start) range.setStartBefore(start)
+  if (end) range.setEndAfter(end)
+  const copy = root.ownerDocument.createElement("div")
+  copy.style.cssText = "position:fixed;left:-100000px;top:0;pointer-events:none"
+  copy.append(range.cloneContents())
+  for (const token of copy.querySelectorAll<HTMLElement>(reference)) token.replaceWith(token.dataset.sessionReference!)
+  root.append(copy)
+  try {
+    return copy.innerText
+  } finally {
+    copy.remove()
+  }
+}
 
 export function sameRange(a: AbstractRange, b: AbstractRange) {
   return (

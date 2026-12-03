@@ -10,7 +10,7 @@ import { ComposerDropzone } from "@/composer/dropzone"
 import { disposeSessionSync, initializeSessionSync } from "@/runtime/server/sync-session-compact"
 import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { useSubagentTranscript } from "@/shell/routes/subagent-transcript"
+import { useSessionTranscripts } from "@/shell/routes/session-transcript"
 import { createSessionTimelineData, SessionUIProvider } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "@/session/agent-welcome-compact"
 import { createActiveSessionRegion, ActiveSessionComposerRegion } from "@/session/composer/region"
@@ -30,7 +30,7 @@ import { sessionDirectory } from "@/session/directory"
 
 export function SessionPage() {
   const settings = useSettings()
-  const openSubagent = useSubagentTranscript(currentRuntime)
+  const transcripts = useSessionTranscripts(currentRuntime)
   const timeline = createCompactTimelineModel({
     sessionID: () => state.session?.id ?? "",
     messages: () => state.sessionMessages,
@@ -125,7 +125,8 @@ export function SessionPage() {
                       runtime={currentRuntime()}
                       data={sessionUiData()}
                       sessionID={state.session?.id}
-                      onNavigateToSession={openSubagent}
+                      onNavigateToSession={transcripts.child}
+                      references={transcripts}
                       directory={state.session ? sessionDirectory(state.session) : ""}
                       turnDiff={turnDiff()}
                       shellRunning={shells.running}
