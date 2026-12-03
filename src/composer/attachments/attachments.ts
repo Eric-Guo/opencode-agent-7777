@@ -3,8 +3,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { uuid } from "@opencode/util/uuid"
 import { createBlobReference, sameBlobContent } from "@/runtime/persistence/drafts"
 import { ACCEPTED_FILE_TYPES, attachmentMime, type AttachmentPickerLifecycle } from "@/runtime/platform/file-picker"
-import { pathToFileUrl } from "@/session/files/file-tree"
-import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
+import { fileReference } from "../file-reference"
 import type { ComposerAttachment, ComposerPrompt } from "../types"
 import { insertPromptMention, isAttachment } from "../prompt-parts"
 import { clipboardText, getCursorPosition, insertComposerText } from "../editor/dom"
@@ -223,14 +222,7 @@ export function createComposerAttachments(
       const path = plainText.slice("file:".length)
       input.focusEditor()
       if (!path) return
-      input.addPart({
-        type: "file",
-        path,
-        url: pathToFileUrl(resolveOpenInAppPath(input.directory(), path)),
-        content: `@${path}`,
-        start: 0,
-        end: 0,
-      })
+      input.addPart(fileReference(input.directory(), path, "tree"))
       return
     }
     const files = event.dataTransfer?.files

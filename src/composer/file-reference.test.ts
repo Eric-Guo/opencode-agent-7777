@@ -4,9 +4,32 @@ import { createPromptState } from "./state"
 import { buildPromptRequest } from "./request"
 import { PromptDraft, PromptHistoryState } from "./schema"
 import { prependHistoryEntry } from "./history/entry"
-import { pathToFileUrl } from "@/session/files/file-tree"
+import { pathToFileUrl } from "@/workspaces/files/path"
+import { fileReference } from "./file-reference"
 
 describe("workspace file references", () => {
+  test.each([
+    ["/workspace", "docs/会议 #?%.md", "file:///workspace/docs/%E4%BC%9A%E8%AE%AE%20%23%3F%25.md"],
+    ["C:\\workspace", "notes\\x.md", "file:///C:/workspace/notes/x.md"],
+    ["C:\\workspace", "\\\\share\\meeting\\x.md", "file:////share/meeting/x.md"],
+  ])("keeps the displayed path and URI for tree and search references in %s", (directory, path, url) => {
+    for (const source of ["tree", "search"] as const) {
+      expect(fileReference(directory, path, source)).toEqual({
+        type: "file",
+        path,
+        url,
+        content: `@${path}`,
+        start: 0,
+        end: 0,
+      })
+    }
+  })
+
+  test("retains native tree and workspace-search resolution for a single leading Windows separator", () => {
+    expect(fileReference("C:\\work", "\\notes.md", "tree").url).toBe("file:///notes.md")
+    expect(fileReference("C:\\work", "\\notes.md", "search").url).toBe("file:///C:/work//notes.md")
+  })
+
   test("preserves references and encoded URIs through persistence, history, and submission", () => {
     const state = createPromptState()
     const reference = {
