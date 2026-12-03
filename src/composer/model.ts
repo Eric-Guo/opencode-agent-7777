@@ -3,6 +3,7 @@ import { ImagePreview } from "@opencode/ui/image-preview"
 import { createComponent, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { DEFAULT_MODEL_CONFIG } from "@/providers/models/default-config"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { createPersistedBlobReference } from "@/runtime/persistence/drafts"
 import { createPlatformAttachments } from "@/runtime/platform/platform-bridge"
 import { createDirectorySdk } from "@/runtime/server/directory-client-compact"
@@ -84,7 +85,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const commands = useComposerCommands({
     model: () => adapter.controls().model.selection,
     disabled: () => adapter.disabled() || adapter.controls().model.status !== "ready" || !!dialog.active,
-    isMac: typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform),
+    isMac: usesMacShortcuts(),
   })
   const controller = createComposerEditor({
     store: adapter.state.store,

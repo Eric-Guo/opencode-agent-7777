@@ -4,10 +4,11 @@ import { createMemo, Show } from "solid-js"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { ModelSelectorPopover } from "@/providers/models/select-dialog"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { ComposerEditor } from "./editor/editor"
 import type { ComposerModel } from "./model"
 
-const IS_MAC = typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
+const IS_MAC = usesMacShortcuts()
 
 export function Composer(props: { model: ComposerModel; suggestionBoundary?: () => HTMLElement | undefined }) {
   const language = useLanguage()

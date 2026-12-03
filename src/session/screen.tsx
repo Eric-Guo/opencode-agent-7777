@@ -75,7 +75,7 @@ export function SessionPage() {
   })
 
   return (
-    <div class={SESSION_ROUTE_FRAME_CLASS}>
+    <div data-component="session-screen" class={SESSION_ROUTE_FRAME_CLASS}>
       <ComposerDropzone active={region.active.drop.active()} identity={() => state.session?.id} />
       <SessionHeader
         {...layout.header()}

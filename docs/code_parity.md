@@ -97,6 +97,8 @@ Question requests follow the main app’s `session/requests/question-machine.ts`
 machine tracks option picks and custom text independently, preserves their selection order, and constructs
 scalar or multiselect replies. The request-owned `question-state.ts` runs focus and reply effects, and
 `question-keys.ts` maps compact keyboard shortcuts. Checked options survive edits to matching custom text.
+Numbered options use the public `Keybind` control. The mounted question also handles the platform Back shortcut
+from the session header and timeline. Other editors, overlays and the embedding host retain their own keyboard handling.
 The local question prompt can collapse to its current question and step count while retaining in-progress answers.
 The local `session/requests/question-drafts.ts` cache also restores the step, picks and custom text when a
 pending question remounts after a session switch. Form settlement and successful directory reads remove stale drafts.
@@ -360,7 +362,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
 - Nine-dialog hydration and snapshot retention stay local to the runtime. The receipt cache preserves compact queue ordering and acknowledgement timing.
 - Compact draft formats (including inline URLs), comments, undo/redo, request routing and suggestion filtering, keys and sizing.
   Queue undo preserves unrepresentable context and merges the latest draft only after cancellation.
-  Question shortcuts, focus and collapse state stay scoped to the mounted widget.
+  Answer selection, custom editing, focus and collapse state stay scoped to the mounted question.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
 Queue editing/reordering, credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
@@ -371,6 +373,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Question keyboard navigation (2026-12-03). The browser fixture reproduced a number key leaving the requested
+option unchecked. The updated widget selected and toggled numbered answers, kept digits typed into custom text,
+and restored the selected answer on Back. Production-entry tests exercised the Mac and Windows bindings from the
+session header, including collapsed prompts, an open picker and a reply in flight. The in-app browser also
+verified selection and Back in the local question fixture.
+All 756 Bun tests and 133 browser tests passed, along with typecheck and the standalone and shared builds.
+Both builds' source maps contained zero app or desktop modules. Logs are in `node_modules/.cache/question-shortcuts/`.
 
 Session history review (2026-12-03). A narrow-screen browser fixture selected from nine visible prompts, checked
 the inclusive range sent to the server, and added a historical line comment to the existing draft. A separate
