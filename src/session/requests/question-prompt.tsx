@@ -6,11 +6,13 @@ import { For, Show, createSignal, createUniqueId, onCleanup, type Component } fr
 import { useI18n } from "@opencode/ui/context/i18n"
 
 import { questionKey } from "./question-keys"
+import type { QuestionDraftHandle } from "./question-drafts"
 import { createQuestionState, type QuestionPromptQuestion } from "./question-state"
 
 export type { QuestionPromptQuestion } from "./question-state"
 
 export type QuestionPromptProps = {
+  draft?: QuestionDraftHandle
   questions: readonly QuestionPromptQuestion[]
   responding: boolean
   progress: (current: number, total: number) => string
@@ -64,7 +66,7 @@ function Option(props: {
   )
 }
 
-// Mount a new prompt for each request so answers and focus belong to that request.
+// Each mount owns its editing, focus and collapse state.
 export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
   const i18n = useI18n()
   const [collapsed, setCollapsed] = createSignal(false)
@@ -75,6 +77,7 @@ export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
   let focusFrame: number | undefined
   let customTimer: ReturnType<typeof setTimeout> | undefined
   const model = createQuestionState({
+    draft: props.draft,
     questions: () => props.questions,
     responding: () => props.responding,
     onReply: (answer) => props.onReply(answer),

@@ -8,11 +8,19 @@ import {
 } from "@opencode/client/promise"
 import { reconcile } from "solid-js/store"
 import type { FormWithLocation } from "@opencode/client/solid"
-import { isCurrentDirectory, setState, state } from "@/runtime/server/session-store-compact"
+import { currentDirectory, isCurrentDirectory, setState, state } from "@/runtime/server/session-store-compact"
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { translateSync } from "@/runtime/i18n/language"
 import { isRoutedForm } from "./session-request-tree"
 import { createDirectoryRequestList, respondToRequest, settleRequest } from "./sync-compact"
+import { createQuestionDraftCache, questionScope } from "./question-drafts"
+
+const drafts = createQuestionDraftCache()
+const draftScope = (directory = currentDirectory()) => questionScope(state.server?.url, directory)
+
+export function openQuestionDraft(request: FormInfo) {
+  return drafts.open(draftScope(), request)
+}
 
 const forms = createDirectoryRequestList("form", async (client, directory, signal) => {
   const page = await client.form.list({ location: { directory } }, { signal })
@@ -21,7 +29,10 @@ const forms = createDirectoryRequestList("form", async (client, directory, signa
 })
 
 export function refreshForms() {
-  return forms.refresh((requests) => setState("form", reconcile(requests)))
+  return forms.refresh((requests) => {
+    drafts.retain(draftScope(), requests)
+    setState("form", reconcile(requests))
+  })
 }
 
 export function handleFormEvent(event: OpenCodeEvent) {
@@ -42,6 +53,7 @@ export function handleFormEvent(event: OpenCodeEvent) {
     const finished = event.data
     if (finished.sessionID === "global" && (!event.location || !isCurrentDirectory(event.location.directory)))
       return true
+    drafts.forget(draftScope(event.location?.directory), finished)
     settleRequest("form", finished)
     setState("form", finished.sessionID, (current = []) => current.filter((item) => item.id !== finished.id))
     return true
@@ -71,16 +83,22 @@ export async function replyForm(input: SessionFormReplyInput, signal?: AbortSign
   if (settled) return "already-settled"
 }
 
+function respondToQuestion(request: FormInfo, answer?: FormAnswer) {
+  const scope = draftScope()
+  const target = { sessionID: request.sessionID, formID: request.id }
+  respondToRequest("form", request, async (client, signal) => {
+    if (answer === undefined) await client.session.form.cancel(target, { signal })
+    else await client.session.form.reply({ ...target, answer }, { signal })
+    if (!signal.aborted) drafts.forget(scope, request)
+  })
+}
+
 export function replyQuestion(request: FormInfo, answer: FormAnswer) {
-  respondToRequest("form", request, (client, signal) =>
-    client.session.form.reply({ sessionID: request.sessionID, formID: request.id, answer }, { signal }),
-  )
+  respondToQuestion(request, answer)
 }
 
 export function rejectQuestion(request: FormInfo) {
-  respondToRequest("form", request, (client, signal) =>
-    client.session.form.cancel({ sessionID: request.sessionID, formID: request.id }, { signal }),
-  )
+  respondToQuestion(request)
 }
 
 export function submitElicitationResponse(request: FormWithLocation, answer?: FormAnswer) {

@@ -2,6 +2,7 @@ import type { FormAnswer, FormInfo } from "@opencode/client/promise"
 import { QuestionPrompt } from "./question-prompt"
 import { createMemo } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openQuestionDraft } from "./form-sync-compact"
 
 export function SessionQuestionDock(props: {
   request: FormInfo
@@ -10,6 +11,7 @@ export function SessionQuestionDock(props: {
   onReject: () => void
 }) {
   const language = useLanguage()
+  const draft = openQuestionDraft(props.request)
   const questions = createMemo(() =>
     props.request.fields.flatMap((field) =>
       field.type === "string" || field.type === "multiselect"
@@ -28,6 +30,7 @@ export function SessionQuestionDock(props: {
   return (
     <div data-component="session-question-dock">
       <QuestionPrompt
+        draft={draft}
         questions={questions()}
         responding={props.responding}
         progress={(current, total) => language.t("session.question.progress", { current, total })}

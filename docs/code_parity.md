@@ -98,6 +98,8 @@ machine tracks option picks and custom text independently, preserves their selec
 scalar or multiselect replies. The request-owned `question-state.ts` runs focus and reply effects, and
 `question-keys.ts` maps compact keyboard shortcuts. Checked options survive edits to matching custom text.
 The local question prompt can collapse to its current question and step count while retaining in-progress answers.
+The local `session/requests/question-drafts.ts` cache also restores the step, picks and custom text when a
+pending question remounts after a session switch. Form settlement and successful directory reads remove stale drafts.
 MCP input requests follow the local `session/requests/{elicitation-machine,elicitation-controller}.ts` boundary.
 The pure module evaluates conditions against preceding visible answers and checks required fields and selection
 counts. The controller retains edits by request identity. The dock uses the public `DockPrompt` shell and form
@@ -356,7 +358,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
 - Nine-dialog hydration and snapshot retention stay local to the runtime. The receipt cache preserves compact queue ordering and acknowledgement timing.
 - Compact draft formats (including inline URLs), comments, undo/redo, request routing and suggestion filtering, keys and sizing.
   Queue undo preserves unrepresentable context and merges the latest draft only after cancellation.
-  Question drafts and shortcuts stay scoped to the mounted request.
+  Question shortcuts, focus and collapse state stay scoped to the mounted widget.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
 Queue editing/reordering, credentials, staged/history review, docking, terminal, summary panels,
@@ -367,6 +369,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Question draft recovery (2026-12-03). The production browser fixture reproduced a reset to step one after
+switching sessions. It now restores separate drafts for two sessions with the same form ID, retains unfinished
+custom text and selection order after a failed reply, and starts fresh after a successful reply.
+All 752 Bun tests and 128 browser tests passed, along with typecheck and the standalone and shared builds.
+Both builds' source maps include the local draft cache and zero app or desktop modules. Logs are in
+`node_modules/.cache/question-drafts/`.
 
 Question prompt collapse (2026-12-03). The browser fixture retained a checked option and multiline custom answer
 across keyboard collapse and expansion, submitted the expected reply, and opened the next request expanded.
