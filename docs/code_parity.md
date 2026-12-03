@@ -437,6 +437,12 @@ after cancellation and preserves hidden text from other clients. Server slash co
 
 ## Meeting features
 
+The file panel and composer each own an instance of the local workspace file-search controller. The panel requests
+up to 200 files and reruns its filter on workspace changes, refresh and Retry. Composer mentions request up to
+50 files and directories. The same search machine handles results, errors and superseded reads for both.
+Tree drops, **Add to prompt**, and file suggestions use `composer/file-reference.ts` to build their mentions.
+Workspace URI encoding, including the tree's drag payload, uses the public `@opencode/util/path` encoder.
+
 Workspace directory listings follow the local `workspaces/files/{tree-machine,tree-store}.ts` boundary. The machine
 keeps the last listing during refresh and removes descendants when a directory disappears or becomes a file. The store
 shares active reads and coalesces forced refreshes. Changing workspace or pruning a directory aborts its pending reads
@@ -605,6 +611,12 @@ deletion and timeout. The live agent exposed the slash list, opened history from
 an empty composer at `1/9`. The live menu exposed **Regenerate title**. Title writes ran in fixtures.
 All 758 Bun tests and 142 browser tests passed, along with typecheck and the standalone and shared builds.
 Build source maps contained zero app or desktop modules. Logs are in `node_modules/.cache/three-parity-gaps/`.
+
+PLM workspace files (2026-12-03). Browser tests exercised all three file-reference entry points through reload
+and submission, including the submitted URI and mention offsets. The panel fixture covered Retry, refresh and Escape.
+The live meeting tab restored its file tree after filtering and retained its empty draft, idle recorder and `3/9` count.
+All 884 Bun tests and 140 browser tests passed, along with typecheck and both builds. The standalone and shared
+source maps contained zero `packages/app` modules.
 
 Question keyboard navigation (2026-12-03). The browser fixture reproduced a number key leaving the requested
 option unchecked. The updated widget selected and toggled numbered answers, kept digits typed into custom text,

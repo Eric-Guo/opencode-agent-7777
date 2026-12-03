@@ -13,6 +13,7 @@ import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import "./session-side-panel.css"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createFileModel, type FileModel } from "@/workspaces/files/file-model"
+import { createFileSearch } from "@/workspaces/files/model"
 import { createClientForServer, type OpencodeClient } from "@/runtime/server/client-compact"
 import { currentDirectory, state } from "@/runtime/server/session-store-compact"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
@@ -127,31 +128,28 @@ export function SessionSidePanel(props: { model: SessionFiles }) {
     observer.observe(workspace)
     onCleanup(() => observer.disconnect())
   })
-  const [filter, setFilter] = createStore({ query: "", files: [] as string[], loading: false, error: "", revision: 0 })
+  const [filter, setFilter] = createStore({ query: "", revision: 0 })
   const model = props.model
   const directory = model.file.directory
+  const scope = createMemo(() => {
+    const client = model.client()
+    const root = directory()
+    return client && root ? { client, directory: root } : undefined
+  })
+  const search = createFileSearch(scope)
+  const refresh = () => {
+    void model.refresh()
+    setFilter("revision", (value) => value + 1)
+  }
   createEffect(() => {
     filter.revision
     model.file.revision()
-    const root = directory()
     const query = filter.query.trim()
-    const client = model.client()
-    setFilter({ files: [], loading: !!query && !!root, error: "" })
-    if (!query || !client || !root) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      void client.file
-        .find({ location: { directory: root }, query, type: "file", limit: 200 }, { signal: controller.signal })
-        .then((result) => {
-          if (!controller.signal.aborted) setFilter({ files: result.data.map((entry) => entry.path), loading: false })
-        })
-        .catch((error) => {
-          if (!controller.signal.aborted) setFilter({ loading: false, error: String(error) })
-        })
-    }, 150)
+    if (!scope() || !query) return
+    const timer = setTimeout(() => void search.searchFiles(query), 150)
     onCleanup(() => {
       clearTimeout(timer)
-      controller.abort()
+      search.clear()
     })
   })
 
@@ -173,10 +171,7 @@ export function SessionSidePanel(props: { model: SessionFiles }) {
           class="file-panel-icon-button"
           aria-label={language.t("files.refresh")}
           disabled={!directory()}
-          onClick={() => {
-            void model.refresh()
-            setFilter("revision", (value) => value + 1)
-          }}
+          onClick={refresh}
         >
           <Icon name="refresh" size="small" />
         </button>
@@ -208,7 +203,7 @@ export function SessionSidePanel(props: { model: SessionFiles }) {
           }
         >
           <Show
-            when={!filter.loading}
+            when={!filter.query.trim() || search.state.paths || search.state.status === "failed"}
             fallback={
               <div class="file-panel-status" role="status">
                 <Spinner class="size-4" />
@@ -220,14 +215,14 @@ export function SessionSidePanel(props: { model: SessionFiles }) {
               file={model.file}
               openIn={model.openIn}
               active={model.view.tabs.active}
-              allowed={filter.query.trim() ? filter.files : undefined}
+              allowed={filter.query.trim() ? (search.state.paths ?? []) : undefined}
               onFileClick={(node) => model.preview(node.path)}
               onFileDoubleClick={(node) => model.open(node.path)}
             />
             <Show
               when={
                 filter.query.trim()
-                  ? !filter.files.length && !filter.error
+                  ? search.state.paths?.length === 0
                   : model.file.tree.state("")?.loaded && !model.file.tree.children("").length
               }
             >
@@ -237,17 +232,11 @@ export function SessionSidePanel(props: { model: SessionFiles }) {
             </Show>
           </Show>
         </Show>
-        <Show when={filter.error || model.file.tree.state("")?.error || model.view.error}>
+        <Show when={search.state.error || model.file.tree.state("")?.error || model.view.error}>
           {(error) => (
             <div class="file-panel-status" role="alert">
               {error()}
-              <button
-                type="button"
-                onClick={() => {
-                  void model.refresh()
-                  setFilter("revision", (value) => value + 1)
-                }}
-              >
+              <button type="button" onClick={refresh}>
                 {language.t("files.retry")}
               </button>
             </div>

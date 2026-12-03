@@ -926,8 +926,10 @@ and URI helpers. The compact-only `workspaces/files/search-machine.ts` owns requ
 transitions, following the main app's separate file-lifecycle machine pattern. The model runs requests and uses the
 public `@opencode/util/abort` helper; its reactive status is derived from the machine, without a separate version counter.
 Clearing or replacing a search rejects late successes and failures, including repeated queries in the same directory.
-Existing limits, path deduplication, empty-query handling and composer cleanup remain unchanged, with coverage in
-`workspaces/files/model.test.ts`. It searches files and directories without file tabs or a workspace provider.
+The meeting file panel and composer each create a controller. The panel requests up to 200 files and refreshes
+its active filter on workspace events or Retry. Composer mentions request up to 50 files and directories and
+deduplicate paths. Cancelling or clearing either search affects only that consumer. The search lifecycle has
+coverage in `workspaces/files/model.test.ts`.
 File, skill, agent and session mentions persist in drafts and accepted-prompt history. Prompt and command
 requests use offsets in the outgoing text.
 Agent suggestions exclude hidden and primary-only agents. Local session actions enter through the composer adapter;
@@ -935,7 +937,10 @@ the broader app command provider remains unavailable.
 
 `composer/suggestions/catalog-compact.ts` owns the compact catalog-to-suggestion conversion. It gives local and
 server slash commands one row builder, retains local-trigger precedence, and constructs skill, agent, session and file
-mentions without importing the runtime store. The main app keeps these projections in `composer/model.ts`;
+mentions without importing the runtime store. File suggestions, tree drops, and **Add to prompt** use
+`composer/file-reference.ts` to pin the file URI when the reference is created. Tree actions use native workspace
+path resolution and suggestions use the search result's workspace. Both use the public `@opencode/util/path`
+encoder, also used for the tree's drag URI. The main app keeps these projections in `composer/model.ts`;
 7777 deliberately separates them so its model only wires location resources, editor actions and submission.
 Catalog order, labels, agent filtering and original-directory file URLs remain unchanged. The local projection
 tests cover command collisions and mention payloads through draft restoration and request construction.

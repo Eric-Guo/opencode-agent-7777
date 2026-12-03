@@ -4,7 +4,7 @@ import { sameDirectory } from "@opencode/util/path"
 import { parseSessionMention } from "@opencode/util/session-mention"
 import { compareSessionTime, recentSessionDescription } from "@/home/sessions/records"
 import { sessionLabel } from "@/session/title"
-import { fileUrl } from "@/workspaces/files/path"
+import { fileReference } from "../file-reference"
 import { rankSessionTitle, sessionQueryID } from "../session-match"
 import type { ComposerSuggestion } from "../types"
 
@@ -78,7 +78,7 @@ export function fileSuggestions(paths: readonly string[], directory: string): Co
     label: path,
     path,
     // Pin the original directory so the single draft and cross-session history keep the selected file.
-    mention: { type: "file", path, url: fileUrl(directory, path), content: `@${path}`, start: 0, end: 0 },
+    mention: fileReference(directory, path, "search"),
   }))
 }
 

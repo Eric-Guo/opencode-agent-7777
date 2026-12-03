@@ -77,6 +77,41 @@ test("recovers after a failed search without rejecting the skill suggestion list
   expect(await createFileSearch(() => undefined).searchFilesAndDirectories("src")).toEqual([])
 })
 
+test("panel and mention searches own their results across workspace changes, failure and retry", async () => {
+  const { client, calls } = fixture()
+  let directory = "/old"
+  const panel = createFileSearch(() => ({ client, directory }))
+  const mentions = createFileSearch(() => ({ client, directory }))
+  const old = panel.searchFiles("notes")
+  const mention = mentions.searchFilesAndDirectories("notes")
+  expect(calls[0].input).toEqual({ location: { directory: "/old" }, query: "notes", type: "file", limit: 200 })
+  expect(calls[0].signal?.aborted).toBe(false)
+
+  directory = "/new"
+  const next = panel.searchFiles("notes")
+  expect(calls[0].signal?.aborted).toBe(true)
+  expect(calls[1].signal?.aborted).toBe(false)
+  expect(calls[2].input).toEqual({ location: { directory: "/new" }, query: "notes", type: "file", limit: 200 })
+  calls[2].result.reject(new Error("Unavailable"))
+  await next
+  calls[0].result.resolve({ data: [{ path: "stale.md", type: "file" }] })
+  await old
+  expect(panel.state.error).toBe("Error: Unavailable")
+  expect(panel.state.paths).toBeUndefined()
+  expect(mentions.state.status).toBe("loading")
+
+  const retry = panel.searchFiles("notes")
+  expect(panel.state.error).toBeUndefined()
+  calls[3].result.resolve({ data: [{ path: "notes.md", type: "file" }] })
+  await retry
+  calls[1].result.resolve({ data: [{ path: "notes/", type: "directory" }] })
+  expect(await mention).toEqual(["notes/"])
+  expect(panel.state.paths).toEqual(["notes.md"])
+  panel.clear()
+  expect(panel.state.paths).toBeUndefined()
+  expect(mentions.state.paths).toEqual(["notes/"])
+})
+
 test("caller cancellation settles an abort-ignoring read and leaves the next search owned", async () => {
   const { client, calls } = fixture()
   const files = createFileSearch(() => ({ client, directory: "/workspace" }))
