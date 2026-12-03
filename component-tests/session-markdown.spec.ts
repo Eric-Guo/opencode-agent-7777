@@ -112,3 +112,55 @@ test("switching conversations cancels the old Markdown image read and resolves t
     release.resolve()
   }
 })
+
+test("a quote returns with its selected text after scrolling, unless dismissed", async ({ page }) => {
+  const errors = await fixture(page, "Earlier paragraph.\n\n".repeat(80) + "OriginalExcerpt")
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep my draft")
+  const excerpt = page.getByText("OriginalExcerpt", { exact: true })
+  const action = page.getByRole("button", { name: "Quote in follow-up" })
+  const selection = () => page.evaluate(() => window.getSelection()?.toString())
+  const selectExcerpt = () => excerpt.dblclick({ position: { x: 12, y: 8 } })
+  await selectExcerpt()
+  await expect(action).toBeVisible()
+
+  const scrollAwayAndBack = async () => {
+    await page.mouse.wheel(0, -2000)
+    await expect(excerpt).not.toBeInViewport()
+    await expect(action).toHaveCount(0)
+    await page.mouse.wheel(0, 2000)
+    await expect(excerpt).toBeInViewport()
+    expect(await selection()).toBe("OriginalExcerpt")
+  }
+  await scrollAwayAndBack()
+  await expect(action).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(action).toHaveCount(0)
+  // A new selectionchange with the same range must respect Escape.
+  await page.evaluate(async () => {
+    const selection = window.getSelection()!
+    const range = selection.getRangeAt(0)
+    const changed = new Promise<void>((resolve) =>
+      document.addEventListener("selectionchange", () => resolve(), { once: true }),
+    )
+    selection.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset)
+    await changed
+  })
+  await scrollAwayAndBack()
+  await expect(action).toHaveCount(0)
+
+  await excerpt.click()
+  await expect.poll(selection).toBe("")
+  await selectExcerpt()
+  await expect(action).toBeVisible()
+  await scrollAwayAndBack()
+  await expect(action).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(action).toBeFocused()
+  await page.keyboard.press("Enter")
+  const cards = page.locator('[data-slot="composer-attachments"] [data-slot="attachment-card-title"]')
+  await expect(cards).toHaveText(["OriginalExcerpt"])
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText("Keep my draft")
+  expect(errors).toEqual([])
+})
