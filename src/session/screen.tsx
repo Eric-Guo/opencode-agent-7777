@@ -28,8 +28,7 @@ import { useMessagePicker } from "@/session/commands/message-picker"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 import { SHOW_FILE_TREE_PANEL } from "@/constants/session"
 import { createSessionFiles, SessionFileTabs, SessionSidePanel } from "@/session/files/session-side-panel"
-import { pathToFileUrl } from "@/session/files/file-tree"
-import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
+import { fileReference } from "@/composer/file-reference"
 import { sessionDirectory } from "@/session/directory"
 
 export function SessionPage() {
@@ -98,14 +97,7 @@ export function SessionPage() {
             model={files}
             disabled={region.active.composer.disabled()}
             onAdd={(path) => {
-              region.active.composer.addFile({
-                type: "file",
-                path,
-                content: `@${path}`,
-                start: 0,
-                end: 0,
-                url: pathToFileUrl(resolveOpenInAppPath(files!.file.directory(), path)),
-              })
+              if (files) region.active.composer.addFile(fileReference(files.file.directory(), path, "tree"))
             }}
           >
             <div
