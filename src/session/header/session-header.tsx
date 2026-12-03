@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, type JSX } from "solid-js"
 import { ConversationActions } from "./conversation-actions"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
@@ -17,6 +17,7 @@ export function SessionHeader(props: {
   chat: ReturnType<typeof createChatController>
   exporter: ReturnType<typeof createSessionExporter>
   dialogCount: number
+  review?: JSX.Element
   onJumpToMessage?: () => void
   windowDrag: boolean
   browser?: { open: boolean; toggle(): void }
@@ -105,6 +106,7 @@ export function SessionHeader(props: {
         />
         <SessionContextUsage chat={chat} exporter={props.exporter} />
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />
+        {props.review}
         <ConversationActions chat={chat} />
         <SettingsGeneral />
         <Show when={props.browser}>
