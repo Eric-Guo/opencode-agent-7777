@@ -32,7 +32,7 @@ export default function ReviewPanel(props: {
   const addComment = createMemo(() => {
     const target = props.target
     const snapshot = review.state
-    if (!target || snapshot.status !== "ready" || snapshot.source.mode !== "turn") return
+    if (!target || snapshot.status !== "ready") return
     return (comment: SessionReviewLineComment) => {
       if (review.state !== snapshot || props.target !== target) return
       const diff = snapshot.diffs.find((entry) => entry.file === comment.file)

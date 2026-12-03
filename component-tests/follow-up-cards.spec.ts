@@ -152,6 +152,78 @@ test("an answer quote and deleted-line comment survive reload, admission and his
   expect(errors).toEqual([])
 })
 
+test("VCS review adds comments from the displayed comparison to the current draft", async ({ page }) => {
+  const { errors } = await setupSession(page, undefined, history())
+  const file = "src/changes.ts"
+  const reads: string[] = []
+  await page.route("**/api/vcs/diff?**", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const mode = query.get("mode")
+    const label = [mode, query.get("base")].filter(Boolean).join(" ")
+    reads.push(label)
+    const removed = mode === "branch"
+    return route.fulfill({
+      json: {
+        location: { directory: query.get("location[directory]") },
+        data: [
+          {
+            file,
+            status: "modified",
+            additions: removed ? 0 : 1,
+            deletions: removed ? 1 : 0,
+            patch: removed ? "@@ -42 +41,0 @@\n-" + label + "\n" : "@@ -41,0 +42 @@\n+" + label + "\n",
+          },
+        ],
+      },
+    })
+  })
+  await editor(page).fill("Review these changes")
+  const review = page.getByRole("dialog")
+  const cases = [
+    { mode: "Working tree", preview: "working", side: "additions" },
+    { mode: "Branch changes", base: "release/one", preview: "branch release/one", side: "deletions" },
+    { mode: "Committed changes", base: "release/two", preview: "committed release/two", side: "additions" },
+  ]
+  for (const { mode, base, preview } of cases) {
+    await page.getByRole("button", { name: "Review turn changes" }).click()
+    await review.getByRole("button", { name: /Changes to review/ }).click()
+    await page.getByRole("option", { name: mode, exact: true }).click()
+    if (base) {
+      const input = review.getByRole("textbox", { name: "Base reference" })
+      await input.fill(base)
+      await input.press("Enter")
+    }
+    const change = review.getByRole("button", { name: /changes\.ts/ }).first()
+    await expect(change).toBeVisible()
+    if ((await change.getAttribute("aria-expanded")) !== "true") await change.click()
+    await expect(review.getByText(preview, { exact: true })).toBeVisible()
+    await review.locator('[data-column-number="42"]').click()
+    const comment = review.getByPlaceholder("Add comment", { exact: true })
+    await expect(comment).toBeVisible()
+    await comment.fill("Check " + mode)
+    await comment.press("Enter")
+    await expect(review).toHaveCount(0)
+    await expect(editor(page)).toBeFocused()
+  }
+  await page.reload()
+  await expect(editor(page)).toHaveText("Review these changes")
+  await expect(chips(page)).toHaveCount(3)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("opencode.7777.prompt.draft")!))
+  expect(saved.cards).toEqual(
+    cases.map(({ mode, side, preview }) => ({
+      type: "file",
+      origin: "review",
+      path: file,
+      side,
+      preview,
+      comment: "Check " + mode,
+      selection: { startLine: 42, endLine: 42, startChar: 0, endChar: 0 },
+    })),
+  )
+  expect(reads).toEqual(["working", "branch", "branch release/one", "committed", "committed release/two"])
+  expect(errors).toEqual([])
+})
+
 test("a quote returns with its selected text after scrolling, unless dismissed", async ({ page }) => {
   const messages = history()
   const answer = messages[1]

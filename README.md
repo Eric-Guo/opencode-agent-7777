@@ -270,10 +270,11 @@ Select text in an assistant answer and choose **Quote in follow-up** to add the 
 Tab focuses the action and Enter adds the quote. Scrolling the excerpt out of view hides the action. It returns
 when the selection comes back into view. Escape dismisses it until you change or clear the selection.
 
-In **Review turn changes → Latest turn**, click a line number or select a range, enter a comment, and choose
-**Comment**. The dialog returns to the composer.
-The card records the file, line range, diff side, and up to two preview lines from the reviewed patch, including
-deleted lines.
+In **Review turn changes**, choose **Latest turn**, **Working tree**, **Branch changes**, or **Committed changes**.
+Click a line number or select a range, enter a comment, and choose **Comment**. The dialog returns to the composer
+with a card beside your existing draft. The card records the file, line range, diff side, and up to two preview
+lines from the displayed patch, including deleted lines. To use a different base in a branch or committed
+comparison, enter the reference and choose **Compare** before selecting lines.
 
 You can send cards on their own or with text, mentions and attachments. A server slash command consumes its arguments
 and attachments and keeps the cards for the next message. Under `session/timeline/`, `quote-text.ts` captures
@@ -464,8 +465,8 @@ or switching sessions aborts the active read. The dialog and inline turn diffs s
 `runtime/server/operation.ts`. It enforces a 30-second deadline for the dialog and 15 seconds for inline diffs,
 including response decoding. A dialog timeout offers Retry for the same mode and base. The review machine
 discards late replies, and transport failures keep their original error. Drafts are preserved. Staged-only review
-(unsupported by the current public API), comments on VCS comparisons, arbitrary history ranges, and docked extension
-panels remain outside this compact view.
+(unsupported by the current public API), arbitrary history ranges, and docked extension panels remain outside this
+compact view.
 
 `runtime/server/runtime.ts` and `runtime/server/data.ts` follow the main app's separate orchestration and data-adapter
 boundaries. The runtime owns the activation's disposable Solid root, cancellation, publication, refresh scheduling

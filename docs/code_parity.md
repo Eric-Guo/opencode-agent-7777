@@ -338,9 +338,10 @@ Answer quoting follows local `session/timeline/{quote-text,quote-machine,quote}`
 boundaries. The reader uses the public timeline projection to recognize text parts belonging to one answer.
 The machine retains the selected excerpt while it is offscreen and remembers Escape for that range. The timeline
 component measures placement, handles keyboard focus and adds the quote through the active composer.
-Latest-turn review uses the public `SessionReview.onLineComment` callback and `session-diff` parser.
-The compact `review/comment.ts` adapter maps both sides of partial patches
-to their original line numbers using the diff already on screen.
+Latest-turn, working-tree, branch and committed reviews use the public `SessionReview.onLineComment` callback
+and `session-diff` parser. The compact `review/comment.ts` adapter maps both sides of partial patches to their
+original line numbers using the diff already on screen. The review panel accepts a comment only while that
+comparison is current and the same composer owns the draft.
 
 Both actions append removable cards through the active composer. Optional card lists in tab drafts and history
 carry quotes and file comments through reload, Undo, fork and explicit retry. The message request sends readable
@@ -357,7 +358,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Question state stays local without the main app's global draft cache, collapse controls or global shortcuts.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue editing/reordering, credentials, staged/history review, VCS line comments, docking, terminal, summary panels,
+Queue editing/reordering, credentials, staged/history review, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 
@@ -365,6 +366,16 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+VCS review comments (2026-12-03). The working-tree fixture reproduced a line click that opened no comment editor.
+The updated production fixture added three comments on the same path from different comparisons, including a deleted
+branch line and a committed addition against a named base. All three cards retained their respective previews after
+reload. The live agent had empty comparisons and returned to its conversation at `1/9`.
+
+All 750 Bun tests and 126 browser tests passed, along with typecheck and both production builds. Their source maps
+contained zero main-app or desktop modules. The production review benchmark exercised the existing refresh, Retry,
+and base-selection behavior. Both runs made 103 requests across 19 endpoints with the same 12 VCS comparisons.
+Evidence is in `node_modules/.cache/vcs-review-comments/`.
 
 Session references (2026-12-03). The production fixture opened an older session from both a prompt and an answer,
 navigated a nested reference, and returned to the original draft and opener. It also checked that copying and
