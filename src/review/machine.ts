@@ -2,8 +2,10 @@ import type { FileDiffInfo, OpenCodeEvent, VcsDiffInput } from "@opencode/client
 import { sameDirectory } from "@opencode/util/path"
 
 export const REVIEW_DIFF_TIMEOUT_MS = 30_000
-export type ChangeMode = "turn" | VcsDiffInput["mode"]
-export type ReviewSource = { mode: ChangeMode; base?: string }
+export type ReviewSource =
+  | { mode: "turn" | VcsDiffInput["mode"]; base?: string }
+  | { mode: "range"; from: string; to: string }
+export type ChangeMode = ReviewSource["mode"]
 export type ReviewScope = { sessionID: string; directory: string }
 
 type ReviewState = {
@@ -35,9 +37,9 @@ export function reviewRefreshForEvent(
     case "server.connected":
       return "refresh"
     case "filesystem.changed": {
+      if (state.source.mode === "turn" || state.source.mode === "range") return
       const directory = event.location?.directory
-      if (state.source.mode !== "turn" && directory !== undefined && sameDirectory(directory, scope.directory))
-        return "debounce"
+      if (directory !== undefined && sameDirectory(directory, scope.directory)) return "debounce"
       return
     }
     case "session.execution.succeeded":
@@ -56,11 +58,18 @@ export function transitionReview(state: ReviewState, event: ReviewEvent): Review
     case "dispose":
       return { ...state, status: "disposed" }
     case "select": {
-      const { mode } = event.source
-      const base = mode === "branch" || mode === "committed" ? event.source.base?.trim() || undefined : undefined
-      if (mode === state.source.mode && base === state.source.base) return state
+      let source = event.source
+      const current = state.source
+      if (source.mode === "range") {
+        if (current.mode === "range" && source.from === current.from && source.to === current.to) return state
+      } else {
+        const { mode } = source
+        const base = mode === "branch" || mode === "committed" ? source.base?.trim() || undefined : undefined
+        if (current.mode === mode && current.base === base) return state
+        source = { mode, base }
+      }
       // Publish the new label and clear its predecessor's rows together.
-      return { status: "loading", source: { mode, base }, diffs: [], attempt: state.attempt + 1 }
+      return { status: "loading", source, diffs: [], attempt: state.attempt + 1 }
     }
     case "refresh":
       return { ...state, status: "loading", error: undefined, attempt: state.attempt + 1 }

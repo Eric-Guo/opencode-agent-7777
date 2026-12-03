@@ -33,6 +33,11 @@ export function createReviewModel(
 
   async function read(source: ReviewSource, signal: AbortSignal) {
     if (source.mode === "turn") return input.client.session.diff({ sessionID: input.sessionID, context: 3 }, { signal })
+    if (source.mode === "range")
+      return input.client.session.diff(
+        { sessionID: input.sessionID, from: source.from, to: source.to, context: 3 },
+        { signal },
+      )
     const result = await input.client.vcs.diff(
       { location: { directory: input.directory }, mode: source.mode, base: source.base, context: 3 },
       { signal },

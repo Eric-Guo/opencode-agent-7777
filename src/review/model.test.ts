@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test"
-import type { FileDiffInfo, OpenCodeEvent, VcsDiffInput } from "@opencode/client/promise"
+import type { FileDiffInfo, OpenCodeEvent, SessionDiffInput, VcsDiffInput } from "@opencode/client/promise"
 import { createReviewModel } from "./model"
 
 const diffs = (): FileDiffInfo[] => [
@@ -9,7 +9,7 @@ const diffs = (): FileDiffInfo[] => [
 function fixture(directory = "/workspace") {
   const abort = new AbortController()
   const calls: {
-    input: { sessionID: string; context?: number } | VcsDiffInput
+    input: SessionDiffInput | VcsDiffInput
     signal?: AbortSignal
     response: ReturnType<typeof Promise.withResolvers<FileDiffInfo[]>>
   }[] = []
@@ -48,6 +48,28 @@ test("review is demand-loaded and requests bounded patches for the captured sess
   expect(model.state.diffs).toEqual(diffs())
   expect(model.state.status).toBe("ready")
   expect(model.state.error).toBeUndefined()
+})
+
+test("session ranges cancel superseded reads and retry the selected endpoints", async () => {
+  const { model, calls } = fixture()
+  const first = model.select({ mode: "range", from: "first", to: "last" })
+  const source = { mode: "range", from: "middle", to: "last" } as const
+  const second = model.select(source)
+  expect(calls[0].signal?.aborted).toBe(true)
+  calls[1].response.reject(new Error("Read failed"))
+  await second
+  calls[0].response.resolve(diffs())
+  await first
+  expect(model.state.status).toBe("error")
+  expect(model.state.diffs).toEqual([])
+  const retry = model.refresh()
+  expect(calls[2].input).toEqual({ sessionID: "session", context: 3, from: "middle", to: "last" })
+  calls[2].response.resolve(diffs())
+  await retry
+  await model.select({ ...source })
+  expect(calls).toHaveLength(3)
+  expect(model.state.status).toBe("ready")
+  model.dispose()
 })
 
 test.each([false, true])("changing sources discards superseded results and errors (failed=%s)", async (failed) => {
@@ -253,6 +275,17 @@ describe("review file events", () => {
     model.event(changed("/workspace"))
     jest.advanceTimersByTime(100)
     expect(calls).toHaveLength(2)
+  })
+
+  test("session ranges ignore workspace writes and refresh the same prompts on reconnect", () => {
+    const { model, calls } = fixture()
+    model.select({ mode: "range", from: "first", to: "last" })
+    model.event(changed("/workspace"))
+    jest.advanceTimersByTime(100)
+    expect(calls).toHaveLength(1)
+    model.event({ type: "server.connected", id: "hello", data: {} })
+    expect(calls[1].input).toEqual({ sessionID: "session", from: "first", to: "last", context: 3 })
+    model.dispose()
   })
 })
 

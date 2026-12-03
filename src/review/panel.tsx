@@ -15,6 +15,8 @@ import type { ComposerCardTarget } from "@/session/composer/region"
 import { reviewCommentCard } from "./comment"
 import { createReviewModel } from "./model"
 import { ReviewDescription, ReviewEmpty, ReviewTitle } from "./parts"
+import { projectTimelineHistory } from "@/session/timeline/controller-projection"
+import { selectSessionUserMessages } from "@/session/session-domain"
 
 export default function ReviewPanel(props: {
   runtime: SessionRuntime
@@ -28,6 +30,11 @@ export default function ReviewPanel(props: {
     sessionID: props.runtime.id,
     directory: props.runtime.view().session.location.directory,
     signal: props.runtime.signal,
+  })
+  const prompts = createMemo(() => {
+    const { sessionMessages, session } = props.runtime.view()
+    const history = projectTimelineHistory(sessionMessages, session.revert?.messageID)
+    return selectSessionUserMessages(history.messages).filter((message) => props.runtime.deliveredPrompt(message.id))
   })
   const addComment = createMemo(() => {
     const target = props.target
@@ -47,7 +54,7 @@ export default function ReviewPanel(props: {
     <>
       <div class="flex flex-wrap items-center gap-3 border-b border-border-weak-base px-4 py-2">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
-          <ReviewTitle review={review} />
+          <ReviewTitle review={review} prompts={prompts()} />
           <ReviewDescription review={review} />
         </div>
         <Button

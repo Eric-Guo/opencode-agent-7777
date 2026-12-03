@@ -5,6 +5,11 @@ import { jumpSearchFields, matchingJumpSnippet } from "./jump-to-message"
 export type MessagePickerAction = "jump" | "fork"
 type PickerRow = { id: string; label: string; fields?: readonly string[] }
 
+export function messagePickerLabel(message: SessionMessageUser, displayText: unknown, attachment: string) {
+  const text = typeof displayText === "string" ? displayText : message.text
+  return text.trim() || message.files?.map((file) => file.name || attachment).join(", ") || message.id
+}
+
 export function messagePickerRows(
   action: MessagePickerAction,
   messages: readonly SessionMessageUser[],
@@ -14,8 +19,7 @@ export function messagePickerRows(
     const presentation = readPromptPresentation(message.metadata)
     // Jump honors an explicit display text even when the rest of the card metadata is incomplete.
     const displayText = action === "jump" ? message.metadata?.displayText : presentation?.displayText
-    const text = typeof displayText === "string" ? displayText : message.text
-    const label = text.trim() || message.files?.map((file) => file.name || attachment).join(", ") || message.id
+    const label = messagePickerLabel(message, displayText, attachment)
     const fields = action === "jump" ? jumpSearchFields(label, message.files, presentation, attachment) : undefined
     return { id: message.id, label, fields }
   })

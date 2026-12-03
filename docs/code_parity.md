@@ -341,7 +341,9 @@ Answer quoting follows local `session/timeline/{quote-text,quote-machine,quote}`
 boundaries. The reader uses the public timeline projection to recognize text parts belonging to one answer.
 The machine retains the selected excerpt while it is offscreen and remembers Escape for that range. The timeline
 component measures placement, handles keyboard focus and adds the quote through the active composer.
-Latest-turn, working-tree, branch and committed reviews use the public `SessionReview.onLineComment` callback
+Session history review uses public `session.diff` with inclusive `from` and `to` prompt IDs from the existing
+nine-dialog window. It shares the timeline's revert filter and the message picker's display labels.
+Latest-turn, session-history, working-tree, branch and committed reviews use the public `SessionReview.onLineComment` callback
 and `session-diff` parser. The compact `review/comment.ts` adapter maps both sides of partial patches to their
 original line numbers using the diff already on screen. The review panel accepts a comment only while that
 comparison is current and the same composer owns the draft.
@@ -361,7 +363,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Question shortcuts, focus and collapse state stay scoped to the mounted widget.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue editing/reordering, credentials, staged/history review, docking, terminal, summary panels,
+Queue editing/reordering, credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 
@@ -369,6 +371,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session history review (2026-12-03). A narrow-screen browser fixture selected from nine visible prompts, checked
+the inclusive range sent to the server, and added a historical line comment to the existing draft. A separate
+fixture reverted a selected prompt and verified the dialog returned to the latest turn. The live agent displayed its
+one-prompt range and returned to the conversation at `1/9`.
+All 754 Bun tests and 130 browser tests passed, along with typecheck and the standalone and shared builds. Both
+builds' source maps contained zero app or desktop modules. The production review benchmark also passed its VCS
+comparison and timeout/retry checks. Logs are in `node_modules/.cache/history-review/`.
 
 Question draft recovery (2026-12-03). The production browser fixture reproduced a reset to step one after
 switching sessions. It now restores separate drafts for two sessions with the same form ID, retains unfinished

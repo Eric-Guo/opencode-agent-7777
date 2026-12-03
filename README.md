@@ -446,6 +446,10 @@ Summary and docked plugin panels remain outside this compact view.
 
 The header's **Review turn changes** control reuses `@opencode/session-ui/session-review` in a lazy dialog.
 It defaults to snapshot changes from the latest turn, with shared file accordions, counts, and split/unified diffs.
+Choose **Session history** to compare the turns containing two delivered prompts in the visible nine-dialog window.
+The range includes both turns. Picking the same prompt at both ends reviews just its turn. The compact controls in
+`review/history-range.tsx` reuse the message picker's prompt labels and the public `Select` component.
+If either prompt leaves the visible history, the dialog returns to **Latest turn**.
 A shared selector adds working-tree, branch, and committed comparisons through the public `vcs.diff` API, scoped to
 the active session's directory. Branch and committed comparisons share the base-reference form, applied on Compare
 or Enter. Both start at the common ancestor with that base; branch review includes uncommitted changes, while committed
@@ -463,9 +467,9 @@ file events from the same directory. The driver in `review/model.ts` waits 100 m
 and cancels that timer when another read starts or the dialog closes. Changing the comparison, closing the dialog,
 or switching sessions aborts the active read. The dialog and inline turn diffs share the bounded read in
 `runtime/server/operation.ts`. It enforces a 30-second deadline for the dialog and 15 seconds for inline diffs,
-including response decoding. A dialog timeout offers Retry for the same mode and base. The review machine
+including response decoding. A dialog timeout retries the same comparison, including its base or selected prompts. The review machine
 discards late replies, and transport failures keep their original error. Drafts are preserved. Staged-only review
-(unsupported by the current public API), arbitrary history ranges, and docked extension panels remain outside this
+(unsupported by the current public API), arbitrary Git revision ranges, and docked extension panels remain outside this
 compact view.
 
 `runtime/server/runtime.ts` and `runtime/server/data.ts` follow the main app's separate orchestration and data-adapter
