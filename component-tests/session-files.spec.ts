@@ -1,5 +1,116 @@
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import config from "../src/new-session/agent-default-config.json" with { type: "json" }
+import { setupSession } from "./session.fixture"
+
+test("retries a file filter, refreshes its results, and restores the tree on Escape", async ({ page }) => {
+  const location = { directory: "/workspace/agent-plm-meeting" }
+  await page.route("**/api/fs/list?*", (route) =>
+    route.fulfill({ json: { location, data: [{ path: "agenda.md", type: "file" }] } }),
+  )
+  let attempts = 0
+  await page.route("**/api/fs/find?*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    expect(Object.fromEntries(params)).toEqual({
+      "location[directory]": location.directory,
+      query: "notes",
+      type: "file",
+      limit: "200",
+    })
+    if (++attempts === 1) return route.fulfill({ status: 503, json: { message: "Index offline" } })
+    return route.fulfill({ json: { location, data: [{ path: `notes-${attempts}.md`, type: "file" }] } })
+  })
+  await page.goto("/component-tests/session-files.html")
+  const panel = page.locator('[data-slot="session-file-tree"]')
+  const filter = panel.getByRole("textbox", { name: "Find files" })
+  await expect(panel.getByText("agenda.md", { exact: true })).toBeVisible()
+  await filter.fill(" notes ")
+  await expect(panel.getByRole("alert")).toBeVisible()
+  await panel.getByRole("button", { name: "Retry" }).click()
+  await expect(panel.getByText("notes-2.md", { exact: true })).toBeVisible()
+  await panel.getByRole("button", { name: "Refresh files" }).click()
+  await expect(panel.getByText("notes-3.md", { exact: true })).toBeVisible()
+  await filter.press("Escape")
+  await expect(filter).toHaveValue("")
+  await expect(panel.getByText("agenda.md", { exact: true })).toBeVisible()
+  await expect(panel.getByText("notes-3.md", { exact: true })).toHaveCount(0)
+})
+
+test.describe("workspace references in the meeting composer", () => {
+  test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
+
+  for (const entry of ["Add to prompt", "tree drop", "@ suggestion"] as const) {
+    test(`${entry} preserves the URI and mention offsets through reload and send`, async ({ page }) => {
+      const { sessions, errors } = await setupSession(page)
+      const location = sessions[0].location
+      const path = "notes 会议 #?%.md"
+      const uri = "file:///C:/Work/Agent/notes%20%E4%BC%9A%E8%AE%AE%20%23%3F%25.md"
+      const text = `@${path}`
+      const data = [{ type: "file", path }]
+      await page.route("**/api/fs/list?*", (route) => route.fulfill({ json: { location, data } }))
+      await page.route("**/api/fs/find?*", (route) => route.fulfill({ json: { location, data } }))
+      await page.route("**/api/fs/read/**", (route) => route.fulfill({ body: "Meeting notes" }))
+      const panel = page.locator('[data-slot="session-file-tree"]')
+      const editor = page.getByRole("textbox", { name: "Message", exact: true })
+      await panel.getByRole("button", { name: "Refresh files" }).click()
+      const row = panel.getByRole("button", { name: path, exact: true })
+      await expect(row).toBeVisible()
+      if (entry === "Add to prompt") {
+        await row.click()
+        await page.getByRole("button", { name: entry }).click()
+        await page.getByRole("button", { name: "Back to conversation" }).click()
+      } else if (entry === "tree drop") {
+        const transfer = await page.evaluateHandle(() => new DataTransfer())
+        await row.dispatchEvent("dragstart", { dataTransfer: transfer })
+        expect(
+          await transfer.evaluate((data) => Array.from(data.types).map((type) => [type, data.getData(type)])),
+        ).toEqual([
+          ["application/x-opencode-file", path],
+          ["text/plain", `file:${path}`],
+          ["text/uri-list", uri],
+        ])
+        await editor.dispatchEvent("drop", { dataTransfer: transfer })
+        await transfer.dispose()
+      } else {
+        await editor.fill("@notes")
+        await page.getByRole("listbox", { name: "Context" }).getByRole("option", { name: path, exact: true }).click()
+      }
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (key) => JSON.parse(localStorage.getItem(key) ?? "{}").references,
+            config.storageKeys.promptDraft,
+          ),
+        )
+        .toMatchObject([{ type: "file", path, url: uri, content: text, start: 0, end: text.length }])
+      await page.reload()
+      await expect(editor.locator('[data-mention="file"]')).toHaveText(text)
+      await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
+      await page.route("**/api/session/ses_0/prompt", (route) => {
+        const input = route.request().postDataJSON()
+        return route.fulfill({
+          json: {
+            data: {
+              id: input.id,
+              sessionID: "ses_0",
+              type: "user",
+              delivery: "steer",
+              payload: { text: input.text, files: input.files },
+              time: { created: 5 },
+            },
+          },
+        })
+      })
+      const sent = page.waitForRequest("**/api/session/ses_0/prompt")
+      await page.getByRole("button", { name: "Send", exact: true }).click()
+      expect((await sent).postDataJSON()).toMatchObject({
+        text,
+        files: [{ uri, name: path, mention: { text, start: 0, end: text.length } }],
+      })
+      expect(errors).toEqual([])
+    })
+  }
+})
 
 test("browses and previews workspace files without persisting a new session", async ({ page }) => {
   const requests: string[] = []

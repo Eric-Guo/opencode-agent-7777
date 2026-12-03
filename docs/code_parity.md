@@ -167,6 +167,12 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
 
 ### Meeting features
 
+The file panel and composer each own an instance of the local workspace file-search controller. The panel requests
+up to 200 files and reruns its filter on workspace changes, refresh and Retry. Composer mentions request up to
+50 files and directories. The same search machine handles results, errors and superseded reads for both.
+Tree drops, **Add to prompt**, and file suggestions use `composer/file-reference.ts` to build their mentions.
+Workspace URI encoding, including the tree's drag payload, uses the public `@opencode/util/path` encoder.
+
 Workspace directory listings follow the local `workspaces/files/{tree-machine,tree-store}.ts` boundary. The machine
 keeps the last listing during refresh and removes descendants when a directory disappears or becomes a file. The store
 shares active reads and coalesces forced refreshes. Changing workspace or pruning a directory aborts its pending reads

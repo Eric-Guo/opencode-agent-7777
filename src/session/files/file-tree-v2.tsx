@@ -6,7 +6,8 @@ import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import type { FileNode } from "@/runtime/server/types"
 import { Icon } from "@opencode/ui/icon"
-import { pathToFileUrl, withFileDragImage, type Kind } from "@/session/files/file-tree"
+import { withFileDragImage, type Kind } from "@/session/files/file-tree"
+import { pathToFileUrl } from "@/workspaces/files/path"
 import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import {
   buildFileTreeV2Model,
