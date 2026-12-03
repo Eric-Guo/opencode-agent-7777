@@ -4,6 +4,7 @@ export type HomeSessionPageQuery = { cursor?: string; search?: string; knownIDs?
 
 export function createHomeSessionSearchPage(scope: { sessionID: string }, input: HomeSessionPageQuery) {
   const query = input.search?.trim().toLocaleLowerCase() ?? ""
+  const exactID = query.replace(/^@session:/, "")
   const seen = new Set(input.knownIDs)
   const visited = new Set<string>()
   const items: RecentChat[] = []
@@ -14,7 +15,7 @@ export function createHomeSessionSearchPage(scope: { sessionID: string }, input:
     accept(page: RecentPage) {
       for (const row of page.items) {
         if (row.id === scope.sessionID || seen.has(row.id)) continue
-        if (query && !row.title.toLocaleLowerCase().includes(query) && row.id !== query) continue
+        if (query && !row.title.toLocaleLowerCase().includes(query) && row.id !== exactID) continue
         seen.add(row.id)
         items.push(row)
       }

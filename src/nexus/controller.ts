@@ -130,7 +130,7 @@ export function createChatController(
   let modeRead = 0
   let choicesRead: AbortController | undefined
   let selectionReads = new AbortController()
-  let transcriptParent: string | undefined
+  let transcript: { parent?: string } | undefined
   let modelEdited = false
   let runnerEdited = false
   let version = 0
@@ -225,7 +225,13 @@ export function createChatController(
       try {
         do {
           dirty = false
-          const target = path() + (transcriptParent ? "?parent=" + encodeURIComponent(transcriptParent) : "")
+          const target =
+            path() +
+            (transcript?.parent
+              ? "?parent=" + encodeURIComponent(transcript.parent)
+              : transcript
+                ? "?view=transcript"
+                : "")
           const data = await api<Snapshot>(target, s.connection!.scope, undefined, selectionReads.signal)
           if (owner !== version) return
           if (s.snapshot.expanded) {
@@ -250,7 +256,7 @@ export function createChatController(
             poll = undefined
             source?.close()
             source = undefined
-            if (transcriptParent) selectionReads.abort()
+            if (transcript) selectionReads.abort()
           }
 
           fail(err)
@@ -279,7 +285,8 @@ export function createChatController(
     })
     if (!id) return
     const query = new URLSearchParams({ scope: s.connection!.scope })
-    if (transcriptParent) query.set("parent", transcriptParent)
+    if (transcript?.parent) query.set("parent", transcript.parent)
+    else if (transcript) query.set("view", "transcript")
     const events = openEvents(root + path() + "/stream?" + query)
     source = events
     streamReady = new Promise<void>((resolve) => {
@@ -435,7 +442,7 @@ export function createChatController(
   }
 
   const manageable = () =>
-    !transcriptParent &&
+    !transcript &&
     !!s.connection &&
     !s.accessDenied &&
     (!s.id || s.hydrated) &&
@@ -445,7 +452,7 @@ export function createChatController(
   const writable = () => manageable() && !s.snapshot.detail?.archived
 
   const stoppable = () =>
-    !!s.connection && !s.accessDenied && !!s.id && s.hydrated && s.snapshot.detail?.writable !== false
+    !transcript && !!s.connection && !s.accessDenied && !!s.id && s.hydrated && s.snapshot.detail?.writable !== false
   const modes = () => {
     const defaults = s.choices?.modes
     if (!defaults?.available) return null
@@ -665,8 +672,8 @@ export function createChatController(
     s,
     connect,
     selectionSignal: () => selectionReads.signal,
-    observeChild(connection: Connection, parentID: string, id: string) {
-      transcriptParent = parentID
+    observeTranscript(connection: Connection, id: string, parent?: string) {
+      transcript = { parent }
       set("connection", connection)
       follow(id)
     },

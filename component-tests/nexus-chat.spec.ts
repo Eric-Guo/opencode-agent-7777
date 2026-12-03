@@ -701,6 +701,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
     "New session",
     "View context usage",
     "Recent sessions",
+    "Session history",
     "Memory bindings",
     "Conversation preferences",
     "EN",
@@ -1622,7 +1623,7 @@ test("structured question drafts survive read-only refresh and a refused answer"
     const path = new URL(route.request().url()).pathname
     const json = (body: unknown) => route.fulfill({ json: body })
     if (path.endsWith("/connection"))
-      return json({ scope: "fixture", user: "Human", workspace: "Shared", agent: "OpenCode", model: "m", runner: "r" })
+      return json({ scope: JSON.stringify(["user", "agent", "shared"]), user: "Human", workspace: "Shared", agent: "OpenCode", model: "m", runner: "r" })
     if (path.endsWith("/choices")) return json({ models: ["m"], runners: [], approvals: ["ask"] })
     if (path.endsWith("/decisions")) {
       answers.push(route.request().postDataJSON())
@@ -1675,9 +1676,20 @@ test("structured question drafts survive read-only refresh and a refused answer"
   await notes.fill("First")
   await notes.press("Enter")
   await notes.pressSequentially("second")
-  await form.getByLabel("Approved").selectOption("false")
+  await form.getByLabel("Approved").press("2")
+  await expect(form.getByLabel("Approved")).toHaveValue("false")
   await form.getByLabel("Count").fill("0")
   await form.getByRole("combobox", { name: "Choice", exact: true }).selectOption({ index: 1 })
+  await form.getByRole("button", { name: "Collapse question" }).click()
+  await expect(notes).toBeHidden()
+  await form.getByRole("button", { name: "Expand question" }).click()
+  await expect(notes).toHaveValue("First\nsecond")
+  await page.getByRole("button", { name: "New session" }).click()
+  await expect(form).toBeHidden()
+  await page.goBack()
+  await expect(notes).toHaveValue("First\nsecond")
+  await expect(form.getByLabel("Approved")).toHaveValue("false")
+  await expect(form.getByLabel("Count")).toHaveValue("0")
   state.writable = false
   await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
   await expect(notes).toBeDisabled()
