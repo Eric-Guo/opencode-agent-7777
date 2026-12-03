@@ -11,7 +11,7 @@ import { useSettings } from "../settings/model"
 import { chatPath, DetailRead, Disclosure } from "./detail-read"
 import { FileRow } from "./output-files"
 import type { ChatController } from "./controller"
-import { SubagentTranscriptButton } from "../shell/routes/subagent-transcript"
+import { TranscriptButton } from "../shell/routes/session-transcript"
 import type { Related, RunView, TaskView, Rounds } from "./inspection"
 
 function Task(p: { chat: ChatController; run: string; task: string; name: string; defaultOpen?: boolean }) {
@@ -39,7 +39,7 @@ function Task(p: { chat: ChatController; run: string; task: string; name: string
                 values={{ task: data(), target: { run: p.run, task: p.task }, conversation: p.chat.s.id }}
               />
             </Show>
-            <Show when={data().child}>{(id) => <SubagentTranscriptButton chat={p.chat} child={id()} />}</Show>
+            <Show when={data().child}>{(id) => <TranscriptButton chat={p.chat} id={id()} child />}</Show>
             <Show when={data().prompt}>
               <Markdown text={data().prompt!} />
             </Show>
@@ -204,10 +204,17 @@ function RelatedPage(p: { chat: ChatController; kind: "children" | "links"; afte
               const item = () => page().items.find((i) => i.id === id)!
               return (
                 <div class="chat-row">
-                  <Show when={p.kind === "children"} fallback={<span>{item().name}</span>}>
-                    <SubagentTranscriptButton chat={c} child={id}>
+                  <Show
+                    when={p.kind === "children"}
+                    fallback={
+                      <TranscriptButton chat={c} id={item().name}>
+                        {item().name}
+                      </TranscriptButton>
+                    }
+                  >
+                    <TranscriptButton chat={c} id={id} child>
                       {item().name + " · " + lang.t(item().busy ? "chat.running" : "chat.idle")}
-                    </SubagentTranscriptButton>
+                    </TranscriptButton>
                   </Show>
                   <Show when={p.kind === "children"}>
                     <Button

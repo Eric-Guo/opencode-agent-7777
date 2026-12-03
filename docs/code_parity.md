@@ -112,11 +112,13 @@ parent-package edits, app-source imports or new shared exports.
 - The runtime/cache lifecycle documented in README: nine-dialog hydration, snapshot retention and receipt acknowledgement.
 - Persisted formats, inline URLs, comments, undo/redo, request routing and suggestion filtering, keys and sizing.
   Queue undo preserves unrepresentable context and merges the latest draft only after cancellation.
-  Question state stays local without the main app's global draft cache, collapse controls or global shortcuts.
+  Nexus question drafts are scoped to the connection, conversation, run and task. The decision dock owns collapse
+  and keyboard handling for typed fields.
 - Scroll pause/resume; source model defaults, visibility and scoped choices; review lifecycle,
   three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue editing/reordering, credentials, staged/history/comment review, docking, terminal, summary panels,
+The history range displays recorded answer patches and supports follow-up line comments.
+Queue editing/reordering, credentials, staged-only review, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 

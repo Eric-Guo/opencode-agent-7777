@@ -1,4 +1,5 @@
 import { Icon } from "@opencode/ui/icon"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { Menu } from "@opencode/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "../model"
@@ -8,8 +9,7 @@ export function SettingsGeneral() {
   const language = useLanguage()
   const settings = useSettings()
   const title = () => language.t("settings.general.title")
-  const keybind = () =>
-    typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform) ? "⌘↵" : "Ctrl+Enter"
+  const keybind = () => (usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter")
   return (
     <Menu gutter={4} placement="bottom-end" modal={false}>
       <Menu.Trigger

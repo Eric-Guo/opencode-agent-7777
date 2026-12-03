@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { IncomingMessage } from "node:http"
 import { localRequest } from "./middleware"
 import { grantSite, resolveDecision, snapshot, type Backend } from "./nexus"
-import { answerFields } from "../src/nexus/decision"
+import { answerFields } from "../src/nexus/decision-fields"
 
 test("only the active loopback origin may post commands", () => {
   const req = (origin?: string, host = "localhost:4777", remoteAddress = "127.0.0.1", method = "POST") =>
@@ -201,4 +201,37 @@ test("snapshots ignore canceled replacements but retain unresolved run failures"
   run.status = "failed"
   run.failure_reason = "Model failed"
   expect((await snapshot(backend, "chat")).problem).toBe("Model failed")
+})
+
+test("reference transcripts read only visible workspace history and reject an archived target before reading turns", async () => {
+  const info = {
+    public_id: "peer",
+    workspace_public_id: "workspace",
+    answering_user_public_id: "agent",
+    archived_at: null as string | null,
+    metadata: {},
+    access: { default: "full" },
+  }
+  let reads = 0
+  const backend = {
+    workspaceID: "workspace",
+    agentID: "agent",
+    workspace: {
+      conversation: () => ({
+        fetch: async () => info,
+        turns: {
+          list: async () => {
+            reads++
+            return { items: [], before_position: null }
+          },
+        },
+      }),
+    },
+  } as unknown as Backend
+  expect(await snapshot(backend, "peer", undefined, true)).toMatchObject({ turns: [], decisions: [], pending: [] })
+  info.archived_at = "2026-12-01"
+  await expect(snapshot(backend, "peer", undefined, true)).rejects.toThrow("unavailable")
+  info.workspace_public_id = "other"
+  await expect(snapshot(backend, "peer", undefined, true)).rejects.toThrow("outside the selected Nexus workspace")
+  expect(reads).toBe(1)
 })

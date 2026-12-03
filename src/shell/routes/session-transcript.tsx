@@ -11,20 +11,27 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { SessionUIProvider } from "./session-ui-provider"
 
-export function SubagentTranscriptButton(props: { chat: ChatController; child: string; children?: JSX.Element }) {
+export function TranscriptButton(props: {
+  chat: ChatController
+  id: string
+  child?: boolean
+  ancestors?: readonly string[]
+  children?: JSX.Element
+}) {
   const dialog = useDialog()
   const language = useLanguage()
   function open() {
     const parent = props.chat
     const connection = parent.s.connection
-    const childID = props.child
+    const targetID = props.id
     const parentID = parent.s.id
     const signal = parent.selectionSignal()
     if (
       !connection ||
       !parentID ||
-      !childID ||
-      parentID === childID ||
+      !targetID ||
+      parentID === targetID ||
+      props.ancestors?.includes(targetID) ||
       parent.s.accessDenied ||
       signal.aborted ||
       dialog.closing
@@ -32,28 +39,34 @@ export function SubagentTranscriptButton(props: { chat: ChatController; child: s
       return
     const id = uuid()
     const close = () => dialog.close(id)
-    const child = createChatController()
+    const viewer = createChatController()
     signal.addEventListener("abort", close, { once: true })
     void dialog.push(
       () => {
-        child.observeChild(connection, parentID, childID)
+        viewer.observeTranscript(connection, targetID, props.child ? parentID : undefined)
         createEffect(() => {
           if (parent.s.accessDenied) close()
         })
-        return <SubagentTranscript chat={child} />
+        return (
+          <SessionTranscript chat={viewer} child={props.child} ancestors={[...(props.ancestors ?? []), parentID]} />
+        )
       },
       () => {
         signal.removeEventListener("abort", close)
-        child.close()
+        viewer.close()
       },
       id,
       signal,
     )
   }
-  return <Button onClick={open}>{props.children ?? language.t("session.child.transcript")}</Button>
+  return (
+    <Button onClick={open}>
+      {props.children ?? language.t(props.child ? "session.child.transcript" : "session.reference.transcript")}
+    </Button>
+  )
 }
 
-function SubagentTranscript(props: { chat: ChatController }) {
+function SessionTranscript(props: { chat: ChatController; child?: boolean; ancestors: string[] }) {
   const chat = props.chat
   const s = chat.s
   const language = useLanguage()
@@ -62,14 +75,16 @@ function SubagentTranscript(props: { chat: ChatController }) {
     <Dialog containerClass="!h-[min(80vh,900px)] !w-[min(calc(100vw_-_16px),960px)]">
       <DialogHeader>
         <DialogTitleGroup
-          title={language.t("session.child.transcript")}
+          title={language.t(props.child ? "session.child.transcript" : "session.reference.transcript")}
           description={s.hydrated ? s.snapshot.detail?.title : undefined}
         />
       </DialogHeader>
       <DialogBody class="min-h-0 flex-1 overflow-auto">
         <Switch>
           <Match when={s.accessDenied}>
-            <p role="status">{language.t("session.child.unavailable")}</p>
+            <p role="status">
+              {language.t(props.child ? "session.child.unavailable" : "session.reference.unavailable")}
+            </p>
           </Match>
           <Match when={s.error}>{(error) => <ErrorBanner error={error()} retry={() => void chat.refresh()} />}</Match>
           <Match when={!s.hydrated}>
@@ -82,7 +97,7 @@ function SubagentTranscript(props: { chat: ChatController }) {
                   directory=""
                   data={{ session: [], session_status: { [s.id]: doc().status }, session_diff: {} }}
                 >
-                  <ChatTranscript chat={chat} document={doc()} />
+                  <ChatTranscript chat={chat} document={doc()} ancestors={props.ancestors} />
                 </SessionUIProvider>
               </ModuleContext.Provider>
             </Show>
