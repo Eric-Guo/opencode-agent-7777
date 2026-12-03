@@ -1,8 +1,12 @@
 import { encodeFilePath } from "@opencode/util/path"
 
+export function pathToFileUrl(path: string) {
+  return `file://${encodeFilePath(path)}`
+}
+
 export function fileUrl(directory: string, path: string) {
   const absolute = path.startsWith("/") || path.startsWith("\\\\") || /^[A-Za-z]:([\\/]|$)/.test(path)
-  return `file://${encodeFilePath(absolute ? path : `${directory.replace(/[\\/]+$/, "")}/${path}`)}`
+  return pathToFileUrl(absolute ? path : `${directory.replace(/[\\/]+$/, "")}/${path}`)
 }
 
 // Markdown supplies decoded paths. Encode before URL normalization so #, ? and % stay in the filename.
