@@ -49,6 +49,7 @@ export const Question = {
                 { key: "notes", question: "Any notes?", options: [] },
               ]}
               progress={(current, total) => `${current} of ${total} questions`}
+              toggleLabel={(collapsed) => (collapsed ? "Expand question" : "Collapse question")}
               responding={state.responding}
               onReply={(answer) => setState("result", JSON.stringify(answer))}
               onReject={() => setState("dismissed", (count) => count + 1)}

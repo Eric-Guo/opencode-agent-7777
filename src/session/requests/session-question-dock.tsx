@@ -31,6 +31,7 @@ export function SessionQuestionDock(props: {
         questions={questions()}
         responding={props.responding}
         progress={(current, total) => language.t("session.question.progress", { current, total })}
+        toggleLabel={(collapsed) => language.t(collapsed ? "session.question.restore" : "session.question.minimize")}
         onReply={props.onReply}
         onReject={props.onReject}
       />

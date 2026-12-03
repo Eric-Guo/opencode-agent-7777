@@ -97,6 +97,7 @@ Question requests follow the main app’s `session/requests/question-machine.ts`
 machine tracks option picks and custom text independently, preserves their selection order, and constructs
 scalar or multiselect replies. The request-owned `question-state.ts` runs focus and reply effects, and
 `question-keys.ts` maps compact keyboard shortcuts. Checked options survive edits to matching custom text.
+The local question prompt can collapse to its current question and step count while retaining in-progress answers.
 MCP input requests follow the local `session/requests/{elicitation-machine,elicitation-controller}.ts` boundary.
 The pure module evaluates conditions against preceding visible answers and checks required fields and selection
 counts. The controller retains edits by request identity. The dock uses the public `DockPrompt` shell and form
@@ -355,7 +356,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
 - Nine-dialog hydration and snapshot retention stay local to the runtime. The receipt cache preserves compact queue ordering and acknowledgement timing.
 - Compact draft formats (including inline URLs), comments, undo/redo, request routing and suggestion filtering, keys and sizing.
   Queue undo preserves unrepresentable context and merges the latest draft only after cancellation.
-  Question state stays local without the main app's global draft cache, collapse controls or global shortcuts.
+  Question drafts and shortcuts stay scoped to the mounted request.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
 Queue editing/reordering, credentials, staged/history review, docking, terminal, summary panels,
@@ -366,6 +367,12 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Question prompt collapse (2026-12-03). The browser fixture retained a checked option and multiline custom answer
+across keyboard collapse and expansion, submitted the expected reply, and opened the next request expanded.
+The production language fixture switched from English to Chinese with the question collapsed and restored its draft.
+All 750 Bun tests and 127 browser tests passed, along with typecheck and the standalone and shared builds.
+Both builds' source maps contained zero app or desktop modules. Logs are in `node_modules/.cache/question-collapse/`.
 
 VCS review comments (2026-12-03). The working-tree fixture reproduced a line click that opened no comment editor.
 The updated production fixture added three comments on the same path from different comparisons, including a deleted

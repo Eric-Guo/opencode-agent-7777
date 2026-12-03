@@ -108,6 +108,8 @@ export const dict = {
   "context.rawMessages": "原始消息",
   "context.noMessages": "没有已加载的消息。",
   "session.question.progress": "{{current}}/{{total}} 个问题",
+  "session.question.minimize": "收起问题",
+  "session.question.restore": "展开问题",
   "session.elicitation.directory": "目录级请求 · {{directory}}",
   "session.elicitation.subagent": "子代理 · {{title}}",
   "session.elicitation.selectPlaceholder": "选择一个选项",

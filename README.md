@@ -548,13 +548,15 @@ policy into the shared `session-ui` rendering library.
 The question and permission docks adapt package-local `question-prompt.tsx` and `permission-prompt.tsx` widgets
 under `src/session/requests/`. These widgets own answer selection, custom text, progress navigation, keyboard focus,
 pending controls and permission decisions. Only the existing `@opencode/session-ui/dock-prompt` shell and styles
-are shared. The main app keeps its own prompt implementations, including its question draft cache, collapse controls,
+are shared. The main app keeps its own prompt implementations, including its question draft cache,
 global shortcuts and viewport sizing. Compact widgets are not exported by `session-ui` or consumed by the main app.
 `question-machine.ts` owns answer edits, progress navigation, and reply construction. Each mounted request has
 its own state through `question-state.ts`. A custom answer has its own place in selection order. Editing, clearing,
 or disabling it preserves explicitly checked options, even when their values match the typed text. The reply
 includes matching values once. The editor retains the original text, including whitespace and newlines.
-`question-keys.ts` maps compact shortcuts to actions. `question-prompt.tsx` owns DOM focus and textarea sizing.
+`question-keys.ts` maps compact shortcuts to actions. `question-prompt.tsx` owns DOM focus, textarea sizing
+and the question collapse control. A collapsed request shows the current question and progress. Expanding it
+restores the same step, selections and custom editor. Each new request starts expanded.
 The `session-question-dock.tsx` and `session-permission-dock.tsx` boundaries retain form-field filtering, label
 fallbacks, compact translations and the existing callbacks. Each request mounts a fresh question widget.
 Scalar/multiselect payloads, unanswered-field omission, custom-answer trimming and deduplication, Escape and

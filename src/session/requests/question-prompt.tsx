@@ -1,7 +1,8 @@
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
-import { For, Show, onCleanup, type Component } from "solid-js"
+import { For, Show, createSignal, createUniqueId, onCleanup, type Component } from "solid-js"
 import { useI18n } from "@opencode/ui/context/i18n"
 
 import { questionKey } from "./question-keys"
@@ -13,6 +14,7 @@ export type QuestionPromptProps = {
   questions: readonly QuestionPromptQuestion[]
   responding: boolean
   progress: (current: number, total: number) => string
+  toggleLabel: (collapsed: boolean) => string
   onReply: (answer: Record<string, string | string[]>) => void
   onReject: () => void
 }
@@ -65,6 +67,8 @@ function Option(props: {
 // Mount a new prompt for each request so answers and focus belong to that request.
 export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
   const i18n = useI18n()
+  const [collapsed, setCollapsed] = createSignal(false)
+  const optionsID = createUniqueId()
 
   let customRef: HTMLButtonElement | undefined
   const optsRef: HTMLButtonElement[] = []
@@ -107,7 +111,8 @@ export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
       case "dismiss":
         return props.onReject()
       case "advance":
-        return model.next()
+        if (!collapsed()) model.next()
+        return
       case "commit":
       case "close-custom":
         return model.closeCustom()
@@ -142,26 +147,41 @@ export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
       onKeyDown={nav}
       header={
         <>
-          <div data-slot="question-header-title">{summary()}</div>
-          <div data-slot="question-header-actions">
-            <Show when={model.total() > 1}>
-              <div data-slot="question-progress">
-                <For each={props.questions}>
-                  {(_, i) => (
-                    <button
-                      type="button"
-                      data-slot="question-progress-segment"
-                      data-active={i() === model.state.tab}
-                      data-answered={model.answered(i())}
-                      disabled={sending()}
-                      onClick={() => model.jump(i())}
-                      aria-label={`${i18n.t("ui.tool.questions")} ${i() + 1}`}
-                    />
-                  )}
-                </For>
-              </div>
-            </Show>
+          <div data-slot="question-header-top">
+            <div data-slot="question-header-title">{summary()}</div>
+            <IconButton
+              data-slot="question-toggle"
+              variant="ghost"
+              size="small"
+              icon={<Icon name="chevron-down" size="small" classList={{ "rotate-180": !collapsed() }} />}
+              aria-label={props.toggleLabel(collapsed())}
+              title={props.toggleLabel(collapsed())}
+              aria-controls={optionsID}
+              aria-expanded={!collapsed()}
+              disabled={sending()}
+              onClick={() => setCollapsed((value) => !value)}
+            />
           </div>
+          <Show when={model.total() > 1}>
+            <div data-slot="question-progress" class="flex-wrap">
+              <For each={props.questions}>
+                {(_, i) => (
+                  <button
+                    type="button"
+                    data-slot="question-progress-segment"
+                    data-active={i() === model.state.tab}
+                    data-answered={model.answered(i())}
+                    disabled={sending()}
+                    onClick={() => model.jump(i())}
+                    aria-label={`${i18n.t("ui.tool.questions")} ${i() + 1}`}
+                    aria-current={i() === model.state.tab ? "step" : undefined}
+                  >
+                    <span data-slot="question-progress-bar" aria-hidden="true" />
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </>
       }
       footer={
@@ -192,7 +212,7 @@ export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
       <Show when={model.multiple()} fallback={<div data-slot="question-hint">{i18n.t("ui.question.singleHint")}</div>}>
         <div data-slot="question-hint">{i18n.t("ui.question.multiHint")}</div>
       </Show>
-      <div data-slot="question-options">
+      <div data-slot="question-options" id={optionsID}>
         <For each={model.options()}>
           {(opt, i) => (
             <Option

@@ -110,6 +110,8 @@ export const dict = {
   "context.rawMessages": "Raw messages",
   "context.noMessages": "No messages are loaded.",
   "session.question.progress": "{{current}} of {{total}} questions",
+  "session.question.minimize": "Collapse question",
+  "session.question.restore": "Expand question",
   "session.elicitation.directory": "Directory-wide request · {{directory}}",
   "session.elicitation.subagent": "Subagent · {{title}}",
   "session.elicitation.selectPlaceholder": "Select an option",
