@@ -1,58 +1,11 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
-import { Timeline } from "@opencode/session-ui/timeline/projection"
 import { Button } from "@opencode/ui/button"
-import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
+import { quotePosition } from "@/composer/quote-position"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ComposerCardTarget } from "@/composer/types"
-
-const answerBody =
-  '[data-slot="session-turn-assistant-content"] [data-component="text-part"] > [data-slot="text-part-body"]'
-const controls = 'button, input, textarea, select, [role="button"], [data-component="markdown-echarts"]'
-
-function elementOf(node: Node) {
-  return node instanceof Element ? node : node.parentElement
-}
-
-function answerSelection(root: HTMLElement, messages: readonly SessionMessageInfo[]) {
-  const selection = root.ownerDocument.getSelection()
-  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return
-  const range = selection.getRangeAt(0)
-  const first = elementOf(range.startContainer)?.closest(answerBody)
-  const last = elementOf(range.endContainer)?.closest(answerBody)
-  if (!first || !last || !root.contains(first) || !root.contains(last)) return
-  if (elementOf(range.startContainer)?.closest(controls) || elementOf(range.endContainer)?.closest(controls)) return
-  const body = first === last ? first : elementOf(range.commonAncestorContainer)
-  if (!body) return
-  if (first !== last) {
-    // Two adjacent Markdown parts can belong to one answer. The shared projection owns their IDs.
-    const partID = (element: Element) => element.closest<HTMLElement>("[data-timeline-part-id]")?.dataset.timelinePartId
-    const start = partID(first)
-    const end = partID(last)
-    if (
-      !start ||
-      !end ||
-      !messages.some(
-        (message) =>
-          message.type === "assistant" &&
-          Timeline.resolveContent(message, start)?.type === "text" &&
-          Timeline.resolveContent(message, end)?.type === "text",
-      )
-    )
-      return
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-    walker.currentNode = range.startContainer
-    for (let node = walker.nextNode(); node && range.intersectsNode(node); node = walker.nextNode()) {
-      if (node.textContent?.trim() && !elementOf(node)?.closest(answerBody)) return
-      if (node === range.endContainer) break
-    }
-  }
-  for (const control of body.querySelectorAll(controls)) {
-    if (range.intersectsNode(control)) return
-  }
-  const text = selection.toString()
-  if (!text.trim()) return
-  return { text, body, range: range.cloneRange() }
-}
+import { IDLE_QUOTE, transitionQuote, type QuoteEvent, type QuoteState } from "./quote-machine"
+import { answerSelection, hasQuoteSource, sameRange, type AnswerSelection } from "./quote-text"
 
 export function TimelineQuote(props: {
   root: HTMLElement
@@ -60,56 +13,82 @@ export function TimelineQuote(props: {
   target: ComposerCardTarget
 }) {
   const language = useLanguage()
-  const [quote, setQuote] = createSignal<
-    NonNullable<ReturnType<typeof answerSelection>> & { left: number; top: number }
-  >()
+  const [state, setState] = createSignal<QuoteState>(IDLE_QUOTE)
+  const position = () => {
+    const current = state()
+    return current.status === "selected" ? current.position : undefined
+  }
+  const dispatch = (event: QuoteEvent) => setState((current) => transitionQuote(current, event))
+  const clear = () => dispatch({ type: "clear" })
   let button: HTMLButtonElement | undefined
-  const dismiss = () => setQuote(undefined)
+
+  // Only watch the rendered source while a selection is retained. Focusing the button
+  // can move the native selection, so its change event alone cannot report a removed answer.
+  const hasSelection = createMemo(() => state().status !== "idle")
+  createEffect(() => {
+    if (!hasSelection()) return
+    const observer = new MutationObserver(() => {
+      const current = state()
+      if (current.status !== "idle" && !hasQuoteSource(props.root, current.quote)) clear()
+    })
+    observer.observe(props.root, { childList: true, characterData: true, subtree: true })
+    onCleanup(() => observer.disconnect())
+  })
+
   onMount(() => {
     const root = props.root
     const doc = root.ownerDocument
+    const view = doc.defaultView!
+    const viewport = root.closest('[data-slot="session-message-scroller"]')
     const controller = new AbortController()
     const options = { signal: controller.signal }
+    const measure = (quote: AnswerSelection) => {
+      const position = quotePosition(
+        quote.range.getBoundingClientRect(),
+        viewport?.getBoundingClientRect(),
+        view.innerWidth,
+        view.innerHeight,
+      )
+      dispatch({ type: "measured", quote, position })
+    }
     const read = () => {
-      if (button && doc.activeElement === button) return
+      const current = state()
+      if (current.status === "selected" && doc.activeElement === button && doc.getSelection()?.isCollapsed) return
       const selected = answerSelection(root, props.messages)
-      if (!selected) return dismiss()
-      const rect = selected.range.getBoundingClientRect()
-      const viewport = root.closest('[data-slot="session-message-scroller"]')?.getBoundingClientRect()
-      const top = Math.max(4, viewport?.top ?? 0)
-      const bottom = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight)
-      if (rect.bottom <= top || rect.top >= bottom) return dismiss()
-      setQuote({
-        ...selected,
-        left: Math.max(90, Math.min(window.innerWidth - 90, rect.left + rect.width / 2)),
-        top: Math.min(bottom - 34, Math.max(top, rect.top - 34)),
-      })
+      if (selected) measure(selected)
+      else clear()
+    }
+    const reposition = () => {
+      const current = state()
+      if (current.status !== "selected") return
+      if (hasQuoteSource(root, current.quote)) measure(current.quote)
+      else clear()
     }
     doc.addEventListener("selectionchange", read, options)
-    const reposition = () => {
-      if (quote()) read()
-    }
-    doc.addEventListener("scroll", reposition, { ...options, capture: true })
-    window.addEventListener("resize", reposition, options)
+    doc.addEventListener("scroll", reposition, { ...options, capture: true, passive: true })
+    view.addEventListener("resize", reposition, options)
     doc.addEventListener(
       "pointerdown",
       (event) => {
-        if (event.target instanceof Node && !root.contains(event.target)) dismiss()
+        // Browsers can coalesce the clear and the next drag into one selectionchange.
+        if (state().status === "dismissed" && doc.getSelection()?.isCollapsed) clear()
+        else if (event.target instanceof Node && !root.contains(event.target)) dispatch({ type: "dismiss" })
       },
       options,
     )
     doc.addEventListener(
       "keydown",
       (event) => {
-        if (!quote() || event.defaultPrevented) return
+        if (event.defaultPrevented || state().status !== "selected") return
         if (event.key === "Escape") {
-          if (doc.activeElement === button)
-            root.closest<HTMLElement>("[data-scrollable]")?.focus({ preventScroll: true })
-          dismiss()
+          const focused = doc.activeElement === button
+          dispatch({ type: "dismiss" })
+          if (focused) root.closest<HTMLElement>("[data-scrollable]")?.focus({ preventScroll: true })
         }
         if (
           event.key === "Tab" &&
           !event.shiftKey &&
+          position() &&
           doc.activeElement !== button &&
           (doc.activeElement === doc.body || root.contains(doc.activeElement) || doc.activeElement?.contains(root))
         ) {
@@ -119,22 +98,32 @@ export function TimelineQuote(props: {
       },
       options,
     )
-    onCleanup(() => controller.abort())
+    onCleanup(() => {
+      controller.abort()
+      clear()
+    })
   })
 
   function add() {
-    const selected = quote()
-    if (!selected || !props.root.contains(selected.body)) return dismiss()
-    if (props.target.add({ type: "quote", text: selected.text })) {
-      props.root.ownerDocument.getSelection()?.removeAllRanges()
+    const current = state()
+    if (current.status !== "selected" || !current.position) return
+    const doc = props.root.ownerDocument
+    const selection = doc.getSelection()
+    const matches =
+      selection?.rangeCount && !selection.isCollapsed
+        ? sameRange(current.quote.source, selection.getRangeAt(0)) && selection.toString() === current.quote.text
+        : doc.activeElement === button
+    if (!matches || !hasQuoteSource(props.root, current.quote)) return clear()
+    if (props.target.add({ type: "quote", text: current.quote.text })) {
+      selection?.removeAllRanges()
       props.target.focus()
     }
-    dismiss()
+    clear()
   }
 
   return (
-    <Show when={quote()}>
-      {(selected) => (
+    <Show when={position()}>
+      {(place) => (
         <Button
           ref={button}
           type="button"
@@ -142,7 +131,7 @@ export function TimelineQuote(props: {
           size="small"
           icon="outline-quote"
           class="fixed z-20 -translate-x-1/2 shadow-md"
-          style={{ left: selected().left + "px", top: selected().top + "px" }}
+          style={{ left: place().left + "px", top: place().top + "px" }}
           onMouseDown={(event: MouseEvent) => event.preventDefault()}
           onClick={add}
         >
