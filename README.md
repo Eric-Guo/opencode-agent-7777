@@ -98,6 +98,22 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+Nexus question forms in `src/nexus/decision.tsx` keep the SDK's string, number, integer, boolean and choice
+fields. Collapse and expand the form using its header. Digits 1–9 select options in a focused choice field,
+Ctrl/Cmd+Enter submits, and the platform Back shortcut focuses the previous field. In-memory drafts follow the
+connection, conversation, run and task when switching chats. An accepted answer or a refreshed pending-task list
+clears a resolved draft.
+
+Nexus conversation references use public UUIDs. A bare UUID or `@session:<uuid>` in a prompt or answer
+can open a read-only transcript from the title button beside that turn. The original message keeps its text
+for copying and quoting. The viewer resolves titles through the workspace-scoped bridge and loads turns on open.
+Activity also opens linked peer transcripts and enforces the parent relationship for subagent transcripts.
+
+**Session history** uses `src/review/history-range.tsx` to select an inclusive range of visible, delivered
+prompts. It displays each retained answer variant's recorded patches separately. Line comments carry the runner,
+root, base, run, turn and variant back to the current draft. Nexus supplies recorded runner changes for this view.
+Working-tree, branch and arbitrary-commit comparisons require a separate repository comparison API.
+
 The Nexus renderer uses the compact Tailwind source exclusions from `main`. When this checkout builds
 the two sibling renderers, it applies those exclusions to both entries.
 
@@ -124,7 +140,7 @@ runs. Nexus lifecycle events invalidate the conversation snapshot. An event duri
 fresh snapshot, including approvals and questions. Deletion calls the conversation's SDK method. Child conversations open in their own scope.
 
 Spawn task details, child completion notices and the child list in Activity open a read-only transcript.
-The viewer in `src/shell/routes/subagent-transcript.tsx` reads the latest nine dialogs and follows the child's
+The viewer in `src/shell/routes/session-transcript.tsx` reads the latest nine dialogs and follows the child's
 Nexus stream. Escape returns to the originating control, including after viewing a nested child.
 The parent conversation and its draft stay open. **Open** in Activity still navigates to the child conversation.
 

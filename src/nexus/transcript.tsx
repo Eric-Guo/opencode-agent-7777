@@ -1,11 +1,12 @@
-import { For, Show, createMemo } from "solid-js"
+import { For, Show, createMemo, onCleanup } from "solid-js"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { MarkdownProvider, useMarkdown, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { artifactMime } from "@opencode/util/artifact"
 import type { SessionDocument } from "@opencode/session-ui/document"
 import { useLanguage } from "../runtime/i18n/language"
 import { useSettings } from "../settings/model"
-import { SubagentTranscriptButton } from "../shell/routes/subagent-transcript"
+import { conversationReferences, createSessionReferenceLookup } from "../shell/routes/session-reference-lookup"
+import { TranscriptButton } from "../shell/routes/session-transcript"
 import { CompactMessageTimeline } from "../session/timeline/message-timeline-compact"
 import type { ComposerCardTarget } from "../composer/types"
 import { TimelineQuote } from "../session/timeline/quote"
@@ -17,6 +18,7 @@ import type { ChatController } from "./controller"
 export function ChatTranscript(p: {
   chat: ChatController
   document: SessionDocument
+  ancestors?: readonly string[]
   cardTarget?: ComposerCardTarget
   onPointerGesture?: (target?: EventTarget | null) => void
 }) {
@@ -25,6 +27,13 @@ export function ChatTranscript(p: {
     lang = useLanguage()
   const settings = useSettings()
   const markdown = useMarkdown()
+  const lookup = createMemo(() => {
+    const scope = c.s.connection?.scope
+    if (!scope || !c.s.id || !c.s.hydrated || c.s.accessDenied) return
+    const view = new AbortController()
+    onCleanup(() => view.abort())
+    return createSessionReferenceLookup(scope, AbortSignal.any([c.selectionSignal(), view.signal]))
+  })
   // Keep the shared timeline renderer, with a local output shelf for each durable answer.
   // Use the bounded document as the source so pending messages cannot push us past nine.
   const groups = createMemo(() => {
@@ -62,6 +71,22 @@ export function ChatTranscript(p: {
               if (blob.size <= 10 * 1024 * 1024) return blob.slice(0, blob.size, type)
             }
           })
+          const references = createMemo(() => {
+            const ids = new Set<string>()
+            for (const message of messages()) {
+              if (message.type !== "user" && message.type !== "assistant") continue
+              const text =
+                message.type === "user"
+                  ? message.text
+                  : message.content
+                      .filter((part) => part.type === "text")
+                      .map((part) => part.text)
+                      .join("\n")
+              for (const id of conversationReferences(text))
+                if (id !== c.s.id && !p.ancestors?.includes(id)) ids.add(id)
+            }
+            return [...ids]
+          })
           const pending = () => c.s.snapshot.pending.find((i) => i.id === id && i.delivery)
           const active = () =>
             c.s.snapshot.detail?.active === id || turn()?.status === "running" || turn()?.status === "pending"
@@ -97,11 +122,22 @@ export function ChatTranscript(p: {
                   </Disclosure>
                 )}
               </Show>
-              <For each={turn()?.children}>
+              <For each={references()}>
+                {(id) => (
+                  <Show when={lookup()?.(id)}>
+                    {(title) => (
+                      <TranscriptButton chat={c} id={id} ancestors={p.ancestors}>
+                        @{title()}
+                      </TranscriptButton>
+                    )}
+                  </Show>
+                )}
+              </For>
+              <For each={turn()?.children?.filter((child) => !p.ancestors?.includes(child))}>
                 {(child) => (
-                  <SubagentTranscriptButton chat={c} child={child}>
+                  <TranscriptButton chat={c} id={child} child ancestors={p.ancestors}>
                     {lang.t("session.child.view", { name: child })}
-                  </SubagentTranscriptButton>
+                  </TranscriptButton>
                 )}
               </For>
               <Show when={pending()}>

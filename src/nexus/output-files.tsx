@@ -111,6 +111,7 @@ export function AnswerReview(p: {
   query: Record<string, string>
   cardTarget?: ComposerCardTarget
   valid: Accessor<boolean>
+  history?: boolean
   inline: boolean
 }) {
   const lang = useLanguage()
@@ -120,10 +121,10 @@ export function AnswerReview(p: {
     <DetailRead<Review[]>
       chat={p.chat}
       path={chatPath(p.chat, "review", p.query)}
-      timeout={{ ms: p.inline ? 15_000 : 30_000, message: lang.t("review.timeout") }}
+      timeout={{ ms: p.inline && !p.history ? 15_000 : 30_000, message: lang.t("review.timeout") }}
     >
       {(reviews) => (
-        <For each={reviews()} fallback={!p.inline && <p>{lang.t("review.empty")}</p>}>
+        <For each={reviews()} fallback={(!p.inline || p.history) && <p>{lang.t("review.empty")}</p>}>
           {(r) => (
             <section>
               <p>
@@ -132,7 +133,7 @@ export function AnswerReview(p: {
                   root: r.root,
                 })}
               </p>
-              <For each={p.chat.writable() ? r.restoreTasks : []}>
+              <For each={!p.history && p.chat.writable() ? r.restoreTasks : []}>
                 {(task) => (
                   <Button
                     type="button"

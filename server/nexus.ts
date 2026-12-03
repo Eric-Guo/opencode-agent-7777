@@ -135,15 +135,17 @@ export async function conversationOptions(b: Backend, info: Conversation): Promi
   }
 }
 
-export async function snapshot(backend: Backend, id: string, parentID?: string): Promise<Snapshot> {
+export async function snapshot(backend: Backend, id: string, parentID?: string, transcript = false): Promise<Snapshot> {
   const { chat, info } = await readChat(backend, id, parentID)
+
+  if (transcript && info.archived_at) throw new BridgeError(404, "Conversation unavailable.")
 
   // Unbounded turns.list starts at the oldest turn. A before-position window reads newest first.
   const turns = () =>
     loadTurns(
       (before_position) =>
         chat.turns.list({ before_position: before_position ?? 2_147_483_647, limit: HISTORY_PAGE_SIZE }),
-      parentID,
+      parentID ?? (transcript ? info.parent?.public_id : undefined),
     )
   const detail = {
     ...(await conversationOptions(backend, info)),
@@ -155,7 +157,7 @@ export async function snapshot(backend: Backend, id: string, parentID?: string):
     usage: info.usage_summary,
     context: info.context,
   }
-  if (parentID !== undefined) {
+  if (parentID !== undefined || transcript) {
     return { ...(await turns()), detail, busy: !!detail.active, decisions: [], pending: [], problem: null }
   }
   const [history, inputs] = await Promise.all([turns(), chat.inputs.list()])

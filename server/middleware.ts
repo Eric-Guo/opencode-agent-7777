@@ -273,9 +273,10 @@ export function middleware(
       if (!match) throw new BridgeError(404, "Unknown chat route.")
       const [, id, action] = match
       const parentID = url.searchParams.get("parent") ?? undefined
+      const transcript = url.searchParams.get("view") === "transcript"
       if (!action && req.method === "GET") {
         const [conversation, defaults] = await Promise.all([
-          snapshot(b, id!, parentID),
+          snapshot(b, id!, parentID, transcript),
           url.searchParams.get("schedule") === "defaults"
             ? manage(b, config, { action: "schedule.defaults", workspace: b.workspaceID, conversation: id })
             : undefined,
@@ -284,7 +285,10 @@ export function middleware(
         return json(res, 200, defaults ? { ...conversation, scheduleDefaults: defaults } : conversation)
       }
       const { chat, info } = await readChat(b, id!, parentID)
-      if (action === "stream" && req.method === "GET") return await stream(b, id!, res, parentID)
+      if (action === "stream" && req.method === "GET") {
+        if (transcript && info.archived_at) throw new BridgeError(404, "Conversation unavailable.")
+        return await stream(b, id!, res, parentID ?? (transcript ? info.parent?.public_id : undefined))
+      }
 
       if (req.method === "GET") {
         if (action === "export") return await exportConversation(chat, id!, res)

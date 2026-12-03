@@ -4,6 +4,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { showToast } from "@opencode/ui/toast"
+import { HistoryReviewButton } from "@/review/history"
 import { SessionHeader } from "./header/session-header"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
@@ -15,6 +16,7 @@ import { Management } from "@/management/shell"
 import { createChatController } from "@/nexus/controller"
 import { createNavigation } from "@/nexus/navigation"
 import { timeline } from "@/nexus/timeline"
+import { createQuestionDraftCache } from "./requests/question-drafts"
 import { DecisionDock } from "@/nexus/decision"
 import { useLanguage } from "@/runtime/i18n/language"
 import { isElectronUserAgent } from "@/runtime/platform/platform-bridge"
@@ -135,9 +137,14 @@ export default function SessionPage() {
         : { variant: "error", title: language.t("nexus.connectionFailed"), description: s.error },
     )
   }
+  const questions = createQuestionDraftCache()
+  const conversation = () => JSON.stringify([s.connection?.scope, s.id])
+  createEffect(() => {
+    if (s.hydrated || s.accessDenied) questions.retain(conversation(), s.accessDenied ? [] : s.snapshot.decisions)
+  })
   const decisionID = () => {
     const d = s.snapshot.decisions[0]
-    return d ? d.run + "/" + d.key : undefined
+    return d ? JSON.stringify([conversation(), d.run, d.key]) : undefined
   }
   const transcript = (
     <div class="relative isolate grid h-full min-w-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] bg-v2-background-bg-deep">
@@ -145,6 +152,11 @@ export default function SessionPage() {
         <SessionHeader
           chat={chat}
           exporter={exporter}
+          review={
+            <Show when={jumpOwner() && jumpPrompts().length}>
+              <HistoryReviewButton chat={chat} prompts={jumpPrompts()} cardTarget={cardTarget()} />
+            </Show>
+          }
           dialogCount={visiblePrompts().length}
           onJumpToMessage={jumpOwner() && jumpPrompts().length ? openJump : undefined}
           windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
@@ -235,12 +247,17 @@ export default function SessionPage() {
           </Show>
           <Show when={decisionID()} keyed>
             {(_id) => {
-              const { run, key } = s.snapshot.decisions[0]
+              const decision = s.snapshot.decisions[0]
+              const { run, key } = decision
+              const draft = questions.open(conversation(), decision)
               return (
                 <DecisionDock
                   decision={s.snapshot.decisions[0]}
+                  draft={draft}
                   sending={s.sending || !chat.writable()}
-                  reply={(response) => void chat.decide(run, key, response)}
+                  reply={async (response) => {
+                    if (await chat.decide(run, key, response)) draft.forget()
+                  }}
                 />
               )
             }}
