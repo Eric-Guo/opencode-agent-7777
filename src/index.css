@@ -64,6 +64,26 @@
   max-width: 640px;
 }
 
+#oc-agent [data-component="dock-prompt"][data-kind="question"]:has([data-slot="question-toggle"][aria-expanded="false"]) {
+  [data-slot="question-body"] {
+    gap: 4px;
+  }
+
+  [data-slot="question-progress"],
+  [data-slot="question-hint"],
+  [data-slot="question-options"],
+  [data-slot="question-footer"] {
+    display: none;
+  }
+
+  [data-slot="question-text"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+}
+
 #oc-agent .session-timeline-compact [data-slot="session-turn-message-container"] {
   padding-inline: 0;
 }

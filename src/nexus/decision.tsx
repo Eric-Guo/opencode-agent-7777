@@ -1,31 +1,23 @@
-import { For, Show, createMemo, createSignal } from "solid-js"
+import { For, Show, createMemo, createSignal, createUniqueId, onMount } from "solid-js"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
 import { Button } from "@opencode/ui/button"
-import type { JsonObject } from "@cybros/agent"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
+import { questionKey, isQuestionBackKey } from "../session/requests/question-keys"
+import { usesMacShortcuts } from "../runtime/platform/keyboard"
+import type { QuestionDraft } from "../session/requests/question-drafts"
+import { answerFields, type Field } from "./decision-fields"
 import { McpTargetDetails } from "./mcp-target"
-import { useLanguage, translateSync } from "../runtime/i18n/language"
+import { useLanguage } from "../runtime/i18n/language"
 import { PermissionPrompt } from "../session/requests/permission-prompt"
 import type { Decision, Resolution } from "./chat"
 
-type Field = { name: string; label: string; type: string; required: boolean; options?: string[] }
-export function answerFields(fields: Field[], form: FormData) {
-  const answer: JsonObject = {}
-  for (const field of fields) {
-    if (!field.required && !form.has("include:" + field.name)) continue
-    const values = form.getAll("value:" + field.name).map(String)
-    const value = values[0] ?? ""
-    if (["number", "integer"].includes(field.type)) {
-      const n = Number(value)
-      if (!value.trim() || !Number.isFinite(n) || (field.type === "integer" && !Number.isSafeInteger(n)))
-        throw new Error(translateSync("nexus.number", { field: field.label }))
-      answer[field.name] = n
-    } else if (field.type === "boolean") answer[field.name] = value === "true"
-    else if (field.type === "multichoice") answer[field.name] = values
-    else answer[field.name] = value
-  }
-  return answer
-}
-export function DecisionDock(props: { decision: Decision; sending: boolean; reply: (response: Resolution) => void }) {
+export function DecisionDock(props: {
+  decision: Decision
+  draft?: QuestionDraft
+  sending: boolean
+  reply: (response: Resolution) => void
+}) {
   const language = useLanguage()
   const d = () => props.decision
   const fields = createMemo(() => (d().fields ?? []) as unknown as Field[])
@@ -41,8 +33,26 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
   })
   const [error, setError] = createSignal("")
   let form!: HTMLFormElement
+  const [collapsed, setCollapsed] = createSignal(false)
+  const formID = createUniqueId()
+  const toggleLabel = () => language.t(collapsed() ? "session.question.restore" : "session.question.minimize")
+  onMount(() => {
+    for (const control of form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+      "input, textarea, select",
+    ) ?? [])
+      props.draft?.restore(control)
+  })
+  function save(event: Event) {
+    const control = event.target
+    if (
+      control instanceof HTMLSelectElement ||
+      control instanceof HTMLTextAreaElement ||
+      control instanceof HTMLInputElement
+    )
+      props.draft?.save(control)
+  }
   function submit() {
-    if (props.sending || !form.reportValidity()) return
+    if (props.sending || collapsed() || !form.reportValidity()) return
     const data = new FormData(form)
     try {
       const answer = fields().length ? answerFields(fields(), data) : data.getAll("reply").map(String).join("\n")
@@ -58,7 +68,43 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
       role="group"
       aria-label={d().prompt || language.t("chat.requestsHeld")}
       onKeyDown={(event) => {
-        if (props.sending || event.isComposing || event.repeat || event.defaultPrevented) return
+        if (props.sending || event.isComposing || event.keyCode === 229 || event.repeat || event.defaultPrevented)
+          return
+        if (d().kind === "ask" && !collapsed()) {
+          const target = event.target
+          const select =
+            target instanceof HTMLSelectElement
+              ? target
+              : target === event.currentTarget && !fields().length
+                ? form.querySelector("select")
+                : null
+          const choices = select ? [...select.options].filter((option) => !option.hasAttribute("data-placeholder")) : []
+          const intent = questionKey(event, {
+            zone: select ? "options" : "input",
+            editing: false,
+            choiceCount: choices.length,
+          })
+          if (intent?.type === "pick" && select) {
+            event.preventDefault()
+            const option = choices[intent.index]
+            option.selected = select.multiple ? !option.selected : true
+            select.focus()
+            props.draft?.save(select)
+            return
+          }
+          if (intent?.type === "advance") {
+            event.preventDefault()
+            return submit()
+          }
+          if (isQuestionBackKey(event, usesMacShortcuts())) {
+            const controls = [...form.querySelectorAll<HTMLElement>('[name^="value:"]:enabled')]
+            const previous = controls[controls.indexOf(target as HTMLElement) - 1]
+            if (previous) {
+              event.preventDefault()
+              previous.focus()
+            }
+          }
+        }
         if (
           d().kind === "approval" &&
           event.target === event.currentTarget &&
@@ -96,7 +142,23 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
       >
         <DockPrompt
           kind="question"
-          header={<strong>{d().prompt || language.t("nexus.question")}</strong>}
+          header={
+            <div data-slot="question-header-top">
+              <strong>{d().prompt || language.t("nexus.question")}</strong>
+              <IconButton
+                data-slot="question-toggle"
+                variant="ghost"
+                size="small"
+                icon={<Icon name="chevron-down" size="small" classList={{ "rotate-180": !collapsed() }} />}
+                aria-expanded={!collapsed()}
+                aria-controls={formID}
+                aria-label={toggleLabel()}
+                title={toggleLabel()}
+                disabled={props.sending}
+                onClick={() => setCollapsed((value) => !value)}
+              />
+            </div>
+          }
           footer={
             <Button disabled={props.sending} onClick={submit}>
               {language.t("nexus.sendAnswer")}
@@ -105,6 +167,10 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
         >
           <form
             ref={form}
+            id={formID}
+            hidden={collapsed()}
+            onInput={save}
+            onChange={save}
             onSubmit={(e) => {
               e.preventDefault()
               submit()
@@ -115,7 +181,7 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
               <For each={fields()}>
                 {(field) => {
                   const name = "value:" + field.name
-                  let group!: HTMLFieldSetElement
+                  const [included, setIncluded] = createSignal(props.draft?.included(field.name) ?? false)
                   return (
                     <div>
                       <Show when={!field.required}>
@@ -123,14 +189,13 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
                           <input
                             name={"include:" + field.name}
                             type="checkbox"
-                            onChange={(e) => {
-                              group.disabled = !e.currentTarget.checked
-                            }}
+                            checked={included()}
+                            onChange={(e) => setIncluded(e.currentTarget.checked)}
                           />{" "}
                           {language.t("nexus.include", { field: field.label })}
                         </label>
                       </Show>
-                      <fieldset ref={group} disabled={!field.required}>
+                      <fieldset disabled={!field.required && !included()}>
                         <label>
                           {field.label}
                           <Show
@@ -156,7 +221,9 @@ export function DecisionDock(props: { decision: Decision; sending: boolean; repl
                               when={field.type === "multichoice"}
                               fallback={
                                 <select name={name} required>
-                                  <option value="">{language.t("nexus.choose")}</option>
+                                  <option value="" data-placeholder>
+                                    {language.t("nexus.choose")}
+                                  </option>
                                   <For each={field.type === "boolean" ? ["true", "false"] : field.options}>
                                     {(value) => (
                                       <option value={value}>
