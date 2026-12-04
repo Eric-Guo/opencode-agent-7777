@@ -1,3 +1,4 @@
+import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
 import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
 
@@ -110,26 +111,7 @@ export function isAgent7777Enabled(userAgent: string, activateInElectronOnly: bo
 export const windowsElectron =
   isElectronUserAgent(navigator.userAgent) && navigator.platform.toLowerCase().startsWith("win")
 
-if (typeof window !== "undefined" && isElectronUserAgent(navigator.userAgent) && !window.api) {
-  // The preload can deliver its port while the RPC module is loading.
-  const port = waitForDesktopRpcPort()
-  const { createDesktopApi } = await import("@opencode/thape/desktop-renderer")
-
-  window.api ??= createDesktopApi(port, window)
-}
-
-function waitForDesktopRpcPort() {
-  return new Promise<MessagePort>((resolve) => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== window || event.data !== "desktop-rpc-port") return
-      const port = event.ports[0]
-      if (!port) return
-      window.removeEventListener("message", onMessage)
-      resolve(port)
-    }
-    window.addEventListener("message", onMessage)
-  })
-}
+if (typeof window !== "undefined") await bootstrapDesktopApi(window)
 
 export function awaitDesktopInitialization() {
   return window.api?.awaitInitialization?.()
