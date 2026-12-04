@@ -120,6 +120,7 @@ export type ImageAttachmentPart = typeof ImageAttachmentPart.Type
 
 // History retains text, selected files/skills/agents, and inline attachments.
 export const PromptHistoryEntry = Persistence.struct({
+  cards: Persistence.optional(Schema.mutable(Schema.Array(PromptCard))),
   prompt: Schema.mutable(
     Schema.Array(Schema.Union([PromptFileReference, SkillPart, AgentPart, TextPart, ImageAttachmentPart])),
   ),

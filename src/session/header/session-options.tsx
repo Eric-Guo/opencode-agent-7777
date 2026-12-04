@@ -64,14 +64,19 @@ export function SessionOptions(
     else trigger.focus({ preventScroll: true })
   }
 
-  function select(action: ConversationAction | "export") {
+  function select(action: ConversationAction | "export" | "regenerate") {
     const target = props.target
     const detail = options()
     const name = detail?.title || props.title
     if (action === "export" ? props.exporter.running() : !canEdit()) return
+    if (action === "regenerate" && archived()) return
+    if ((action === "rename" || action === "regenerate") && props.actions.titles.busy(target)) return
     finishSelection()
     if (action === "export") void props.exporter.run(target)
-    else if (detail) props.actions.show(action, target, detail, name)
+    else if (detail) {
+      if (action === "regenerate") void props.actions.titles.regenerate(target, detail.title)
+      else props.actions.show(action, target, detail, name)
+    }
   }
 
   return (
@@ -97,8 +102,21 @@ export function SessionOptions(
         <Menu.Content data-owns-escape>
           <Menu.Group>
             <Menu.GroupLabel class="max-w-52 truncate">{props.title}</Menu.GroupLabel>
-            <Menu.Item disabled={!canEdit()} onSelect={() => select("rename")}>
+            <Menu.Item
+              disabled={!canEdit() || props.actions.titles.busy(props.target)}
+              onSelect={() => select("rename")}
+            >
               {language.t("command.session.rename")}
+            </Menu.Item>
+            <Menu.Item
+              disabled={!canEdit() || archived() || props.actions.titles.busy(props.target)}
+              onSelect={() => select("regenerate")}
+            >
+              {language.t(
+                props.actions.titles.busy(props.target)
+                  ? "session.title.regenerating"
+                  : "command.session.regenerateTitle",
+              )}
             </Menu.Item>
             <Menu.Item disabled={props.exporter.running()} onSelect={() => select("export")}>
               {language.t("command.session.export")}
