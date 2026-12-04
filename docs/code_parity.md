@@ -28,6 +28,9 @@ in `src/nexus/activity.tsx` when the reader opens **Tools and activity**. The Ne
 `@opencode/ui/collapsible` for nested activity and on-demand reviews. It applies preference changes while preserving
 manual expansion across conversation refreshes. Detail reads mount and dispose with the shared content.
 
+The session header and recent-session menus share the title regeneration action. The Nexus bridge runs a raw
+title request in a temporary side conversation and saves the result using the source conversation’s lock version.
+
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
 The jump dialog uses the public search list for navigation. Local `session/commands/message-picker-rows.ts`
 prepares previews and filters the loaded, delivered prompts in memory using the existing jump snippet rules.
@@ -67,9 +70,10 @@ cancellation; the obsolete OpenCode file adapter remains removed, and Nexus prod
 Composer mode and history recall follow local `composer/suggestions/machine.ts` and
 `composer/editor/interaction.ts` boundaries. The persisted draft is the sole mode owner. Pure transitions own
 idle/browsing history, entry selection and restoration; one immutable signal snapshot replaces store merges.
-The driver retains DOM checks, metadata, cloning and caret placement. Compact history remains separate from
-popovers and permits continued browsing after an edit. Session and draft-scope changes retire recall, including
-same-session replacements without attachment configuration. Commands, history, model dismissal and attachments
+The driver retains DOM checks, metadata, cloning and caret placement. Shift+Up opens the searchable history
+list. The Nexus history button also opens it over a draft. The editor and search field expose the active option
+in the listbox to screen readers. Plain Up and Down retain their recall behavior after an edit.
+Session and draft-scope changes retire recall, including same-session replacements without attachment configuration. Commands, history, model dismissal and attachments
 share one cancellable focus frame with editor/session/scope checks; typing and disposal retire pending callbacks.
 Existing shortcuts, attachment restoration, shell gates and persisted formats are preserved.
 The model picker reads the integration catalog only when open with an OpenAI model selected. A Solid resource

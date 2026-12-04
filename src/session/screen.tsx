@@ -1,6 +1,7 @@
 import { createEffect, createMemo, onCleanup, on, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { showToast } from "@opencode/ui/toast"
@@ -66,7 +67,8 @@ export default function SessionPage() {
   }
   const editor = createComposerEditor({
     store: draft,
-    identity: () => s.id,
+    identity: () => JSON.stringify([s.connection?.scope, s.id]),
+    history: chat.history,
     commands: () => [
       {
         id: "session.export",
@@ -114,6 +116,13 @@ export default function SessionPage() {
       },
     }
   })
+  createEffect(
+    on(
+      () => s.acceptedInput,
+      () => editor.resetHistory(),
+      { defer: true },
+    ),
+  )
   createEffect(() => draft[1]("context", "items", s.cards))
   createEffect(
     on(
@@ -269,7 +278,21 @@ export default function SessionPage() {
             }
             addMenuVisible={false}
             modelControlsVisible={false}
-            agentControl={<SendControls chat={chat} />}
+            agentControl={
+              <>
+                <Show when={editor.hasHistory()}>
+                  <IconButton
+                    icon={<Icon name="clock" />}
+                    variant="ghost-muted"
+                    aria-label={language.t("ui.promptInput.history")}
+                    title={language.t("ui.promptInput.history")}
+                    disabled={s.sending && !s.submitting}
+                    onClick={editor.openHistory}
+                  />
+                </Show>
+                <SendControls chat={chat} />
+              </>
+            }
             labels={{
               prompt: language.t("prompt.message.aria"),
               send: language.t(

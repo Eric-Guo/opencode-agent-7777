@@ -238,6 +238,7 @@ test("a card-only retry reuses its ticket after reload and preserves newer draft
     await first.refresh()
     await first.send()
     expect(first.s.error).toBe("receipt lost")
+    expect(first.history.entries("normal")).toEqual([])
   } finally {
     first.close()
   }
@@ -261,6 +262,8 @@ test("a card-only retry reuses its ticket after reload and preserves newer draft
     expect(retry.s.cards).toHaveLength(1)
     expect(retry.s.cards[0]).toMatchObject({ type: "quote", text: "Next" })
     expect(retry.s.draft).toBe("Newer draft")
+    expect(retry.history.entries("normal")).toHaveLength(1)
+    expect(retry.history.entries("normal")[0].metadata).toEqual([{ type: "quote", text: "One\nTwo" }])
     retry.edit("")
     retry.removeCard(retry.s.cards[0].key)
     expect(retry.hasDraft()).toBe(false)
