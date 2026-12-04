@@ -293,7 +293,8 @@ pages. The search machine filters by title or ID and excludes duplicates and the
 needed to find matches. The query driver handles cancellation and search debounce. Closing the picker or changing
 its source or query invalidates late responses. The load machine keeps the query, visible rows and cursor for **Retry**.
 
-The local `session/timeline/projection.ts` adapts assistant text for the public `SessionTimeline`.
+The compact timeline uses `createDisplayTimelineMessages` from `@opencode/session-ui/timeline/projection`
+to adapt assistant text for `SessionTimeline`.
 It wraps bare HTTP(S) URLs inside full-width Chinese parentheses as Markdown autolinks. Solid tracks
 visible messages and content parts by object identity, so a text delta updates its existing part and
 keeps earlier charts mounted. A replacement message gets a fresh view even if it has the same ID.
