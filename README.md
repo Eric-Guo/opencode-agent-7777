@@ -357,7 +357,8 @@ Rewinding past that marker, moving it outside the window, switching sessions or 
 releases its patch and cancels pending work. The settings provider uses `settings/context.ts` to keep its
 context identity across development updates to `settings/model.tsx`.
 
-The local `session/timeline/projection.ts` adapts assistant text for the public `SessionTimeline`. In the display
+The compact timeline uses `createDisplayTimelineMessages` from `@opencode/session-ui/timeline/projection`
+to adapt assistant text for `SessionTimeline`. In the display
 text it wraps bare HTTP(S) URLs inside full-width Chinese parentheses as Markdown autolinks, keeping trailing
 prose and inline code outside the target. The context inspector and export read the original transcript.
 Solid tracks each visible message and content part by object identity. A text delta updates the existing part,
