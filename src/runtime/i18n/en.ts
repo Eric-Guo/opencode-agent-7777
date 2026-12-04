@@ -186,6 +186,7 @@ export const dict = {
 
   "prompt.placeholder": "Ask {{agent}}",
   "prompt.message.aria": "Message",
+  "prompt.history.preview": "Prompt preview",
   "prompt.addContext": "Add context",
   "prompt.suggestions.loadFailed": "Could not load suggestions.",
   "prompt.dropzone.label": "Drop images, PDFs, or text files here",

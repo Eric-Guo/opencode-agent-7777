@@ -11,7 +11,43 @@ import { createPromptState } from "../src/composer/state"
 import { ComposerEditor } from "../src/composer/editor/editor"
 import { ComposerDropzone } from "../src/composer/dropzone"
 import { createComposerEditor } from "../src/composer/editor/interaction"
+import type { ComposerHistoryEntry } from "../src/composer/types"
 import { useLanguage } from "../src/runtime/i18n/language"
+
+function historyEntries(mode: "normal" | "shell"): ComposerHistoryEntry[] {
+  const entries: ComposerHistoryEntry[] = (mode === "normal" ? ["newer", "older"] : ["shell entry"]).map((content) => ({
+    prompt: [{ type: "text", content, start: 0, end: content.length }],
+  }))
+  if (mode === "normal") {
+    entries.push({
+      prompt: [
+        { type: "agent", content: "@explore", name: "explore", start: 0, end: 8 },
+        { type: "text", content: " collect details\nSecond line", start: 8, end: 36 },
+        {
+          type: "image",
+          id: "historical",
+          filename: "historical.txt",
+          mime: "text/plain",
+          blob: { id: "historical", url: "data:text/plain;base64,bm90ZXM=" },
+        },
+      ],
+      metadata: [{ type: "quote", text: "historical quote" }],
+    })
+    entries.push({
+      prompt: [
+        {
+          type: "image",
+          id: "attachment-only",
+          filename: "attachment-only.txt",
+          mime: "text/plain",
+          blob: { id: "attachment-only", url: "data:text/plain;base64,bm90ZXM=" },
+        },
+      ],
+    })
+    entries.push({ prompt: [], metadata: [{ type: "quote", text: "context-only quote" }] })
+  }
+  return entries
+}
 
 function ComposerFixture() {
   const language = useLanguage()
@@ -39,11 +75,10 @@ function ComposerFixture() {
     scope: draft.scope,
     history: historyFixture
       ? {
-          entries: (mode) =>
-            (mode === "normal" ? ["newer", "older"] : ["shell entry"]).map((content) => ({
-              prompt: [{ type: "text" as const, content, start: 0, end: content.length }],
-            })),
+          entries: historyEntries,
           add() {},
+          capture: () => draft.capture().cards,
+          restore: draft.restoreCards,
         }
       : undefined,
     attachments: attachmentFixture
@@ -140,6 +175,7 @@ function ComposerFixture() {
           <button onClick={() => draft.store[1]("mode", controller.mode() === "normal" ? "shell" : "normal")}>
             Change mode externally
           </button>
+          <button onClick={() => draft.addCard({ type: "quote", text: "unsent quote" })}>Add example quote</button>
           <button
             onClick={() => {
               controller.restoreFocus(0)
@@ -153,6 +189,9 @@ function ComposerFixture() {
         <input id="fixture-focus-target" aria-label="Outside editor" />
         <output aria-label="History state">{controller.state.history.type}</output>
         <output aria-label="Composer mode">{controller.mode()}</output>
+        <output aria-label="Draft cards">
+          {(draft.capture().cards ?? []).map((card) => card.type === "quote" && card.text)}
+        </output>
       </Show>
       <output aria-label="Draft text">{draft.current()}</output>
       <output aria-label="Attachments">{draft.attachments().length}</output>

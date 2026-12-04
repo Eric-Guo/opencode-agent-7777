@@ -213,6 +213,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     disabled: adapter.disabled,
     suggestionStatus: () => {
       const popover = controller.state.popover
+      if (popover.type === "history") return "ready"
       if (popover.type !== "context") return catalog.state.commandStatus
       const statuses = [catalog.state.skillStatus, catalog.state.agentStatus, controller.fileSearchStatus()]
       if (statuses.includes("loading")) return "loading"

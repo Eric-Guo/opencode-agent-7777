@@ -136,11 +136,13 @@ stay hidden. Failures retain local rows and the existing empty-list error copy. 
 caller cancellation and settles abort-ignoring reads, preserving its status API, result limit and deduplication.
 Composer mode and history recall follow local `composer/suggestions/machine.ts` and
 `composer/editor/interaction.ts` boundaries. The persisted draft is the sole mode owner. Pure transitions own
-idle/browsing history, entry selection and restoration; one immutable signal snapshot replaces store merges.
-The driver retains DOM checks, metadata, cloning and caret placement. Compact history remains separate from
-popovers and permits continued browsing after an edit. Session and draft-scope changes retire recall, including
-same-session replacements without attachment configuration. Commands, history, model dismissal and attachments
-share one cancellable focus frame with editor/session/scope checks; typing and disposal retire pending callbacks.
+idle/browsing recall, entry selection and restoration; one immutable signal snapshot owns the interactions.
+The driver retains DOM checks, metadata, cloning and caret placement. **Add → Prompt history** and **Shift+Up**
+from an empty editor open a search of accepted prompts by text and attachment filename. The picker previews rows
+while leaving the current draft in place. Choosing a result loads its mentions, attachments and cards through the
+same history driver as plain Up/Down recall. Session and draft-scope changes retire recall and the open picker.
+Commands, history, model dismissal and attachments share one cancellable focus frame with editor/session/scope
+checks. Typing and disposal retire pending callbacks.
 Existing shortcuts, attachment restoration, shell gates and persisted formats are preserved.
 The model picker uses public `@opencode/ui/search-list` for provider sections, combobox navigation and scrolling,
 matching the main app's desktop picker. Its non-modal `@opencode/ui/popover` keeps the compact layout and focus
@@ -378,6 +380,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Composer suggestions, prompt history and title regeneration (2026-12-04). The browser fixtures checked active-option
+IDs through keyboard and catalog updates, preview and restoration of history entries, and draft preservation on
+dismissal. Title fixtures covered both menus, a 204 without a rename event, navigation, a competing rename,
+deletion and timeout. The live agent exposed the slash list, opened history from Add and Shift+Up, and returned to
+an empty composer at `1/9`. The live menu exposed **Regenerate title**. Title writes ran in fixtures.
+All 758 Bun tests and 142 browser tests passed, along with typecheck and the standalone and shared builds.
+Build source maps contained zero app or desktop modules. Logs are in `node_modules/.cache/three-parity-gaps/`.
 
 Question keyboard navigation (2026-12-03). The browser fixture reproduced a number key leaving the requested
 option unchecked. The updated widget selected and toggled numbered answers, kept digits typed into custom text,

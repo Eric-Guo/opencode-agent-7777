@@ -184,6 +184,7 @@ export const dict = {
 
   "prompt.placeholder": "询问 {{agent}}",
   "prompt.message.aria": "消息",
+  "prompt.history.preview": "提示词预览",
   "prompt.addContext": "添加上下文",
   "prompt.suggestions.loadFailed": "无法加载建议。",
   "prompt.dropzone.label": "将图片、PDF 或文本文件拖放到此处",

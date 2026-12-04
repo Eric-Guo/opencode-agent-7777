@@ -714,14 +714,15 @@ search are preserved. The existing grouping and ordering tests now live in `home
 `controller.test.ts` retains coverage for selecting the latest record and rejecting stale selections.
 
 Composer suggestion popups reuse `TextInput` and `MenuScroll` in `composer/editor/editor.tsx`.
-The shared field owns command-search styling and clearing; the shared viewport owns the popup scrollbar.
+The shared field handles styling and clearing for command and prompt-history search. The shared viewport owns the
+popup scrollbar.
 Local code retains filtering, compact shortcuts, focus restoration, draft preservation and boundary-based sizing,
 including the 28 px search row and partial next-row hint. Inline slash commands and context suggestions use the
 same viewport without adding a separate search field.
 
 `composer/editor/interaction.ts` also delegates active-row reconciliation, wrapping and selection to public
 `@opencode/ui/typeahead`. Its list and option IDs connect each listbox to the editor for inline suggestions or to
-the focused search combobox for command search. It receives only selectable rows, excluding file
+the focused search combobox for command and history search. It receives only selectable rows, excluding file
 results while their replacement search is pending. Query edits reset the highlight. Catalog refreshes preserve a
 matching row and removed rows fall back to the first result. The adapter keeps Tab completion, Ctrl+N/P,
 modified arrows, IME Enter handling and keyboard reveal. Escape and Ctrl+G dismiss suggestions before stopping
@@ -895,12 +896,12 @@ signal snapshot owns interactions. Its explicit idle/browsing history state repl
 fields; pure transitions decide eligibility, entry changes and restoration. The driver retains DOM selection checks,
 metadata capture/restoration, prompt cloning and caret placement. Saved drafts stay outside mutable Solid stores.
 
-7777 intentionally keeps history separate from suggestion popovers and continues browsing after editing a recalled
-entry. Plain-arrow boundaries, start/end caret placement, original attachment restoration, shortcuts and persisted
-history formats remain unchanged. Draft-scope or session replacement retires recall without restoring an old draft;
-the scope accessor works independently of attachment configuration. Delayed editor focus shares one cancellable
-frame across commands, history, model dismissal and attachments. New requests replace older frames; typing,
-owner changes and disposal cancel them. Callbacks recheck the captured editor, session, draft scope and store;
+Plain-arrow recall continues after editing a recalled entry. Prompt history search uses the suggestion popup and
+filters a snapshot of accepted prompts by text and attachment filename. Highlighting previews a row in the picker.
+Choosing the row restores its prompt parts and cards through the history driver. Draft-scope or session replacement
+retires both recall and search. The scope accessor works independently of attachment configuration. Delayed editor
+focus shares one cancellable frame across commands, history, model dismissal and attachments. New requests replace
+older frames. Typing, owner changes and disposal cancel them. Callbacks recheck the captured editor, session, draft scope and store;
 attachment completion also retains its menu-teardown and dialog guards. Rendered contracts live in
 `component-tests/composer.spec.ts`; transition and driver suites cover snapshot isolation and ignored stale frames.
 
@@ -1124,7 +1125,12 @@ You can also choose **/export** from **Add → Commands** while keeping an exist
 With the message editor focused and its text empty, press **Arrow Up** to recall the latest accepted prompt.
 At the start or end of a recalled prompt, **Arrow Up** and **Arrow Down** move through history; moving past the newest
 entry restores the draft you had before recall, including attachments. Text selections, Shift+Arrow keys, and IME
-composition keep their normal editing behavior.
+composition keep their normal editing behavior outside the history shortcut.
+
+Choose **Add → Prompt history** from a draft, or press **Shift+Up** with a collapsed caret in an empty editor.
+Search accepted prompts by their text or an attachment filename. Use **Up/Down** to highlight a result and
+**Enter**, **Tab**, or a click to load it for editing. To keep your current draft, dismiss with **Escape**,
+**Ctrl+G**, or a click outside the picker.
 
 History is shared across sessions in this browser and survives reloads. Only prompts accepted by the server are
 recorded. The latest 100 entries share a one-million-character JSON budget (about 2 MB of localStorage); entries that
