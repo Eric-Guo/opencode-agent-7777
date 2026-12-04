@@ -4,6 +4,7 @@ import { pipeline } from "node:stream/promises"
 import { activityRead, execution, field, ownedRun } from "./activity"
 import { readSystemPrompt } from "./context"
 import { importConversation } from "./import"
+import { regenerateTitle } from "./regenerate-title"
 import { exportConversation } from "./export"
 import { fileBytes, outputs, outputTurn, review, restoreReview } from "./outputs"
 import type { ServiceConnection } from "./native"
@@ -351,6 +352,17 @@ export function middleware(
           throw new BridgeError(409, "Restore this conversation first.")
       }
 
+      if (action === "regenerate-title") {
+        const controller = new AbortController()
+        const close = () => controller.abort()
+        res.once("close", close)
+        try {
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)])
+          return json(res, 200, await regenerateTitle(b, info, body.title, signal))
+        } finally {
+          res.off("close", close)
+        }
+      }
       if (action === "memory") {
         if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to change memory bindings.")
         const decoded = Schema.decodeUnknownOption(MemoryChange, { onExcessProperty: "error" })(body)

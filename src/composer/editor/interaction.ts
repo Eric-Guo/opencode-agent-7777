@@ -12,6 +12,7 @@ import type {
   ComposerComment,
   ComposerHistory,
   ComposerHistoryEntry,
+  ComposerHistorySuggestion,
   ComposerOption,
   ComposerPersistedState,
   ComposerSuggestion,
@@ -91,10 +92,12 @@ export function createComposerEditor(input: {
 }) {
   let editor: HTMLElement | undefined
   let fileInput: HTMLInputElement | undefined
+  let suggestionScroller: HTMLElement | undefined
   onCleanup(() => {
     cancelFocus()
     editor = undefined
     fileInput = undefined
+    suggestionScroller = undefined
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
   const capabilities = {
@@ -284,9 +287,16 @@ export function createComposerEditor(input: {
     filterKeys: ["trigger", "title"],
   })
   const list = () => (state.popover.type === "context" ? contextList : commandList)
-  const suggestions = () => list().flat()
+  const suggestions = (): ComposerSuggestion[] => {
+    const popover = state.popover
+    if (popover.type === "closed") return []
+    if (popover.type !== "history") return list().flat()
+
+    const query = popover.query.trim().toLowerCase()
+    return popover.items.filter((item) => `${item.label} ${item.description ?? ""}`.toLowerCase().includes(query))
+  }
   const navigation = createTypeahead({
-    items: () => (state.popover.type === "closed" ? [] : suggestions()),
+    items: suggestions,
     key: (item) => item.id,
     onSelect: (item) => dispatch({ type: "popover.select", item }),
   })
@@ -322,13 +332,16 @@ export function createComposerEditor(input: {
       ;(command.popover === "command" ? commandList : contextList).onInput(command.query)
       return
     }
-    if (command.type === "focus.editor") restoreFocus()
+    if (command.type === "focus.editor") restoreFocus(command.cursor)
   }
 
   function dispatch(event: ComposerInteractionEvent) {
     const previousMode = mode()
     const result = transitionComposer(readState(), event, draft.state, capabilities)
-    const action = event.type === "popover.select" ? input.onSuggestionSelect?.(event.item) : undefined
+    const action =
+      event.type === "popover.select" && event.item.kind !== "history" && state.popover.type !== "history"
+        ? input.onSuggestionSelect?.(event.item)
+        : undefined
     if (event.type === "popover.select") {
       if (!action || state.popover.type !== "command-menu") result.commands.forEach(execute)
       if (action && event.item.kind === "command" && state.popover.type !== "command-menu") {
@@ -348,7 +361,20 @@ export function createComposerEditor(input: {
     return result.handled
   }
 
+  const revealActiveSuggestion = () => {
+    const scroller = suggestionScroller
+    const id = navigation.activeItem()?.id
+    if (!scroller || !id) return
+    requestAnimationFrame(() => {
+      if (suggestionScroller !== scroller || navigation.activeItem()?.id !== id) return
+      scroller.querySelector(`[data-suggestion-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })
+    })
+  }
+
   const onKeyDown = (event: KeyboardEvent) => {
+    const historyOpen = state.popover.type === "history"
+    if (historyOpen && (event.isComposing || (event.keyCode === 229 && ["Escape", "Enter", "Tab"].includes(event.key))))
+      return true
     if (
       mode() === "normal" &&
       (event.metaKey || event.ctrlKey) &&
@@ -357,10 +383,12 @@ export function createComposerEditor(input: {
       event.key.toLowerCase() === "u"
     ) {
       event.preventDefault()
+      dismissHistory()
       attach()
       return true
     }
     const ctrl = event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
     let handled = dispatch({
       type: "key.down",
       key: event.key,
@@ -368,13 +396,13 @@ export function createComposerEditor(input: {
       empty: draft.state.prompt.every((part) => !("content" in part) || part.content.length === 0),
     })
     if (!handled && state.popover.type !== "closed") {
-      // Keep compact Tab/Ctrl+N/P and modified-arrow behavior; the shared controller owns selection and wrapping.
+      // Keep compact completion keys. The history search also lets users extend its text selection with Shift+Arrow.
       const key =
         event.key === "Tab" || (event.key === "Enter" && !event.isComposing)
           ? "Enter"
-          : event.key === "ArrowDown" || (ctrl && event.key === "n")
+          : ((!historyOpen || plain) && event.key === "ArrowDown") || (ctrl && event.key === "n")
             ? "ArrowDown"
-            : event.key === "ArrowUp" || (ctrl && event.key === "p")
+            : ((!historyOpen || plain) && event.key === "ArrowUp") || (ctrl && event.key === "p")
               ? "ArrowUp"
               : undefined
       const hasSuggestions = suggestions().length > 0
@@ -383,19 +411,18 @@ export function createComposerEditor(input: {
         input.view.submit.sendUnmatchedSlash &&
         state.popover.type === "command-inline" &&
         !hasSuggestions
-      if (key && !submitUnmatched && (key === "Enter" || hasSuggestions)) {
+      if (key && !submitUnmatched && (key === "Enter" || historyOpen || hasSuggestions)) {
         navigation.onKeyDown(new KeyboardEvent("keydown", { key }))
         handled = true
       }
     }
     if (handled) event.preventDefault()
-    if (handled && event.key !== "Enter" && event.key !== "Tab" && state.popover.type !== "closed") {
-      const activeID = navigation.activeItem()?.id ?? ""
-      requestAnimationFrame(() =>
-        document.querySelector(`[data-suggestion-id="${CSS.escape(activeID)}"]`)?.scrollIntoView({ block: "nearest" }),
-      )
-    }
+    if (handled && event.key !== "Enter" && event.key !== "Tab") revealActiveSuggestion()
     if (handled) return true
+    if (historyOpen && plain && (event.key === "PageUp" || event.key === "PageDown")) {
+      event.preventDefault()
+      return true
+    }
     if (event.key === "Escape" && input.view.submit.queue?.editing?.()) {
       event.preventDefault()
       input.view.submit.queue.cancelEdit?.()
@@ -414,10 +441,11 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.shiftKey &&
       !event.isComposing &&
       (event.key === "ArrowUp" || event.key === "ArrowDown") &&
-      navigateHistory(event.key === "ArrowUp" ? "up" : "down")
+      (event.shiftKey
+        ? event.key === "ArrowUp" && openHistoryFromEditor()
+        : navigateHistory(event.key === "ArrowUp" ? "up" : "down"))
     ) {
       event.preventDefault()
       return true
@@ -446,10 +474,47 @@ export function createComposerEditor(input: {
     draft.setPrompt(clonePrompt(entry.prompt), cursor)
     restoreFocus(cursor)
   }
-  const navigateHistory = (direction: "up" | "down") => {
-    if (!input.history || !editor) return false
+  const caretInEditor = (element: HTMLElement) => {
     const selection = window.getSelection()
-    if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false
+    return !!selection?.isCollapsed && element.contains(selection.anchorNode)
+  }
+  const hasHistory = () => {
+    if (!input.history || input.view.draftOnly) return false
+    const currentMode = mode()
+    return input.history.hasEntries?.(currentMode) ?? input.history.entries(currentMode).length > 0
+  }
+  const openHistory = () => {
+    if (!editor || !input.history || input.view.draftOnly || input.view.submit.available?.() === false) return false
+    if (state.popover.type === "history") return false
+    const entries = input.history.entries(mode())
+    if (!entries.length) return false
+    const items = entries.map<ComposerHistorySuggestion>((entry, index) => ({
+      id: `history:${index}`,
+      kind: "history",
+      label: promptText(entry.prompt),
+      description: entry.prompt
+        .filter(isAttachment)
+        .map((part) => part.filename)
+        .join(", "),
+      history: entry,
+    }))
+    const cursor = caretInEditor(editor)
+      ? getCursorPosition(editor)
+      : (draft.state.cursor ?? promptLength(draft.state.prompt))
+    cancelFocus()
+    navigation.setActive(undefined)
+    return dispatch({ type: "history.open", items, cursor })
+  }
+  const openHistoryFromEditor = () =>
+    state.popover.type === "closed" &&
+    !!editor &&
+    !promptText(draft.state.prompt).length &&
+    caretInEditor(editor) &&
+    openHistory()
+  const dismissHistory = () => dispatch({ type: "history.dismiss" })
+
+  const navigateHistory = (direction: "up" | "down") => {
+    if (!input.history || !editor || state.popover.type !== "closed" || !caretInEditor(editor)) return false
     const step = {
       direction,
       text: promptText(draft.state.prompt),
@@ -495,11 +560,24 @@ export function createComposerEditor(input: {
         ? selectMentionSearchStatus(mentionSearch(), searchOwner(), state.popover.query)
         : "ready",
     activeSuggestionID: () => navigation.activeItem()?.id,
+    activeSuggestionOptionID: navigation.activeID,
+    suggestionListID: navigation.listID,
+    suggestionOptionID: navigation.optionID,
+    setSuggestionScroller(element?: HTMLElement) {
+      suggestionScroller = element
+    },
     setActiveSuggestion(id: string) {
       if (state.popover.type !== "closed") navigation.setActive(id)
     },
     dispatch,
     onKeyDown,
+    hasHistory,
+    openHistory,
+    dismissHistory,
+    historyPreview() {
+      const item = navigation.activeItem()
+      return item?.kind === "history" ? item.history : undefined
+    },
     value() {
       return promptText(draft.state.prompt)
     },
@@ -561,7 +639,7 @@ export function createComposerEditor(input: {
       dispatch({ type: "input.changed", value, persist: !prompt })
     },
     onCursor(cursor: number) {
-      draft.setCursor(cursor)
+      if (state.popover.type !== "history") draft.setCursor(cursor)
     },
     openCommands() {
       dispatch({ type: "commands.open" })
@@ -637,7 +715,10 @@ export function createComposerEditor(input: {
       attachments?.cancelPicker()
     },
     setQuery(value: string) {
+      const popover = state.popover
+      if (popover.type === "history" && popover.query !== value) navigation.setActive(undefined)
       dispatch({ type: "popover.query", value })
+      if (popover.type === "history") revealActiveSuggestion()
     },
   }
 }

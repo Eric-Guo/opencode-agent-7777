@@ -9,10 +9,12 @@ import type { ConversationAction, ConversationOptions, ConversationTarget } from
 import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { readableError } from "@/shell/errors/readable"
+import { createSessionTitleRegenerator } from "./regenerate-title"
 
 export function createSessionActions(chat: ChatController) {
   const language = useLanguage()
   const dialog = useDialog()
+  const titles = createSessionTitleRegenerator(chat)
 
   function show(action: ConversationAction, target: ConversationTarget, options: ConversationOptions, name: string) {
     const selected = chat.s.id
@@ -48,9 +50,10 @@ export function createSessionActions(chat: ChatController) {
                 description: readableError(error),
               })
           }}
-          submit={(title) =>
-            chat.manageSession(target, action, action === "rename" ? { title, version: options.version } : {})
-          }
+          submit={(title) => {
+            if (action === "delete") titles.retire(target)
+            return chat.manageSession(target, action, action === "rename" ? { title, version: options.version } : {})
+          }}
         />
       ),
       undefined,
@@ -58,7 +61,7 @@ export function createSessionActions(chat: ChatController) {
     )
   }
 
-  return { show }
+  return { show, titles }
 }
 
 function SessionActionDialog(props: {
