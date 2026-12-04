@@ -9,10 +9,12 @@ import { createSignal, onCleanup, Show } from "solid-js"
 import { sessionRemoved } from "@/home/sessions/switcher-compact"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createLoadState, transitionLoad, type LoadEvent, type LoadState } from "@/runtime/server/load-machine"
+import type { ServerInfo } from "@/runtime/server/resolver-compact"
 import { currentDraft, currentRuntime, isCurrentDirectory, state } from "@/runtime/server/session-store-compact"
 import { createSessionDeleteState, transitionSessionDelete, type SessionDeleteState } from "@/session/delete-machine"
 import { sessionLabel } from "@/session/title"
 import { readableError } from "@/shell/errors/readable"
+import { createSessionTitleRegenerator, type SessionTitleTarget } from "./regenerate-title"
 import { createSessionRenamer } from "./rename-session"
 import { confirmSessionWrite } from "./session-write-compact"
 
@@ -23,7 +25,14 @@ export function createSessionActions() {
   const dialog = useDialog()
   const lifetime = new AbortController()
   const [write, setWrite] = createSignal<LoadState | SessionDeleteState>(createLoadState())
+  const [saved, setSaved] = createSignal(0)
+  const markSaved = () => setSaved((count) => count + 1)
+  const titleRegenerator = createSessionTitleRegenerator(markSaved)
+  let writing: { sessionID: string; server: ServerInfo } | undefined
   const busy = () => write().status === "loading"
+  const canRegenerateTitle = (sessionID: string) =>
+    !titleRegenerator.busy(sessionID) &&
+    !(busy() && writing?.sessionID === sessionID && writing.server === state.server)
 
   const dispatch = (event: LoadEvent) =>
     setWrite((value) => ("sessionID" in value ? transitionSessionDelete(value, event) : transitionLoad(value, event)))
@@ -37,8 +46,10 @@ export function createSessionActions() {
     const directory = session.location.directory
     const server = state.server
     const sameDirectory = () => state.server === server && isCurrentDirectory(directory)
-    if (!owner || owner.signal.aborted || lifetime.signal.aborted || !sameDirectory() || busy()) return
+    if (!server || !owner || owner.signal.aborted || lifetime.signal.aborted || !sameDirectory() || busy()) return
     const id = session.id
+    const renameBlocked = () => action === "rename" && titleRegenerator.busy(id)
+    if (renameBlocked()) return
     const name = sessionLabel(session)
     const layer = uuid()
     const close = () => dialog.close(layer)
@@ -60,12 +71,14 @@ export function createSessionActions() {
             apply: () => sessionRemoved(id),
           }
     const submit = async (title: string) => {
-      if (signal.aborted || busy() || dialog.active?.id !== layer) return
+      if (signal.aborted || busy() || renameBlocked() || dialog.active?.id !== layer) return
+      writing = { sessionID: id, server }
       const pending = dispatch({ type: "started" })
       if (pending.status !== "loading") return
       const attempt = pending.attempt
       let outcome: LoadEvent
       try {
+        if (action === "delete") titleRegenerator.retire(id, server)
         await command.save(title)
         outcome = { type: "succeeded", attempt }
       } catch (error) {
@@ -82,7 +95,10 @@ export function createSessionActions() {
       }
       if (result.status !== "ready") return
       close()
-      if (sameDirectory()) command.apply(title)
+      if (sameDirectory()) {
+        command.apply(title)
+        markSaved()
+      }
     }
     setWrite(action === "delete" ? createSessionDeleteState(id) : createLoadState())
     void dialog.show(
@@ -90,7 +106,7 @@ export function createSessionActions() {
         <SessionActionDialog
           action={action}
           name={name}
-          busy={busy()}
+          busy={busy() || renameBlocked()}
           error={writeError()}
           close={close}
           submit={submit}
@@ -107,7 +123,16 @@ export function createSessionActions() {
     return value.status === "failed" ? readableError(value.error) : undefined
   }
 
-  return { show, busy, saved: () => write().status === "ready" }
+  return {
+    show,
+    busy,
+    saved,
+    regeneratingTitle: titleRegenerator.busy,
+    canRegenerateTitle,
+    regenerateTitle(target: SessionTitleTarget) {
+      if (canRegenerateTitle(target.sessionID)) return titleRegenerator.regenerate(target)
+    },
+  }
 }
 
 function SessionActionDialog(props: {

@@ -204,6 +204,11 @@ The full app offers session import through its project menu. 7777 owns the same 
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
 The public client's `experimental.session.import` handles the transfer and older export formats.
 
+The header and recent-session rows share **Regenerate title**. The local `session/commands/regenerate-title.ts`
+driver is owned by the compact session commands. It sends the captured session ID to the public client,
+allows up to 60 seconds for generation, then checks the title through a bounded read. A newer rename received
+during that read takes precedence, and starting deletion retires the attempt.
+
 The compact app opens subagent tasks and session references in a read-only dialog so the parent composer stays mounted.
 `shell/routes/session-transcript.tsx` connects both navigation actions to the shared dialog stack. Task cards require a
 direct child. Text references use the public Markdown provider’s `sessionTitle` and `openSession` callbacks and require
@@ -1046,8 +1051,9 @@ imported session. The server preserves the session ID, so importing an existing 
 session, import its parent first.
 
 Use the **…** menu in the header for the current root session. Each recent-session row also has a **…** menu
-and supports right-click. Choose **Rename session** to edit its title, **Export session** to download its JSON,
-or **Delete session** to open a confirmation naming the session. Cancel returns focus to the opener.
+and supports right-click. Choose **Rename session** to edit its title, **Regenerate title** to ask the server for
+a title based on the conversation, **Export session** to download its JSON, or **Delete session** to open a
+confirmation naming the session. Cancel returns focus to the opener.
 Choose **Copy** for the session ID, project ID, or title. **Title** appears when the session has a nonempty
 title other than a generated timestamp fallback. Copying from a recent row returns focus to **Recent sessions**.
 Editing another session keeps the current conversation and composer draft. Deleting the active session opens

@@ -23,12 +23,14 @@ export function HomeSessionsRegion() {
   const language = useLanguage()
   const { actions } = useSessionCommands()
   const [local, setLocal] = createStore({ open: false })
+  const directory = createMemo(currentDirectory)
+  const sessionID = createMemo(() => state.session?.id ?? "")
   const source = createMemo(() => {
     const server = state.server
-    const directory = currentDirectory()
-    if (!server || !directory) return
-    const client = createDirectorySdk(server, directory).client
-    return { directory, sessionID: state.session?.id ?? "", list: client.session.list, get: client.session.get }
+    const path = directory()
+    if (!server || !path) return
+    const client = createDirectorySdk(server, path).client
+    return { directory: path, sessionID: sessionID(), list: client.session.list, get: client.session.get }
   })
   const data = createHomeSessionIndex({ source })
   const sessions = createHomeSessionsController({

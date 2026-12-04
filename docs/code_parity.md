@@ -201,7 +201,11 @@ The current root session and recent-session rows share the compact `session/head
 The local `session/session-copy-menu.tsx` follows the main app's Copy submenu boundary. It uses the public
 `@opencode/session-ui/copy` helper to copy the selected session ID, title or project ID. The public fallback-title
 predicate and a blank-title check determine when Title appears. The local `session/commands/rename-session.ts` owns
-the title write and recent-list refresh. It preserves a newer title if another rename lands during the request.
+the manual title write and recent-list refresh. It preserves a newer title if another rename lands during the request.
+**Regenerate title** in both menus uses the public client's `session.update` with an empty title. The compact
+`session/commands/regenerate-title.ts` driver captures the target, bounds generation and confirms the outcome with
+a session read after HTTP success or timeout. Generation can finish across navigation. Local title writes serialize
+while generation is pending, and deletion retires the attempt.
 The local `session/delete-machine.ts` owns delete confirmation and retry. A missing-session response counts as
 success only for the selected session and pending attempt. The compact `session/commands/session-actions.tsx`
 drives both dialogs through public UI controls. Its shared write helper captures the target and accepts a matching

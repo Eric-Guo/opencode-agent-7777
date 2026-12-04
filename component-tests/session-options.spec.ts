@@ -263,6 +263,246 @@ test("active rename retries a failure and confirmed deletion opens a neighbor or
   expect(errors).toEqual([])
 })
 
+test("regenerates the active session title after a 204 without an event", async ({ page }) => {
+  const { sessions, writes, errors } = await setupSession(page)
+  const requests: unknown[] = []
+  const release = Promise.withResolvers<void>()
+  await page.route("**/api/session/ses_0", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    requests.push(route.request().postDataJSON())
+    await release.promise
+    sessions[0].title = "First regenerated"
+    return route.fulfill({ status: 204 })
+  })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  const options = page.getByRole("button", { name: "Options for First", exact: true })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await editor.fill("Keep my draft")
+  await options.click()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  try {
+    await expect(options).toBeFocused()
+    await expect.poll(() => requests).toEqual([{ title: "" }])
+    await options.click()
+    const pending = page.getByRole("menuitem", { name: "Generating title…" })
+    await expect(pending).toBeDisabled()
+    await expect(page.getByRole("menuitem", { name: "Rename session", exact: true })).toBeDisabled()
+    await expect(page.getByRole("menuitem", { name: "Export session", exact: true })).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await recent.click()
+    await expect(page.getByRole("combobox")).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByRole("button", { name: "Options for First regenerated" })).toBeVisible()
+  await expect(page.getByRole("combobox")).toBeVisible()
+  await expect(page.getByText("Session title updated", { exact: true })).toBeVisible()
+  await expect(editor).toHaveText("Keep my draft")
+  expect(requests).toEqual([{ title: "" }])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("regenerates the selected recent title and refreshes a reopened search", async ({ page }) => {
+  const { sessions, writes, errors } = await setupSession(page)
+  const selected = sessions[1]
+  selected.title = "New session - 2026-12-02T00:00:00.000Z"
+  const requests: unknown[] = []
+  const release = Promise.withResolvers<void>()
+  await page.route(`**/api/session/${selected.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    requests.push(route.request().postDataJSON())
+    await release.promise
+    selected.title = "New session regenerated"
+    return route.fulfill({ status: 204 })
+  })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await editor.fill("Keep my draft")
+  await recent.click()
+  await page.getByRole("option", { name: /New session/ }).click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  try {
+    await expect(recent).toBeFocused()
+    await expect.poll(() => requests).toEqual([{ title: "" }])
+    await page.getByRole("button", { name: "Options for First", exact: true }).click()
+    await expect(page.getByRole("menuitem", { name: "Rename session", exact: true })).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await recent.click()
+    await page.getByRole("combobox").fill("New session")
+    await expect(page.getByRole("button", { name: "Options for New session", exact: true })).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByRole("option", { name: /New session regenerated/ })).toBeVisible()
+  await expect(page.getByRole("combobox")).toHaveValue("New session")
+  await expect(page.getByRole("button", { name: "Options for First", exact: true })).toBeVisible()
+  await expect(editor).toHaveText("Keep my draft")
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("regeneration reports a failure and lets an unchanged title be retried", async ({ page }) => {
+  const { errors } = await setupSession(page)
+  const statuses = [503, 204]
+  let reads = 0
+  await page.route("**/api/session/ses_0", (route) => {
+    if (route.request().method() === "PATCH") return route.fulfill({ status: statuses.shift() })
+    reads++
+    return route.fallback()
+  })
+  const options = page.getByRole("button", { name: "Options for First", exact: true })
+  const regenerate = page.getByRole("menuitem", { name: "Regenerate title", exact: true })
+  await options.click()
+  await regenerate.click()
+  await expect(page.getByText("Could not regenerate title", { exact: true })).toBeVisible()
+  await options.click()
+  await regenerate.click()
+  await expect(page.getByText("Title unchanged", { exact: true })).toBeVisible()
+  expect(reads).toBe(1)
+  await options.click()
+  await expect(regenerate).toBeEnabled()
+  expect(errors).toEqual([])
+})
+
+test("regeneration follows its saved session across navigation during the title read", async ({ page }) => {
+  const { sessions, writes, errors } = await setupSession(page)
+  const selected = sessions[1]
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let verify = false
+  await page.route(`**/api/session/${selected.id}`, async (route) => {
+    if (route.request().method() === "PATCH") {
+      verify = true
+      return route.fulfill({ status: 204 })
+    }
+    if (!verify) return route.fallback()
+    verify = false
+    started.resolve()
+    await release.promise
+    selected.title = "Second regenerated"
+    return route.fulfill({ json: { data: selected } })
+  })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await recent.click()
+  await page.getByRole("button", { name: "Options for Second", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  try {
+    await started.promise
+    await recent.click()
+    await page.getByRole("option", { name: /Second/ }).click()
+    await expect(page.getByRole("button", { name: "Options for Second", exact: true })).toBeVisible()
+    await editor.fill("Draft written after navigation")
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByRole("button", { name: "Options for Second regenerated", exact: true })).toBeVisible()
+  await expect(editor).toHaveText("Draft written after navigation")
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("regeneration does not replace a newer rename received during its title read", async ({ page }) => {
+  const { sessions, emitEvents, errors } = await setupSession(page, [
+    { type: "session.renamed", data: { sessionID: "ses_0", title: "First renamed remotely" } },
+  ])
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let verify = false
+  await page.route("**/api/session/ses_0", async (route) => {
+    if (route.request().method() === "PATCH") {
+      verify = true
+      return route.fulfill({ status: 204 })
+    }
+    if (!verify) return route.fallback()
+    verify = false
+    started.resolve()
+    await release.promise
+    return route.fulfill({ json: { data: { ...sessions[0], title: "First generated" } } })
+  })
+  await page.getByRole("button", { name: "Options for First", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  const options = page.getByRole("button", { name: "Options for First renamed remotely", exact: true })
+  try {
+    await started.promise
+    emitEvents()
+    await expect(options).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByText("Generating title…", { exact: true })).toHaveCount(0)
+  await expect(options).toBeVisible()
+  await expect(page.getByText("First generated", { exact: true })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("regeneration reconciles a committed title after the PATCH times out", async ({ page }) => {
+  const { sessions, errors } = await setupSession(page)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route("**/api/session/ses_0", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    started.resolve()
+    await release.promise
+    return route.fulfill({ status: 204 })
+  })
+  await page.clock.install()
+  await page.getByRole("button", { name: "Options for First", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  try {
+    await started.promise
+    sessions[0].title = "First committed"
+    await page.clock.fastForward(60_001)
+    await expect(page.getByRole("button", { name: "Options for First committed" })).toBeVisible()
+    await expect(page.getByText("Session title updated", { exact: true })).toBeVisible()
+    await expect(page.getByText("Could not regenerate title", { exact: true })).toHaveCount(0)
+  } finally {
+    release.resolve()
+  }
+  expect(errors).toEqual([])
+})
+
+test("deleting a recent session retires its pending title regeneration", async ({ page }) => {
+  const { writes, errors } = await setupSession(page)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<void>()
+  await page.route("**/api/session/ses_1", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    started.resolve()
+    await release.promise
+    return route.fulfill({ status: 204 }).finally(response.resolve)
+  })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  const openSecondMenu = async () => {
+    await recent.click()
+    await page.getByRole("button", { name: "Options for Second", exact: true }).click()
+  }
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep my draft")
+  await openSecondMenu()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  try {
+    await started.promise
+    await openSecondMenu()
+    await page.getByRole("menuitem", { name: "Delete session" }).click()
+    const confirm = page.getByRole("dialog", { name: "Delete session" })
+    await confirm.getByRole("button", { name: "Delete session" }).click()
+    await expect(confirm).toBeHidden()
+    await expect(page.getByText("Generating title…", { exact: true })).toHaveCount(0)
+  } finally {
+    release.resolve()
+  }
+  await response.promise
+  await recent.click()
+  await expect(page.getByRole("option")).toHaveCount(0)
+  await expect(page.getByText("Session title updated", { exact: true })).toHaveCount(0)
+  await expect(editor).toHaveText("Keep my draft")
+  expect(writes).toEqual(["delete ses_1"])
+  expect(errors).toEqual([])
+})
+
 test("context and session menus share export admission and download the selected transcript", async ({ page }) => {
   const { exports, release, errors } = await setupSession(page)
   await page.getByRole("button", { name: "View context usage" }).click()
