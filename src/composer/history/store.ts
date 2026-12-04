@@ -7,10 +7,13 @@ import { cloneHistoryEntry, limitHistoryEntries, prependHistoryEntry } from "./e
 export const PROMPT_HISTORY_KEY = "opencode.7777.prompt.history"
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(PromptHistoryState))
 
-export function createComposerHistory(): ComposerHistory {
+export function createComposerHistory(
+  key = PROMPT_HISTORY_KEY,
+  storage: Pick<Storage, "getItem" | "setItem"> = { getItem: storageGet, setItem: storageSet },
+): ComposerHistory {
   const read = () => {
     try {
-      const decoded = decode(storageGet(PROMPT_HISTORY_KEY))
+      const decoded = decode(storage.getItem(key))
       return Option.isSome(decoded) ? limitHistoryEntries(decoded.value.entries) : []
     } catch {
       return []
@@ -20,22 +23,27 @@ export function createComposerHistory(): ComposerHistory {
     read: () => ({ entries: read() }),
     write(value) {
       try {
-        storageSet(PROMPT_HISTORY_KEY, JSON.stringify(value))
+        storage.setItem(key, JSON.stringify(value))
       } catch {
         // Storage may be full or unavailable; recall remains usable for this page's lifetime.
       }
     },
   })
   return {
+    hasEntries: (mode) => mode === "normal" && store.entries.length > 0,
     // Clone at the editor boundary: a Solid draft may mutate nested attachment references in place.
-    entries: (mode) => (mode === "normal" ? store.entries.map(cloneHistoryEntry) : []),
-    add(prompt, mode) {
+    entries(mode) {
+      if (mode !== "normal") return []
+      return store.entries.map((entry) => {
+        const { prompt, cards } = cloneHistoryEntry(entry)
+        return { prompt, ...(cards && { metadata: cards }) }
+      })
+    },
+    add(prompt, mode, cards) {
       if (mode !== "normal") return
-      const entries = prependHistoryEntry(store.entries, prompt)
+      const entries = prependHistoryEntry(store.entries, prompt, cards)
       if (entries === store.entries) return
       setStore("entries", entries)
     },
   }
 }
-
-export const composerHistory = createComposerHistory()

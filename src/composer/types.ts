@@ -86,7 +86,8 @@ export type ComposerHistoryEntry = {
 
 export type ComposerHistory = {
   entries: (mode: "normal" | "shell") => ComposerHistoryEntry[]
-  add: (prompt: ComposerPrompt, mode: "normal" | "shell") => void
+  hasEntries?: (mode: "normal" | "shell") => boolean
+  add: (prompt: ComposerPrompt, mode: "normal" | "shell", cards?: PromptCard[]) => void
   capture?: () => unknown
   restore?: (metadata: unknown) => void
 }
@@ -103,9 +104,8 @@ export type ComposerOption = {
   providerID?: string
 }
 
-export type ComposerSuggestion = {
+type ComposerSuggestionFields = {
   id: string
-  kind: "agent" | "command" | "file" | "reference" | "resource" | "skill"
   label: string
   title?: string
   trigger?: string
@@ -115,3 +115,9 @@ export type ComposerSuggestion = {
   recent?: boolean
   mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart
 }
+
+export type ComposerHistorySuggestion = ComposerSuggestionFields & { kind: "history"; history: ComposerHistoryEntry }
+
+export type ComposerSuggestion =
+  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "skill" })
+  | ComposerHistorySuggestion

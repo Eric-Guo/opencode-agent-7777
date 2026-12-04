@@ -2,6 +2,8 @@ import { createStore, reconcile } from "solid-js/store"
 import { storageGet, storageRemove, storageSet } from "../runtime/persistence/storage"
 import type { TurnPage } from "@cybros/agent"
 import { readCards, textWithCards } from "../composer/comment-note"
+import { createComposerHistory } from "../composer/history/store"
+import type { ComposerHistory } from "../composer/types"
 import type { PromptCard } from "../composer/schema"
 import { uuid } from "@opencode/util/uuid"
 import { readFollowUpBehavior } from "../runtime/persistence/settings-storage-compact"
@@ -120,6 +122,7 @@ export function createChatController(
     connecting: true,
     sending: false,
     submitting: false,
+    acceptedInput: "",
     prepared: false,
     loadingHistory: false,
     hasOlder: true,
@@ -352,6 +355,19 @@ export function createChatController(
       })
   }
 
+  let savedHistory: ComposerHistory | undefined
+  const history: ComposerHistory = {
+    entries: (mode) => (writable() ? savedHistory?.entries(mode) ?? [] : []),
+    hasEntries: (mode) => writable() && !!savedHistory?.hasEntries?.(mode),
+    add: (prompt, mode, cards) => savedHistory?.add(prompt, mode, cards),
+    capture: () => readCards(s.cards),
+    restore(metadata) {
+      if (!writable() || (s.sending && !s.submitting)) return
+      set("cards", readCards(metadata).map((card) => ({ ...card, key: uuid() })))
+      draftChanged()
+    },
+  }
+
   async function connect(workspace?: string, conversation?: string) {
     if (s.sending) return
     clearStream()
@@ -373,6 +389,7 @@ export function createChatController(
       const path = "/connection" + (workspace ? "?workspace=" + encodeURIComponent(workspace) : "")
       const c = await api<Connection>(path, undefined, undefined, selectionReads.signal)
       if (owner !== version) return
+      savedHistory = createComposerHistory("7777.nexus." + c.scope + ".prompt-history", storage)
       set("connection", c)
       let saved: Partial<Saved> = {}
       try {
@@ -513,6 +530,7 @@ export function createChatController(
       return
     }
     const draft = s.draft
+    const historyCards = readCards(s.cards)
     const submittedCards = new Set(s.cards.map((card) => card.key))
     const text = messageText()
     if (attempt && attempt.text !== text) attempt = undefined
@@ -610,9 +628,11 @@ export function createChatController(
         persist()
       }
       await api(path() + "/inputs", c.scope, { ...body, ticket: submission.ticket })
+      history.add([{ type: "text", content: draft, start: 0, end: draft.length }], "normal", historyCards)
       modelEdited = false
       attempt = undefined
       set({
+        acceptedInput: submission.inputKey,
         draft: s.draft === draft ? "" : s.draft,
         cards: s.cards.filter((card) => !submittedCards.has(card.key)),
         prepared: false,
@@ -671,6 +691,7 @@ export function createChatController(
   return {
     s,
     connect,
+    history,
     selectionSignal: () => selectionReads.signal,
     observeTranscript(connection: Connection, id: string, parent?: string) {
       transcript = { parent }
