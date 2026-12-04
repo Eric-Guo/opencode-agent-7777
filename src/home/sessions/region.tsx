@@ -69,7 +69,7 @@ export function HomeSessionsRegion(props: {
   )
   createEffect(
     on(
-      () => local.archived,
+      [() => local.archived, props.actions.titles.saved],
       () => {
         if (local.open) void data.refresh(search.query.value())
       },

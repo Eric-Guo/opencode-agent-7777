@@ -21,9 +21,16 @@ import "./editor.css"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ACCEPTED_FILE_TYPES } from "@/runtime/platform/file-picker"
 import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
-import type { ComposerAttachment, ComposerComment, ComposerOption, ComposerSuggestion } from "../types"
+import type {
+  ComposerAttachment,
+  ComposerComment,
+  ComposerHistoryEntry,
+  ComposerOption,
+  ComposerSuggestion,
+} from "../types"
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
 import type { ComposerMode } from "../suggestions/machine"
+import { readCards } from "../comment-note"
 import { isAttachment, promptText } from "../prompt-parts"
 import {
   editorMatchesPrompt,
@@ -163,16 +170,21 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if (step.render) renderComposerEditor(editor, parts)
   })
 
-  const search = () =>
-    state.popover.type === "command-menu"
-      ? {
-          value: state.popover.query,
-          label: labels().commands,
-          placeholder: "/",
-          onValueChange: props.controller.setQuery,
-          onKeyDown: props.controller.onKeyDown,
-        }
-      : undefined
+  const search = () => {
+    const popover = state.popover
+    if (popover.type !== "command-menu" && popover.type !== "history") return
+    const history = popover.type === "history"
+    return {
+      type: popover.type,
+      value: popover.query,
+      label: history ? i18n.t("ui.promptInput.history") : labels().commands,
+      placeholder: history ? i18n.t("ui.promptInput.history.search") : "/",
+      onValueChange: props.controller.setQuery,
+      onKeyDown: props.controller.onKeyDown,
+    }
+  }
+  const inlineSuggestions = () =>
+    !view.draftOnly && (state.popover.type === "command-inline" || state.popover.type === "context")
 
   return (
     <div class={`relative size-full flex flex-col gap-0 ${props.class ?? ""}`}>
@@ -191,11 +203,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
       />
       <Show when={!view.draftOnly && state.popover.type !== "closed"}>
         <ComposerEditorPopover
-          emptyLabel={labels().empty}
+          label={
+            state.popover.type === "history"
+              ? i18n.t("ui.promptInput.history")
+              : state.popover.type === "context"
+                ? labels().context
+                : labels().commands
+          }
+          emptyLabel={state.popover.type === "history" ? i18n.t("ui.promptInput.noMatchingItems") : labels().empty}
           items={props.controller.suggestions()}
           boundary={props.suggestionBoundary}
           activeID={props.controller.activeSuggestionID()}
+          activeOptionID={props.controller.activeSuggestionOptionID()}
+          listID={props.controller.suggestionListID}
+          optionID={props.controller.suggestionOptionID}
+          viewportRef={props.controller.setSuggestionScroller}
           search={search()}
+          historyPreview={props.controller.historyPreview()}
+          onDismiss={state.popover.type === "history" ? props.controller.dismissHistory : undefined}
           onActiveChange={(item) => props.controller.setActiveSuggestion(item.id)}
           onSelect={(item) => props.controller.dispatch({ type: "popover.select", item })}
         />
@@ -283,6 +308,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
             role="textbox"
             aria-multiline="true"
             aria-label={labels().prompt}
+            aria-autocomplete={inlineSuggestions() ? "list" : undefined}
+            aria-controls={inlineSuggestions() ? props.controller.suggestionListID : undefined}
+            aria-activedescendant={inlineSuggestions() ? props.controller.activeSuggestionOptionID() : undefined}
             dir={mode() === "normal" ? "auto" : "ltr"}
             contenteditable={!props.disabled && !props.readOnly}
             autocapitalize={mode() === "normal" ? "sentences" : "off"}
@@ -357,6 +385,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 commandsLabel={labels().commands}
                 contextLabel={labels().context}
                 shellLabel={labels().shell}
+                historyLabel={i18n.t("ui.promptInput.history")}
+                onHistory={props.controller.hasHistory() ? props.controller.openHistory : undefined}
                 onAttach={props.controller.attach}
                 onCommands={props.controller.capabilities.commands ? () => props.controller.openCommands() : undefined}
                 onContext={props.controller.capabilities.context ? () => props.controller.openContext() : undefined}
@@ -569,10 +599,12 @@ export function ComposerEditorAddMenu(props: {
   commandsLabel: string
   contextLabel: string
   shellLabel: string
+  historyLabel: string
   onAttach: (afterClose?: (callback: () => void) => void) => void
   onCommands?: () => void
   onContext?: () => void
   onShell?: () => void
+  onHistory?: () => boolean
 }) {
   let content: HTMLDivElement | undefined
   const [open, setOpen] = createSignal(false)
@@ -630,7 +662,7 @@ export function ComposerEditorAddMenu(props: {
             >
               {props.attachLabel}
             </Menu.Item>
-            <Show when={props.onCommands || props.onContext || props.onShell}>
+            <Show when={props.onCommands || props.onContext || props.onShell || props.onHistory}>
               <Menu.Separator />
             </Show>
             <Show when={props.onCommands}>
@@ -651,6 +683,17 @@ export function ComposerEditorAddMenu(props: {
               {(onShell) => (
                 <Menu.Item onSelect={onShell()} shortcut="!">
                   {props.shellLabel}
+                </Menu.Item>
+              )}
+            </Show>
+            <Show when={props.onHistory} keyed>
+              {(onHistory) => (
+                <Menu.Item
+                  onSelect={() => {
+                    if (onHistory()) dismiss.preventTriggerRestore()
+                  }}
+                >
+                  {props.historyLabel}
                 </Menu.Item>
               )}
             </Show>
@@ -746,10 +789,15 @@ export function ComposerEditorSelect(props: {
 }
 
 export function ComposerEditorPopover(props: {
+  label: string
   emptyLabel: string
   items: ComposerSuggestion[]
   activeID?: string
+  activeOptionID?: string
+  listID: string
+  optionID: (item: ComposerSuggestion) => string
   search?: {
+    type: "command-menu" | "history"
     value: string
     label: string
     placeholder: string
@@ -757,13 +805,49 @@ export function ComposerEditorPopover(props: {
     onKeyDown: (event: KeyboardEvent) => void
   }
   boundary?: () => HTMLElement | undefined
+  viewportRef: (element: HTMLElement | undefined) => void
+  historyPreview?: ComposerHistoryEntry
+  onDismiss?: () => void
   onActiveChange: (item: ComposerSuggestion) => void
   onSelect: (item: ComposerSuggestion) => void
 }) {
   const i18n = useI18n()
+  const language = useLanguage()
   const [store, setStore] = createStore({ maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT })
   const search = createMemo(() => props.search !== undefined)
+  let popup!: HTMLDivElement
   let searchInput: HTMLInputElement | undefined
+  onCleanup(() => props.viewportRef(undefined))
+
+  createEffect(() => {
+    const onDismiss = props.onDismiss
+    if (!onDismiss) return
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !popup.contains(event.target)) onDismiss()
+    }
+    document.addEventListener("pointerdown", dismiss)
+    document.addEventListener("focusin", dismiss)
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", dismiss)
+      document.removeEventListener("focusin", dismiss)
+    })
+  })
+
+  const previewText = createMemo(() => {
+    const entry = props.historyPreview
+    if (!entry) return
+    return (
+      [
+        promptText(entry.prompt),
+        ...entry.prompt.filter(isAttachment).map((attachment) => attachment.filename),
+        ...readCards(entry.metadata).flatMap((card) =>
+          card.type === "quote" ? [card.text, card.comment] : [card.comment],
+        ),
+      ]
+        .filter((content) => content?.trim())
+        .join("\n") || i18n.t("ui.promptInput.history.contextOnly")
+    )
+  })
 
   createEffect(() => {
     const element = props.boundary?.()
@@ -784,6 +868,7 @@ export function ComposerEditorPopover(props: {
 
   return (
     <div
+      ref={popup}
       data-component="composer-suggestions"
       class="absolute inset-x-0 -top-2 z-40 flex -translate-y-full flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
       style={{ "max-height": `${store.maxHeight}px` }}
@@ -792,42 +877,51 @@ export function ComposerEditorPopover(props: {
       <MenuScroll
         role="region"
         aria-label={i18n.t("ui.scrollView.ariaLabel")}
-        tabIndex={0}
+        tabIndex={props.search?.type === "history" ? -1 : 0}
+        viewportRef={props.viewportRef}
         class="flex-1 [&_[data-slot=menu-scroll-content]]:flex [&_[data-slot=menu-scroll-content]]:flex-col"
         viewportClass="scroll-pb-[18px] p-2 outline-none"
       >
-        <Show when={props.search}>
-          {(search) => (
+        <Show when={props.search?.type} keyed>
+          {(_type) => (
             <div class="shrink-0 px-2">
               <TextInput
                 ref={(element) => {
                   searchInput = element
                   requestAnimationFrame(() => element.isConnected && element.focus())
                 }}
-                value={search().value}
-                aria-label={search().label}
-                placeholder={search().placeholder}
+                value={props.search?.value}
+                role="combobox"
+                aria-label={props.search?.label}
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls={props.listID}
+                aria-activedescendant={props.activeOptionID}
+                placeholder={props.search?.placeholder}
+                autocomplete="off"
+                spellcheck={false}
                 class="w-full"
-                showClearButton={!!search().value}
+                showClearButton={!!props.search?.value}
                 onClearClick={() => {
-                  search().onValueChange("")
+                  props.search?.onValueChange("")
                   searchInput?.focus()
                 }}
-                onInput={(event) => search().onValueChange(event.currentTarget.value)}
-                onKeyDown={(event) => search().onKeyDown(event)}
+                onInput={(event) => props.search?.onValueChange(event.currentTarget.value)}
+                onKeyDown={(event) => props.search?.onKeyDown(event)}
                 onMouseDown={(event) => event.stopPropagation()}
               />
             </div>
           )}
         </Show>
-        <Show
-          when={props.items.length > 0}
-          fallback={<div class="px-2 py-1 text-v2-text-text-muted">{props.emptyLabel}</div>}
-        >
+        <div id={props.listID} role="listbox" aria-label={props.label} class="flex flex-col">
           <For each={props.items}>
             {(item) => (
               <button
+                id={props.optionID(item)}
                 type="button"
+                role="option"
+                aria-selected={props.activeID === item.id}
+                tabIndex={-1}
                 data-suggestion-id={item.id}
                 data-active={props.activeID === item.id ? "" : undefined}
                 class="flex h-7 w-full shrink-0 items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-v2-overlay-simple-overlay-hover"
@@ -837,10 +931,16 @@ export function ComposerEditorPopover(props: {
               >
                 <div class="flex min-w-0 flex-1 items-center gap-2">
                   <ComposerSuggestionIcon item={item} />
-                  <bdi dir="auto" class="shrink-0 text-v2-text-text-base">
-                    {item.label}
+                  <bdi
+                    dir="auto"
+                    class="text-v2-text-text-base"
+                    classList={{ "min-w-0 truncate": item.kind === "history", "shrink-0": item.kind !== "history" }}
+                  >
+                    {item.kind === "history"
+                      ? item.label.trim() || item.description || i18n.t("ui.promptInput.history.contextOnly")
+                      : item.label}
                   </bdi>
-                  <Show when={item.description}>
+                  <Show when={item.description && (item.kind !== "history" || item.label.trim())}>
                     <span class="min-w-0 truncate text-v2-text-text-muted">{item.description}</span>
                   </Show>
                 </div>
@@ -850,8 +950,28 @@ export function ComposerEditorPopover(props: {
               </button>
             )}
           </For>
+        </div>
+        <Show when={props.items.length === 0}>
+          <div class="px-2 py-1 text-v2-text-text-muted" role="status">
+            {props.emptyLabel}
+          </div>
         </Show>
       </MenuScroll>
+      <Show when={previewText()}>
+        {(text) => (
+          <div
+            data-slot="composer-history-preview"
+            role="region"
+            aria-label={language.t("prompt.history.preview")}
+            class="shrink-0 overflow-hidden border-t border-v2-border-border-base px-4 py-2 text-[13px] leading-5 text-v2-text-text-muted"
+            style={{ "max-height": `${Math.min(76, store.maxHeight / 3)}px` }}
+          >
+            <div dir="auto" class="line-clamp-3 whitespace-pre-wrap break-words">
+              {text()}
+            </div>
+          </div>
+        )}
+      </Show>
     </div>
   )
 }
@@ -953,7 +1073,7 @@ export function ComposerEditorSubmitButton(props: {
 function ComposerSuggestionIcon(props: { item: ComposerSuggestion }) {
   if (props.item.kind === "agent") return <Icon name="brain" size="small" class="shrink-0 text-icon-info-active" />
   if (props.item.kind === "skill") return <Icon name="post-skill" size="small" class="shrink-0" />
-  if (props.item.kind === "command") return null
+  if (props.item.kind === "command" || props.item.kind === "history") return null
   return (
     <FileIcon
       node={{ path: props.item.path ?? props.item.label, type: props.item.kind === "reference" ? "directory" : "file" }}

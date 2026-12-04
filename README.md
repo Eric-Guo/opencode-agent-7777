@@ -98,6 +98,12 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+**Regenerate title** is available in the header and in Recent sessions for writable, active Nexus conversations.
+`src/session/commands/regenerate-title.ts` tracks the selected conversation while the bridge asks the configured
+title model for a name. With automatic titles disabled or set to follow the current model, a manual request uses
+the conversation’s latest response model or the connection default. `server/regenerate-title.ts` runs the request
+in a temporary side conversation with the source’s access settings. A concurrent manual rename takes precedence. Confirming deletion cancels a pending title request.
+
 Nexus question forms in `src/nexus/decision.tsx` keep the SDK's string, number, integer, boolean and choice
 fields. Collapse and expand the form using its header. Digits 1–9 select options in a focused choice field,
 Ctrl/Cmd+Enter submits, and the platform Back shortcut focuses the previous field. In-memory drafts follow the
@@ -236,11 +242,13 @@ signal snapshot owns interactions. Its explicit idle/browsing history state repl
 fields; pure transitions decide eligibility, entry changes and restoration. The driver retains DOM selection checks,
 metadata capture/restoration, prompt cloning and caret placement. Saved drafts stay outside mutable Solid stores.
 
-7777 intentionally keeps history separate from suggestion popovers and continues browsing after editing a recalled
-entry. Plain-arrow boundaries, start/end caret placement, original attachment restoration, shortcuts and persisted
-history formats remain unchanged. Draft-scope or session replacement retires recall without restoring an old draft;
-the scope accessor works independently of attachment configuration. Delayed editor focus shares one cancellable
-frame across commands, history, model dismissal and attachments. New requests replace older frames; typing,
+In the Nexus composer, open **Prompt history** beside **Run settings**, or press Shift+Up in an empty editor.
+Type to filter saved prompts, preview a result, then press Enter to restore its text and quote or review cards.
+Escape restores focus to the current draft. History is saved locally after Nexus accepts an input and is scoped
+to the connected origin, member, workspace and agent. Plain Up and Down still recall entries at the draft boundaries.
+Command and history suggestions expose their list and selected option to screen readers.
+Draft-scope or session replacement retires recall. The scope accessor works independently of attachment configuration.
+Delayed editor focus shares one cancellable frame across commands, history, model dismissal and attachments. New requests replace older frames; typing,
 owner changes and disposal cancel them. Callbacks recheck the captured editor, session, draft scope and store;
 attachment completion also retains its menu-teardown and dialog guards. Rendered contracts live in
 `component-tests/composer.spec.ts`; transition and driver suites cover snapshot isolation and ignored stale frames.

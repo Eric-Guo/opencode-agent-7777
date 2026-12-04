@@ -657,3 +657,82 @@ test("identifies a running bridge that still has the previous SDK loaded", async
     await close()
   }
 })
+
+test("Nexus title generation uses a private side, keeps concurrent renames and requires write access", async () => {
+  const info = {
+    public_id: "chat",
+    workspace_public_id: "w",
+    answering_user_public_id: "agent",
+    metadata: {},
+    title: "Original",
+    lock_version: 3,
+    access: { default: "full" },
+  }
+  const writes: unknown[] = []
+  let cleanups = 0
+  let racingRename = false
+  const side = {
+    inputs: {
+      create: async (input: unknown) => {
+        expect(input).toMatchObject({
+          context_mode: "raw",
+          text: "Grow basil",
+          model: { model: "titles" },
+          tool_names: [],
+        })
+        return { input: { public_id: "title-input" } }
+      },
+    },
+    inputExecution: (id: string) => ({
+      recover: async () => {
+        expect(id).toBe("title-input")
+        if (racingRename) info.title = "Manual rename"
+        return { terminal: true, status: "completed", content: '"Growing basil"\nExtra line' }
+      },
+    }),
+    delete: async () => {
+      cleanups++
+    },
+  }
+  const chat = {
+    fetch: async () => ({ ...info }),
+    fork: async (input: unknown) => {
+      expect(input).toMatchObject({ side: true })
+      return { conversation: { public_id: "side" } }
+    },
+    turns: {
+      list: async () => ({
+        items: [{ kind: "message", role: "user", active_variant: { content: "Grow basil" } }],
+      }),
+    },
+    update: async (body: { title: string; lock_version: number }) => {
+      writes.push(body)
+      info.title = body.title
+      return info
+    },
+  }
+  const b = {
+    workspaceActive: true,
+    workspaceID: "w",
+    agentID: "agent",
+    connection: { scope: "scope" },
+    workspace: { conversation: (id: string) => (id === "side" ? side : chat) },
+    native: { manage: async () => ({ conversation_title_model: "titles" }) },
+  } as unknown as Backend
+  const { send, close } = await bridge(b)
+  const regenerate = () => send("/chats/chat/regenerate-title", { title: info.title })
+  try {
+    expect(await (await regenerate()).json()).toEqual({ title: "Growing basil", changed: true })
+    expect(writes).toEqual([{ title: "Growing basil", lock_version: 3 }])
+    expect(await (await regenerate()).json()).toEqual({ title: "Growing basil", changed: false })
+    racingRename = true
+    expect((await regenerate()).status).toBe(409)
+    expect(info.title).toBe("Manual rename")
+    info.access.default = "read"
+    expect((await regenerate()).status).toBe(403)
+    expect(writes).toHaveLength(1)
+    expect(cleanups).toBe(3)
+  } finally {
+    await close()
+  }
+})

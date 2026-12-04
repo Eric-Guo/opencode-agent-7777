@@ -140,7 +140,7 @@ test("exports with Enter, Send and the slash suggestion without sending a chat m
   await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/chat")
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
   const send = page.getByRole("button", { name: "Send", exact: true })
-  const suggestion = page.getByRole("button", { name: /^\/export/ })
+  const suggestion = page.getByRole("option", { name: /^\/export/ })
   const options = optionsFor(page, "Shared")
   await expect(editor).toHaveAttribute("contenteditable", "true")
 
@@ -1359,6 +1359,7 @@ test("session menus target the chosen row and confirm deletion without replacing
     ["other", { title: "Other", version: 7 }],
   ])
   const writes: string[] = []
+  const generation = Promise.withResolvers<void>()
   await page.addInitScript(() =>
     localStorage.setItem("7777.nexus.menus.draft.", JSON.stringify({ text: "New-session draft" })),
   )
@@ -1377,6 +1378,12 @@ test("session menus target the chosen row and confirm deletion without replacing
     if (action === "options") return json(detail)
     if (action === "export") {
       return route.fulfill({ contentType: "application/json", body: `[\n  ${JSON.stringify({ type: "end", id })}\n]\n` })
+    }
+    if (action === "regenerate-title") {
+      expect(route.request().postDataJSON()).toEqual({ title: chat.title })
+      writes.push(`regenerate ${id}`)
+      await generation.promise
+      return json({ changed: true, title: "Late title" }).catch(() => {})
     }
     if (action === "rename") {
       const { title, version } = route.request().postDataJSON()
@@ -1429,9 +1436,18 @@ test("session menus target the chosen row and confirm deletion without replacing
 
   await recent.click()
   await optionsFor(page, "Renamed").click()
+  await sessionItem(page, "Regenerate title").click()
+  await expect(page.getByText("Generating title…", { exact: true })).toBeVisible()
+  await expect(editor).toBeEditable()
+
+  await recent.click()
+  await optionsFor(page, "Renamed").click()
   await sessionItem(page, "Delete session…").click()
   await confirm.getByRole("button", { name: "Delete session" }).click()
   await expect(confirm).toBeHidden()
+  await expect(page.getByText("Generating title…", { exact: true })).toBeHidden()
+  generation.resolve()
+  await expect(page.getByText("Late title", { exact: true })).toHaveCount(0)
   await expect(editor).toHaveText("Current draft")
   await recent.click()
   await expect(page.getByText("No recent sessions", { exact: true })).toBeVisible()
@@ -1443,7 +1459,7 @@ test("session menus target the chosen row and confirm deletion without replacing
   await expect(editor).toHaveText("New-session draft")
   await expect(optionsFor(page, "Current")).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem("7777.nexus.menus.draft.current"))).toBeNull()
-  expect(writes).toEqual(["rename other", "delete other", "delete current"])
+  expect(writes).toEqual(["rename other", "regenerate other", "delete other", "delete current"])
 })
 
 test("shows the captured pin beside the fallback route and keeps edits made while sending", async ({ page }) => {
@@ -1513,6 +1529,17 @@ test("shows the captured pin beside the fallback route and keeps edits made whil
   await expect(settings).toBeEnabled()
   await expect(editor).toHaveText("Next input")
   expect(posts[0]).toMatchObject({ text: "First input", model: null, clearModel: true })
+  await page.getByRole("button", { name: "Prompt history", exact: true }).click()
+  const search = page.getByRole("combobox", { name: "Prompt history" })
+  await search.fill("first")
+  await expect(page.getByRole("option", { name: "First input" })).toBeVisible()
+  await search.press("Escape")
+  await expect(editor).toHaveText("Next input")
+  await editor.fill("")
+  await editor.press("Shift+ArrowUp")
+  await search.press("Enter")
+  await expect(editor).toHaveText("First input")
+  expect(posts).toHaveLength(1)
 })
 
 test("keyboard mode choices survive a new draft reload, and a lost receipt reuses the prepared reply", async ({

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ComposerPersistedState, ComposerSuggestion } from "../types"
+import type { ComposerHistorySuggestion, ComposerPersistedState, ComposerSuggestion } from "../types"
 import { createComposerInteractionState, selectComposerMode, transitionComposer } from "./machine"
 
 const command: ComposerSuggestion = {
@@ -177,6 +177,55 @@ function step(direction: "up" | "down", text = "", cursor = text.length) {
 }
 
 describe("compact history transitions", () => {
+  test("opens a searchable snapshot alongside arrow recall and cancels with the original caret", () => {
+    const initial = createComposerInteractionState()
+    const browsing = transitionComposer(initial, step("up"), persisted()).state
+    const row: ComposerHistorySuggestion = { id: "history:0", kind: "history", label: "older", history: entry("older") }
+    const opened = transitionComposer(browsing, { type: "history.open", items: [row], cursor: 2 }, persisted("newer"))
+    expect(opened.state.popover).toEqual({ type: "history", items: [row], query: "", cursor: 2 })
+    expect(opened.state.history).toBe(browsing.history)
+    expect(opened.commands).toEqual([])
+    const filtered = transitionComposer(opened.state, { type: "popover.query", value: "older" }, persisted("newer"))
+    expect(filtered.state.popover).toEqual({ type: "history", items: [row], query: "older", cursor: 2 })
+    expect(filtered.commands).toEqual([])
+
+    for (const event of [
+      { type: "key.down" as const, key: "Escape", ctrl: false },
+      { type: "key.down" as const, key: "g", ctrl: true },
+    ]) {
+      const cancelled = transitionComposer(filtered.state, event, persisted("newer"))
+      expect(cancelled.state.popover).toEqual({ type: "closed" })
+      expect(cancelled.state.history).toBe(browsing.history)
+      expect(cancelled.commands).toEqual([{ type: "focus.editor", cursor: 2 }])
+      expect(cancelled.handled).toBeTrue()
+    }
+
+    const dismissed = transitionComposer(filtered.state, { type: "history.dismiss" }, persisted("newer"))
+    expect(dismissed.state.popover).toEqual({ type: "closed" })
+    expect(dismissed.state.history).toBe(browsing.history)
+    expect(dismissed.commands).toEqual([])
+    expect(transitionComposer(dismissed.state, { type: "popover.select", item: row }, persisted()).state).toBe(
+      dismissed.state,
+    )
+
+    const selected = transitionComposer(filtered.state, { type: "popover.select", item: row }, persisted("newer"))
+    expect(selected.state.history).toEqual({ type: "idle" })
+    expect(selected.state.popover).toEqual({ type: "closed" })
+    expect(selected.commands).toEqual([{ type: "history.apply", entry: row.history, position: "end" }])
+
+    for (const event of [
+      { type: "history.reset" as const },
+      { type: "owner.changed" as const },
+      { type: "mode.synced" as const, mode: "shell" as const },
+      { type: "mode.synced" as const, mode: "normal" as const },
+    ]) {
+      const reset = transitionComposer(filtered.state, event, persisted())
+      expect(reset.state.popover).toEqual({ type: "closed" })
+      expect(reset.state.history).toEqual({ type: "idle" })
+      expect(reset.commands).toEqual([])
+    }
+  })
+
   test("recalls at boundaries and restores the original draft after editing a recalled entry", () => {
     const saved = { ...entry(""), metadata: { model: "original" } }
     const first = transitionComposer(createComposerInteractionState(), { ...step("up"), saved }, persisted())
