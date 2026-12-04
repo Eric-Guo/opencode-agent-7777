@@ -720,10 +720,12 @@ including the 28 px search row and partial next-row hint. Inline slash commands 
 same viewport without adding a separate search field.
 
 `composer/editor/interaction.ts` also delegates active-row reconciliation, wrapping and selection to public
-`@opencode/ui/typeahead`. It receives only selectable rows, excluding file results while their replacement search
-is pending. Query edits reset the highlight; catalog refreshes preserve a matching row and removed rows fall back
-to the first result. The adapter keeps Tab completion, Ctrl+N/P, modified arrows, IME Enter handling and keyboard
-reveal. Escape and Ctrl+G still dismiss suggestions before stopping a run, and an empty popup consumes Enter/Tab.
+`@opencode/ui/typeahead`. Its list and option IDs connect each listbox to the editor for inline suggestions or to
+the focused search combobox for command search. It receives only selectable rows, excluding file
+results while their replacement search is pending. Query edits reset the highlight. Catalog refreshes preserve a
+matching row and removed rows fall back to the first result. The adapter keeps Tab completion, Ctrl+N/P,
+modified arrows, IME Enter handling and keyboard reveal. Escape and Ctrl+G dismiss suggestions before stopping
+a run, and an empty popup consumes Enter/Tab.
 The local `composer/suggestions/machine.ts` retains popup modes, queries and draft effects without a second active-row
 state. This intentionally uses the existing shared controller within the main app's editor/suggestions boundaries;
 no app source or new shared exports are needed. `component-tests/composer.spec.ts` owns the former machine arrow-loop

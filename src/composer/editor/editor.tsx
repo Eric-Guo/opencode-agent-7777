@@ -172,6 +172,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
           onKeyDown: props.controller.onKeyDown,
         }
       : undefined
+  const inlineSuggestions = () =>
+    !view.draftOnly && (state.popover.type === "command-inline" || state.popover.type === "context")
 
   return (
     <div class={`relative size-full flex flex-col gap-0 ${props.class ?? ""}`}>
@@ -190,10 +192,15 @@ export function ComposerEditor(props: ComposerEditorProps) {
       />
       <Show when={!view.draftOnly && state.popover.type !== "closed"}>
         <ComposerEditorPopover
+          label={state.popover.type === "context" ? labels().context : labels().commands}
           emptyLabel={labels().empty}
           items={props.controller.suggestions()}
           boundary={props.suggestionBoundary}
           activeID={props.controller.activeSuggestionID()}
+          activeOptionID={props.controller.activeSuggestionOptionID()}
+          listID={props.controller.suggestionListID}
+          optionID={props.controller.suggestionOptionID}
+          viewportRef={props.controller.setSuggestionScroller}
           search={search()}
           onActiveChange={(item) => props.controller.setActiveSuggestion(item.id)}
           onSelect={(item) => props.controller.dispatch({ type: "popover.select", item })}
@@ -282,6 +289,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
             role="textbox"
             aria-multiline="true"
             aria-label={labels().prompt}
+            aria-autocomplete={inlineSuggestions() ? "list" : undefined}
+            aria-controls={inlineSuggestions() ? props.controller.suggestionListID : undefined}
+            aria-activedescendant={inlineSuggestions() ? props.controller.activeSuggestionOptionID() : undefined}
             dir={mode() === "normal" ? "auto" : "ltr"}
             contenteditable={!props.disabled && !props.readOnly}
             autocapitalize={mode() === "normal" ? "sentences" : "off"}
@@ -743,9 +753,13 @@ export function ComposerEditorSelect(props: {
 }
 
 export function ComposerEditorPopover(props: {
+  label: string
   emptyLabel: string
   items: ComposerSuggestion[]
   activeID?: string
+  activeOptionID?: string
+  listID: string
+  optionID: (item: ComposerSuggestion) => string
   search?: {
     value: string
     label: string
@@ -754,6 +768,7 @@ export function ComposerEditorPopover(props: {
     onKeyDown: (event: KeyboardEvent) => void
   }
   boundary?: () => HTMLElement | undefined
+  viewportRef: (element: HTMLElement | undefined) => void
   onActiveChange: (item: ComposerSuggestion) => void
   onSelect: (item: ComposerSuggestion) => void
 }) {
@@ -761,6 +776,7 @@ export function ComposerEditorPopover(props: {
   const [store, setStore] = createStore({ maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT })
   const search = createMemo(() => props.search !== undefined)
   let searchInput: HTMLInputElement | undefined
+  onCleanup(() => props.viewportRef(undefined))
 
   createEffect(() => {
     const element = props.boundary?.()
@@ -790,6 +806,7 @@ export function ComposerEditorPopover(props: {
         role="region"
         aria-label={i18n.t("ui.scrollView.ariaLabel")}
         tabIndex={0}
+        viewportRef={props.viewportRef}
         class="flex-1 [&_[data-slot=menu-scroll-content]]:flex [&_[data-slot=menu-scroll-content]]:flex-col"
         viewportClass="scroll-pb-[18px] p-2 outline-none"
       >
@@ -802,8 +819,15 @@ export function ComposerEditorPopover(props: {
                   requestAnimationFrame(() => element.isConnected && element.focus())
                 }}
                 value={search().value}
+                role="combobox"
                 aria-label={search().label}
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls={props.listID}
+                aria-activedescendant={props.activeOptionID}
                 placeholder={search().placeholder}
+                autocomplete="off"
+                spellcheck={false}
                 class="w-full"
                 showClearButton={!!search().value}
                 onClearClick={() => {
@@ -817,14 +841,15 @@ export function ComposerEditorPopover(props: {
             </div>
           )}
         </Show>
-        <Show
-          when={props.items.length > 0}
-          fallback={<div class="px-2 py-1 text-v2-text-text-muted">{props.emptyLabel}</div>}
-        >
+        <div id={props.listID} role="listbox" aria-label={props.label} class="flex flex-col">
           <For each={props.items}>
             {(item) => (
               <button
+                id={props.optionID(item)}
                 type="button"
+                role="option"
+                aria-selected={props.activeID === item.id}
+                tabIndex={-1}
                 data-suggestion-id={item.id}
                 data-active={props.activeID === item.id ? "" : undefined}
                 class="flex h-7 w-full shrink-0 items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-v2-overlay-simple-overlay-hover"
@@ -847,6 +872,11 @@ export function ComposerEditorPopover(props: {
               </button>
             )}
           </For>
+        </div>
+        <Show when={props.items.length === 0}>
+          <div class="px-2 py-1 text-v2-text-text-muted" role="status">
+            {props.emptyLabel}
+          </div>
         </Show>
       </MenuScroll>
     </div>

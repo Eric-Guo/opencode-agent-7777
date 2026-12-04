@@ -124,7 +124,8 @@ cancelling another consumer's shared request. Independent failures, retries and 
 render-time status reads never suspend the composer. Loading ownership remains local without a workspace provider.
 Composer suggestions and the recent-session picker use shared `createTypeahead`. The composer supplies only
 selectable rows and retains its compact shortcut mapping, IME handling, query resets, focus and draft effects.
-Its local suggestion machine no longer duplicates active-row state or wrapping; rendered keyboard, catalog-refresh
+Its shared list and option IDs expose the active result to the multiline editor for inline slash and @mention
+suggestions, and to the search combobox for command search. Rendered accessibility, keyboard, catalog-refresh
 and command-menu contracts live in `component-tests/composer.spec.ts`.
 Mention search follows local `composer/editor/mention-search-machine.ts` and `interaction.ts`, matching the main
 app's machine/driver boundary without session search. File reads debounce for 150 ms and have a ten-second deadline

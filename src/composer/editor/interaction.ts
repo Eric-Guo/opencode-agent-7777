@@ -90,10 +90,12 @@ export function createComposerEditor(input: {
 }) {
   let editor: HTMLElement | undefined
   let fileInput: HTMLInputElement | undefined
+  let suggestionScroller: HTMLElement | undefined
   onCleanup(() => {
     cancelFocus()
     editor = undefined
     fileInput = undefined
+    suggestionScroller = undefined
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
   const capabilities = {
@@ -347,6 +349,16 @@ export function createComposerEditor(input: {
     return result.handled
   }
 
+  const revealActiveSuggestion = () => {
+    const scroller = suggestionScroller
+    const id = navigation.activeItem()?.id
+    if (!scroller || !id) return
+    requestAnimationFrame(() => {
+      if (suggestionScroller !== scroller || navigation.activeItem()?.id !== id) return
+      scroller.querySelector(`[data-suggestion-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })
+    })
+  }
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (
       mode() === "normal" &&
@@ -382,12 +394,7 @@ export function createComposerEditor(input: {
       }
     }
     if (handled) event.preventDefault()
-    if (handled && event.key !== "Enter" && event.key !== "Tab" && state.popover.type !== "closed") {
-      const activeID = navigation.activeItem()?.id ?? ""
-      requestAnimationFrame(() =>
-        document.querySelector(`[data-suggestion-id="${CSS.escape(activeID)}"]`)?.scrollIntoView({ block: "nearest" }),
-      )
-    }
+    if (handled && event.key !== "Enter" && event.key !== "Tab") revealActiveSuggestion()
     if (handled) return true
     if (event.key === "Escape" && input.view.submit.queue?.editing?.()) {
       event.preventDefault()
@@ -488,6 +495,12 @@ export function createComposerEditor(input: {
         ? selectMentionSearchStatus(mentionSearch(), searchOwner(), state.popover.query)
         : "ready",
     activeSuggestionID: () => navigation.activeItem()?.id,
+    activeSuggestionOptionID: navigation.activeID,
+    suggestionListID: navigation.listID,
+    suggestionOptionID: navigation.optionID,
+    setSuggestionScroller(element?: HTMLElement) {
+      suggestionScroller = element
+    },
     setActiveSuggestion(id: string) {
       if (state.popover.type !== "closed") navigation.setActive(id)
     },

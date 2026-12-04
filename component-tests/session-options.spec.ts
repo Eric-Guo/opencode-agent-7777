@@ -700,7 +700,7 @@ test("the fork command searches the visible prompts and forks once from an attac
   await editor.fill("Keep this draft")
   await page.getByRole("button", { name: "Add images and files" }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
-  await page.getByRole("button", { name: /^\/fork / }).click()
+  await page.getByRole("option", { name: /^\/fork / }).click()
   await expect(search).toBeFocused()
   await expect(dialog.getByRole("option")).toHaveText([
     "Prompt 10",
@@ -769,7 +769,7 @@ test("typing /fork keeps attached files and excludes pending and reverted prompt
   const attachment = page.getByText("unsent.txt", { exact: true })
   await expect(attachment).toBeVisible()
   await editor.fill("/fork")
-  await page.getByRole("button", { name: /^\/fork / }).click()
+  await page.getByRole("option", { name: /^\/fork / }).click()
   const picker = page.getByRole("dialog", { name: "Fork from message" })
   await expect(picker.getByRole("option")).toHaveText(["Review @agent", "Prompt 0"])
   await picker.getByRole("option", { name: "Prompt 0" }).click()
@@ -807,8 +807,8 @@ test("an unresolved fork trigger retains the draft and a deployed command receiv
     catalog.resolve()
     await page.getByRole("button", { name: "Add images and files" }).click()
     await page.getByRole("menuitem", { name: /Commands/ }).click()
-    await expect(page.getByRole("button", { name: "/fork Server fork" })).toBeVisible()
-    await page.getByRole("textbox", { name: "Commands", exact: true }).press("Escape")
+    await expect(page.getByRole("option", { name: "/fork Server fork" })).toBeVisible()
+    await page.getByRole("combobox", { name: "Commands", exact: true }).press("Escape")
     await editor.fill("/fork server arguments")
     await send.click()
     await expect.poll(() => commands).toMatchObject([{ name: "fork", text: "server arguments" }])
