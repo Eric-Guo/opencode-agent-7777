@@ -5,6 +5,16 @@ import { BridgeError, canWrite, isPersonalDesk, ownership, readChat, type Backen
 import type { BridgeConfig } from "./middleware"
 import modelConfig from "../src/providers/models/default-config.json"
 
+const PlatformReply = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), body: Schema.Json }),
+  Schema.Struct({
+    ok: Schema.Literal(false),
+    status: Schema.Int,
+    body: Schema.Json,
+    headers: Schema.Record(Schema.String, Schema.String),
+  }),
+])
+
 /** The browser exposes application controls, never the service's credential export or key import. */
 export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
   const command = Schema.decodeUnknownSync(NexusCommand)(value)
@@ -29,10 +39,16 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
   )
     throw new BridgeError(403, "Select this workspace before changing it.")
 
-  if (command.action === "platform.request") {
+  if (command.action === "platform.request" || command.action === "platform.command") {
     if (command.principal !== b.humanID) throw new BridgeError(403, "The Nexus account changed.")
 
-    if (!modelConfig.manageModels && decodeURIComponent(command.path).startsWith("/api/v1/admin/model_providers"))
+    const providers =
+      command.action === "platform.command"
+        ? command.operation.action.startsWith("provider.")
+        : decodeURIComponent(command.path.split("?", 1)[0])
+            .replace(/\/{2,}/g, "/")
+            .startsWith("/api/v1/admin/model_providers")
+    if (!modelConfig.manageModels && providers)
       throw new BridgeError(403, "Model administration is disabled by this host.")
   }
 
@@ -216,6 +232,21 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
         : command) as Parameters<Backend["native"]["manage"]>[0]["payload"],
       "x-nexus-origin": config.native!.origin,
       "x-nexus-member-token": (b.memberToken ?? config.token)!,
+    })
+    .then((result) => {
+      if (command.action !== "platform.command") return result
+      const reply = Schema.decodeUnknownSync(PlatformReply)(result)
+      if (reply.ok) return reply.body
+
+      const headers = new Headers({ "Cache-Control": "no-store" })
+      for (const name of ["content-type", "retry-after", "location", "etag"])
+        if (reply.headers[name]) headers.set(name, reply.headers[name])
+
+      const body =
+        typeof reply.body === "string" && !headers.get("content-type")?.includes("json")
+          ? reply.body
+          : JSON.stringify(reply.body)
+      return new Response(reply.status === 304 ? null : body, { status: reply.status, headers })
     })
     .catch(async (error: unknown) => {
       if (
