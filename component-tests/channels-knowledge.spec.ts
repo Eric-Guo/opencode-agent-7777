@@ -418,11 +418,13 @@ function memoryFixture(initial: string[] = ["speaker/profile.md", "workspace/not
     failNextWrite: "",
   }
   const command = (input: Command): unknown => {
+    if (input.action === "application.operation" && (input.operation as Command).action === "personal_desk")
+      return { conversation: { public_id: "desk" } }
     if (input.action === "memory.collections") return { items: [memoryCollection()] }
-    if (input.action === "memory.list")
+    if (input.action === "memory.list" || input.action === "memory.conversation.list")
       return [...state.documents.values()].map((doc) => ({ ...doc, content: null }))
-    if (input.action === "memory.read") return state.documents.get(String(input.path)) ?? new Error("No document")
-    if (input.action === "memory.write") {
+    if (input.action === "memory.read" || input.action === "memory.conversation.read") return state.documents.get(String(input.path)) ?? new Error("No document")
+    if (input.action === "memory.write" || input.action === "memory.conversation.write") {
       if (state.failNextWrite) return new Error(state.failNextWrite)
       state.writes.push(input)
       const existing = state.documents.get(String(input.path))
@@ -434,7 +436,7 @@ function memoryFixture(initial: string[] = ["speaker/profile.md", "workspace/not
       state.documents.set(String(input.path), saved)
       return saved
     }
-    if (input.action === "memory.delete") {
+    if (input.action === "memory.delete" || input.action === "memory.conversation.delete") {
       state.deletes.push(input)
       state.documents.delete(String(input.path))
       return null
@@ -449,6 +451,7 @@ test("the memory wiki groups documents, reads a page and saves edits with CAS fi
   await fixture(page, command)
   await page.getByRole("button", { name: "Knowledge", exact: true }).click()
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
+  await panel.getByRole("combobox", { name: "Collection" }).selectOption("col-1")
   await expect(panel.getByRole("heading", { name: "speaker/", exact: true })).toBeVisible()
   await expect(panel.getByRole("heading", { name: "workspace/", exact: true })).toBeVisible()
   await expect(panel.getByRole("heading", { name: "other/", exact: true })).toBeVisible()
@@ -519,8 +522,10 @@ test("new memory pages validate their path before writing with null CAS fields",
   await expect(dialog).not.toBeVisible()
   await expect.poll(() => state.writes.length).toBe(1)
   expect(state.writes[0]).toEqual({
-    action: "memory.write",
-    collection: "col-1",
+    action: "memory.conversation.write",
+    workspace: "one",
+    conversation: "desk",
+    collection: null,
     path: "speaker/preferences.md",
     content: "# Preferences",
     id: null,
@@ -539,7 +544,9 @@ test("deleting a memory page sends its CAS fields and clears the reader", async 
   await panel.getByRole("button", { name: "Confirm delete", exact: true }).click()
   await expect.poll(() => state.deletes.length).toBe(1)
   expect(state.deletes[0]).toEqual({
-    action: "memory.delete",
+    action: "memory.conversation.delete",
+    workspace: "one",
+    conversation: "desk",
     collection: "col-1",
     path: "speaker/profile.md",
     id: "doc-speaker/profile.md",
@@ -713,6 +720,7 @@ test("skill drafts can be dismissed and published skills show, push and remove",
     name: "weekly-brief",
     description: "Weekly summary",
     content: "Run the monthly rollup.",
+    reviewed: { collection: "col-skills", id: "skill-weekly-brief", version: 2 },
   })
   await expect(panel.getByText("Run the monthly rollup.")).toBeVisible()
 
@@ -723,6 +731,7 @@ test("skill drafts can be dismissed and published skills show, push and remove",
     action: "skill.remove",
     scope: "agent",
     name: "weekly-brief",
+    reviewed: { collection: "col-skills", id: "skill-weekly-brief", version: 3 },
   })
   await expect(panel.getByText("No published skills yet.")).toBeVisible()
 })

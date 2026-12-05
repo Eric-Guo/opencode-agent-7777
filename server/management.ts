@@ -1,4 +1,4 @@
-import { isInvalidRequestError } from "@opencode/client/promise"
+import { isConflictError, isInvalidRequestError } from "@opencode/client/promise"
 import { Schema } from "effect"
 import { NexusCommand } from "@opencode/protocol/nexus-command"
 import { BridgeError, canWrite, isPersonalDesk, ownership, readChat, type Backend } from "./nexus"
@@ -214,7 +214,10 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
   ) {
     const { info } = await readChat(b, command.conversation)
 
-    if (ownership(info) || !canWrite(b, info))
+    if (command.action.startsWith("memory.conversation.") && !isPersonalDesk(info))
+      throw new BridgeError(403, "Select your Personal Desk to access its memory.")
+    const readingMemory = command.action === "memory.conversation.list" || command.action === "memory.conversation.read"
+    if (!readingMemory && (ownership(info) || !canWrite(b, info)))
       throw new BridgeError(403, "Use the owning channel or a writable conversation.")
   }
 
@@ -249,6 +252,7 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
       return new Response(reply.status === 304 ? null : body, { status: reply.status, headers })
     })
     .catch(async (error: unknown) => {
+      if (isConflictError(error)) throw new BridgeError(409, error.message)
       if (
         command.action === "application.operation" &&
         isInvalidRequestError(error) &&
@@ -274,7 +278,9 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
       }
       if (
         isInvalidRequestError(error) &&
-        (command.action === "settings.update" || command.action.startsWith("preset."))
+        (command.action === "settings.update" ||
+          command.action.startsWith("preset.") ||
+          command.action.startsWith("memory.conversation."))
       )
         throw new BridgeError(400, error.message)
       throw error
