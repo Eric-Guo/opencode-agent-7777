@@ -769,7 +769,7 @@ The editor owns caret reveal, popup sizing and focus restoration. The attachment
 nested scroll ownership. Only the timeline keeps
 `ScrollView` for its keyboard navigation and custom thumb. No main-app source or new shared exports are required.
 
-Queued-prompt undo follows the main app's `session/composer/{queue,queue-machine,queue-panel,controller}` boundaries.
+Queued-prompt undo and editing follow the main app's `session/composer/{queue,queue-machine,queue-panel,controller}` boundaries.
 The queue machine also projects the preview and attachment count for each inbox item. The controller reconciles
 those rows by inbox ID, keeping the focused action mounted when a refresh changes its preview or adds another row.
 The local implementation restores text, inline attachments, and file, agent, and skill mentions into the single
@@ -782,6 +782,14 @@ Undo restores once after HTTP success or an explicit cancellation event. A deliv
 and a missing inbox row alone cannot confirm cancellation. Queue writes retain the transport's 60-second header
 limit. Failures schedule the existing runtime refresh without replaying mutations. Session changes or disposal
 settle the old caller and detach its listener; late responses cannot modify another activation or its draft.
+
+Editing temporarily loads a queued row into the composer and keeps the prior draft, caret, and retry state.
+`composer/queued-prompt.ts` builds replacements from editable mentions, attachments, and cards. It carries forward
+opaque notes and context from the original payload. The local `session/composer/queue-edit.ts` driver replaces the
+edited suffix through the public client, admitting copies in order before cancelling the originals. It withdraws
+copies after a failed admission and verifies removals against inbox events or the transcript. A potentially
+delivered replacement retires the edit so the composer cannot send it again. Session changes retire the edit with
+its original activation.
 
 History actions follow `session/{revert,revert-machine}.ts`. One signal holds the local machine's immutable snapshot,
 including whether the mutation is awaiting confirmation or has committed and is refreshing history. Its 30-second
@@ -1157,9 +1165,13 @@ Use **Undo** on a queued prompt to move it back into the composer. It appends af
 preserves existing attachments and file, agent, and skill mentions. The prompt leaves the queue only after the server
 confirms cancellation. Failed requests leave both the queue and draft intact. Undo restores compact cards alongside
 the editable prompt. For other formats it uses the full prompt text, including notes hidden by a shorter queue
-preview, and restores file mentions from their queued bytes. Prompts containing
-context without a mention, or invalid or overlapping mention ranges, stay
-queued with an explanation. Editing in place and reordering queued prompts remain unavailable.
+preview, and restores file mentions from their queued bytes. Undo leaves prompts with unmentioned context or
+invalid mention ranges queued and shows an explanation.
+
+Click a queued prompt's text to edit it, or press **Cmd+Up** on macOS or **Ctrl+Up** elsewhere to edit the first
+queued prompt. Press **Enter** to save the edit in the same queue position, or **Cmd+Enter** or **Ctrl+Enter** to
+steer it. **Escape** restores the previous draft. Confirming a blank edit leaves the original queued. Malformed
+prompt context and a staged revert can block editing. Queue reordering remains unavailable.
 
 ## Agent Welcome Content
 

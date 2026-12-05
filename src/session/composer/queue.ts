@@ -1,8 +1,10 @@
 import { batch, createComputed, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
+import { createStore, reconcile, unwrap } from "solid-js/store"
 import type { SessionUserActions } from "@opencode/session-ui/actions"
 import type { ComposerDelivery, ComposerQueue } from "@/composer/adapter"
-import { extractPromptFromQueued as queuedPromptUndoDraft } from "@/composer/prompt"
+import { hasComment } from "@/composer/comment-note"
+import { extractPromptFromQueued as queuedPromptUndoDraft, extractQueuedPromptEdit } from "@/composer/prompt"
+import { buildQueuedPromptEdit } from "@/composer/queued-prompt"
 import type { PromptState } from "@/composer/state"
 import { translateSync } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
@@ -13,6 +15,7 @@ import {
   createQueueState,
   queuedPromptRows,
   selectQueueBusy,
+  selectQueueEditing,
   selectQueueUndoing,
   transitionQueue,
   type QueuedPrompt,
@@ -20,11 +23,11 @@ import {
   type QueueOperation,
   type QueueRow,
 } from "./queue-machine"
+import { replaceQueuedPrompt } from "./queue-edit"
 
 export { queuedPromptRows, queuedPromptText, type QueuedPrompt } from "./queue-machine"
 export { queuedPromptUndoDraft }
 
-// The server owns delivery and persistence; undo restores only representable drafts.
 export function createSessionQueue(input: {
   draft: PromptState
   restoreFocus: (cursor: number) => void
@@ -35,9 +38,11 @@ export function createSessionQueue(input: {
   const [mutation, setMutation] = createSignal(createQueueState())
   let finish: VoidFunction | undefined
   const dispatch = (event: QueueEvent, active?: NonNullable<ReturnType<typeof captureSessionOwnership>>) => {
+    if (active && !active.current()) return false
     const previous = untrack(mutation)
     const next = transitionQueue(previous, event)
     if (next.state === previous) return false
+    let focus: number | undefined
     batch(() => {
       setMutation(next.state)
       if (previous.status === "running") {
@@ -50,6 +55,15 @@ export function createSessionQueue(input: {
       for (const effect of next.effects) {
         if (effect.type === "failed") setState("error", readableError(effect.error))
         if (effect.type === "refresh") active.runtime.schedule(0)
+        if (effect.type === "draft.load") {
+          input.draft.restore(effect.draft, { temporary: true })
+          focus = effect.draft.prompt.length
+        }
+        if (effect.type === "draft.restore") {
+          const { draft, cursor } = effect.stash
+          input.draft.restore(draft, { cursor })
+          if (effect.focus) focus = cursor
+        }
         if (effect.type !== "apply") continue
         const { id, action, restored } = effect.operation
         if (event.type === "succeeded")
@@ -77,21 +91,24 @@ export function createSessionQueue(input: {
           attachments: [...draft.attachments, ...restored.attachments],
           ...(references.length ? { references } : {}),
         })
-        input.restoreFocus(input.draft.current().length)
+        focus = input.draft.current().length
       }
     })
+    if (focus !== undefined && active?.current() && untrack(mutation) === next.state) input.restoreFocus(focus)
     return true
   }
   createComputed(on([currentRuntime, () => state.session?.id], () => dispatch({ type: "reset" }), { defer: true }))
-  onCleanup(() => dispatch({ type: "disposed" }))
+  onCleanup(() => dispatch({ type: "disposed" }, captureSessionOwnership()))
   const [rows, setRows] = createStore<QueueRow[]>([])
-  createComputed(() => {
-    const queued = state.sessionPending.filter(
+  const queued = createMemo(() =>
+    state.sessionPending.filter(
       (item): item is QueuedPrompt =>
         item.sessionID === state.session?.id && item.type === "user" && item.delivery === "queue",
-    )
+    ),
+  )
+  createComputed(() => {
     // Keep each surviving row's proxy so Solid's For retains its focused controls across inbox reads.
-    setRows(reconcile(queuedPromptRows(queued), { key: "id" }))
+    setRows(reconcile(queuedPromptRows(queued()), { key: "id" }))
   })
   const busy = () => input.disabled() || selectQueueBusy(mutation())
   const timelineOwner = (runtime: SessionRuntime) =>
@@ -120,7 +137,7 @@ export function createSessionQueue(input: {
       return
     }
     const active = captureSessionOwnership()
-    if (!active || !dispatch({ type: "requested", operation: { id, action, restored } })) return
+    if (!active || !dispatch({ type: "requested", operation: { id, action, restored } }, active)) return
     const current = untrack(mutation)
     if (current.status !== "running") return
     const { attempt } = current
@@ -176,20 +193,114 @@ export function createSessionQueue(input: {
       },
     }
   })
-  const delivery: ComposerQueue = {
+  const editing = () => selectQueueEditing(mutation())
+  const edit = (id: string) => {
+    const active = captureSessionOwnership()
+    if (!active || busy()) return false
+    if (selectQueueEditing(untrack(mutation)) === id) {
+      input.restoreFocus(input.draft.store[0].cursor ?? input.draft.current().length)
+      return true
+    }
+    if (state.session?.revert) {
+      setState("error", translateSync("session.queue.editReverted"))
+      return true
+    }
+    const item = queued().find((item) => item.id === id)
+    const source = item && structuredClone(unwrap(item))
+    const original = source && extractQueuedPromptEdit(source)
+    if (!source || !original) {
+      setState("error", translateSync("session.queue.editUnavailable"))
+      return true
+    }
+    const { cursor, retry } = input.draft.store[0]
+    const draft = input.draft.capture()
+    setState("error", "")
+    dispatch(
+      {
+        type: "edit.open",
+        edit: {
+          item: source,
+          original,
+          stash: {
+            draft: { ...draft, ...(retry && { retry: structuredClone(unwrap(retry)) }) },
+            cursor: cursor ?? draft.prompt.length,
+          },
+        },
+      },
+      active,
+    )
+    return true
+  }
+  const confirmEdit = async (delivery: ComposerDelivery) => {
+    const active = captureSessionOwnership()
+    const current = untrack(mutation)
+    if (!active || busy() || current.status !== "editing") return
+    const { item, original } = current.edit
+    const draft = input.draft.capture()
+    const blank = !draft.prompt.trim() && !draft.attachments.length && !draft.cards?.some(hasComment)
+    if (blank) {
+      setState("error", "")
+      dispatch({ type: "edit.confirm", kind: "blank" }, active)
+      return
+    }
+    if (state.session?.revert) {
+      setState("error", translateSync("session.queue.editReverted"))
+      return
+    }
+    if (!queued().some(({ id }) => id === item.id)) {
+      setState("error", translateSync("session.queue.editUnavailable"))
+      return
+    }
+    const request = buildQueuedPromptEdit(item, original, draft)
+    const unchanged = JSON.stringify(request) === JSON.stringify(buildQueuedPromptEdit(item, original, original.draft))
+    setState("error", "")
+    if (unchanged) {
+      dispatch({ type: "edit.confirm", kind: "unchanged" }, active)
+      if (delivery === "steer") await change(item.id, "steer")
+      return
+    }
+    if (!dispatch({ type: "edit.confirm", kind: "changed" }, active)) return
+    const attempt = current.attempt + 1
+    const check = () => {
+      const status = untrack(mutation)
+      if (!active.current() || status.status !== "saving" || status.attempt !== attempt || input.disabled())
+        throw new Error(translateSync("session.queue.editUnavailable"))
+      if (state.session?.revert) throw new Error(translateSync("session.queue.editReverted"))
+    }
+    await replaceQueuedPrompt({
+      owner: active,
+      original: item,
+      request,
+      delivery,
+      check,
+      committed: () => dispatch({ type: "edit.committed", attempt }, active),
+    }).then(
+      () => dispatch({ type: "succeeded", attempt }, active),
+      (error: unknown) => dispatch({ type: "failed", attempt, error }, active),
+    )
+  }
+  const delivery = {
     count: () => rows.length,
     delivery: () => (input.working() ? (input.behavior?.() ?? "steer") : "steer"),
     alternate: () => {
       if (!input.working()) return undefined
       return input.behavior?.() === "queue" ? "steer" : "queue"
     },
-  }
+    confirmEdit,
+    cancelEdit: () => {
+      if (dispatch({ type: "edit.cancel" }, captureSessionOwnership())) setState("error", "")
+    },
+    editFirst: () => !!rows[0] && edit(rows[0].id),
+  } satisfies ComposerQueue
   return {
     ...delivery,
     pending,
     rows: () => rows,
+    editing,
+    edit,
     working: input.working,
     busy,
+    saving: () => mutation().status === "saving",
     undoing: () => selectQueueUndoing(mutation()),
     steer: (id: string) => change(id, "steer"),
     remove: (id: string) => change(id, "remove"),
@@ -198,4 +309,7 @@ export function createSessionQueue(input: {
 }
 
 export type SessionQueue = ReturnType<typeof createSessionQueue>
-export type SessionQueueView = Pick<SessionQueue, "rows" | "working" | "busy" | "steer" | "remove" | "undo">
+export type SessionQueueView = Pick<
+  SessionQueue,
+  "rows" | "working" | "busy" | "editing" | "edit" | "steer" | "remove" | "undo"
+>

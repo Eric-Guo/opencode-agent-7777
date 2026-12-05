@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import type { SessionInboxUser } from "@opencode/client/promise"
 import { Skill } from "@opencode/schema/skill"
 import { Schema } from "effect"
 import { fileUrl } from "@/workspaces/files/path"
@@ -6,6 +7,9 @@ import { buildPromptRequest } from "./request"
 import { createPromptState } from "./state"
 import { createComposerEditorActions } from "./editor/actions"
 import { PromptDraft } from "./schema"
+import { textWithCards } from "./comment-note"
+import { extractQueuedPromptEdit } from "./prompt"
+import { buildQueuedPromptEdit, copyQueuedPrompt } from "./queued-prompt"
 
 describe("buildPromptRequest", () => {
   test.each([undefined, "review"])(
@@ -128,5 +132,107 @@ describe("buildPromptRequest", () => {
     })
 
     expect(request.files[0]?.name).toBe("C:\\Users\\Luke\\settings.json")
+  })
+})
+
+test("queue edits rebuild mentions and compact cards while retaining stored attachment bytes and metadata", () => {
+  const display = "@guide.md @explore @review @remove.md"
+  const quote = { type: "quote", text: "Earlier answer", comment: "Does this apply?" } as const
+  const review = {
+    type: "file",
+    path: "guide.md",
+    side: "additions",
+    preview: "Changed line",
+    comment: "Check this",
+  } as const
+  const source = { type: "uri", uri: "file:///repo/guide.md" } as const
+  const inline = { type: "inline" } as const
+  const mention = (text: string) => ({ text, start: display.indexOf(text), end: display.indexOf(text) + text.length })
+  const item: SessionInboxUser = {
+    id: "msg_queued",
+    sessionID: "ses_queue",
+    type: "user",
+    delivery: "queue",
+    time: { created: 1 },
+    payload: {
+      text: textWithCards(display, [quote, review]),
+      metadata: { displayText: display, comments: [quote, review], model: { modelID: "custom" } },
+      files: [
+        {
+          source,
+          data: "YQ==",
+          mime: "text/plain",
+          name: "guide.md",
+          description: "Stored range",
+          mention: mention("@guide.md"),
+        },
+        { source: inline, data: "Yg==", mime: "text/plain", name: "remove.md", mention: mention("@remove.md") },
+        { source: inline, data: "AAEC", mime: "application/octet-stream", name: "bytes.bin" },
+      ],
+      agents: [{ name: "explore", mention: mention("@explore") }],
+      skills: [{ id: "review", name: "Review", mention: mention("@review") }],
+    },
+  }
+  const before = structuredClone(item)
+  const edit = extractQueuedPromptEdit(item)!
+  expect(edit.draft.prompt).toBe(display)
+  expect(edit.draft.cards).toEqual([quote, review])
+  const request = buildQueuedPromptEdit(item, edit, {
+    ...edit.draft,
+    prompt: "  Ask @guide.md @explore @review",
+    references: edit.draft.references!.slice(0, 3).map((reference) => ({
+      ...reference,
+      start: reference.start + 6,
+      end: reference.end + 6,
+    })),
+    cards: [review],
+  })
+  expect(request).toEqual({
+    text: "Ask @guide.md @explore @review\n\nThe user made the following comment regarding this file of guide.md: Check this\nDiff side: additions\n> Changed line",
+    metadata: { displayText: "Ask @guide.md @explore @review", comments: [review], model: { modelID: "custom" } },
+    files: [
+      {
+        uri: "data:text/plain;base64,YQ==",
+        source,
+        name: "guide.md",
+        description: "Stored range",
+        mention: { text: "@guide.md", start: 4, end: 13 },
+      },
+      { uri: "data:application/octet-stream;base64,AAEC", source: inline, name: "bytes.bin" },
+    ],
+    agents: [{ name: "explore", mention: { text: "@explore", start: 14, end: 22 } }],
+    skills: [{ id: "review", mention: { text: "@review", start: 23, end: 30 } }],
+  })
+  expect(copyQueuedPrompt(item).files?.[2]?.uri).toBe("data:application/octet-stream;base64,AAEC")
+  expect(item).toEqual(before)
+})
+
+test("queue edits retain opaque model-visible notes and hidden references when changing the display text", () => {
+  const note = { type: "note", label: "Console", icon: "terminal", comment: "Check output" } as const
+  const quote = { type: "quote", text: "Old answer" } as const
+  const reference = { name: "log.txt", mime: "text/plain", path: "/repo/log.txt" }
+  const source = { type: "uri", uri: "file:///repo/log.txt" } as const
+  const item: SessionInboxUser = {
+    id: "msg_queued",
+    sessionID: "ses_queue",
+    type: "user",
+    delivery: "queue",
+    time: { created: 1 },
+    payload: {
+      text: "> Old answer\n\nInspect this\n\nConsole notes visible to the model",
+      metadata: { displayText: "Inspect this", comments: [quote, note], attachments: [reference] },
+      files: [{ name: "log.txt", mime: "text/plain", data: "bG9n", source }],
+      agents: [{ name: "explore" }],
+      skills: [{ id: "review", name: "Review" }],
+    },
+  }
+  const edit = extractQueuedPromptEdit(item)!
+  expect(edit.draft).toEqual({ prompt: "Inspect this", attachments: [] })
+  expect(buildQueuedPromptEdit(item, edit, { prompt: "Inspect the log", attachments: [] })).toEqual({
+    text: "> Old answer\n\nInspect the log\n\nConsole notes visible to the model",
+    metadata: { displayText: "Inspect the log", comments: [quote, note], attachments: [reference] },
+    files: [{ name: "log.txt", uri: "data:text/plain;base64,bG9n", source }],
+    agents: [{ name: "explore" }],
+    skills: [{ id: "review" }],
   })
 })

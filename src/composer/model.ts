@@ -98,7 +98,9 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       restore: adapter.state.restoreCards,
     },
     capabilities: {
-      commands: true,
+      get commands() {
+        return !options?.queue?.editing?.()
+      },
       context: true,
       shell: false,
     },
@@ -160,15 +162,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       submit: {
         available: () => !adapter.disabled(),
         enabled: () => !adapter.submitting(),
-        stopping: () => adapter.working() && !adapter.state.dirty(),
+        stopping: () => adapter.working() && !options?.queue?.editing?.() && !adapter.state.dirty(),
         working: adapter.working,
         queue: options?.queue,
         onSubmit: (submitOptions) => {
+          const queue = options?.queue
+          if (queue?.editing?.() && queue.confirmEdit) {
+            queue.confirmEdit(submitOptions?.alternate ? "steer" : "queue")
+            return
+          }
           if (!adapter.state.dirty()) {
             if (adapter.working()) adapter.interrupt()
             return
           }
-          const queue = options?.queue
           const parsed = parseSlashCommand(adapter.state.current().trim())
           if (localCommands.submit(adapter.state.current())) return
           const command = catalog.state.commands.find((item) => item.name === parsed?.name)?.name

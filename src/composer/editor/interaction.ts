@@ -100,7 +100,9 @@ export function createComposerEditor(input: {
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
   const capabilities = {
-    commands: input.capabilities?.commands !== false,
+    get commands() {
+      return input.capabilities?.commands !== false
+    },
     context: input.capabilities?.context !== false,
     shell: input.capabilities?.shell !== false,
   }
@@ -374,6 +376,21 @@ export function createComposerEditor(input: {
     const historyOpen = state.popover.type === "history"
     if (historyOpen && (event.isComposing || (event.keyCode === 229 && ["Escape", "Enter", "Tab"].includes(event.key))))
       return true
+    const queue = input.view.submit.queue
+    const mod = event.metaKey || event.ctrlKey
+    if (!event.isComposing && event.key === "Escape" && queue?.editing?.() && queue.cancelEdit) {
+      event.preventDefault()
+      queue.cancelEdit()
+      return true
+    }
+    if (!event.isComposing && mod && !event.shiftKey && !event.altKey) {
+      if (event.key === "ArrowUp" && queue?.editFirst?.()) {
+        event.preventDefault()
+        return true
+      }
+      // Let the editor submit an explicit steer even when a suggestion popover is open.
+      if (event.key === "Enter" && queue?.editing?.()) return false
+    }
     if (
       mode() === "normal" &&
       (event.metaKey || event.ctrlKey) &&
@@ -414,11 +431,6 @@ export function createComposerEditor(input: {
     if (handled) return true
     if (historyOpen && plain && (event.key === "PageUp" || event.key === "PageDown")) {
       event.preventDefault()
-      return true
-    }
-    if (event.key === "Escape" && input.view.submit.queue?.editing?.()) {
-      event.preventDefault()
-      input.view.submit.queue.cancelEdit?.()
       return true
     }
     const stop =
@@ -612,6 +624,7 @@ export function createComposerEditor(input: {
       if (attachments?.preparing()) return false
       if (input.view.submit.available?.() === false) return false
       if (input.view.draftOnly || input.view.submit.enabled?.() === false) return false
+      if (input.view.submit.queue?.editing?.() && input.view.submit.queue.confirmEdit) return true
       const persisted = draft.state
       if (mode() === "shell") {
         return persisted.prompt.some((part) => "content" in part && !!part.content.trim())

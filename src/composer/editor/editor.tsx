@@ -336,10 +336,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
             onKeyDown={(event) => {
               if (!view.draftOnly && props.controller.onKeyDown(event)) return
               const mod = event.metaKey || event.ctrlKey
-              if (mod && event.key === "ArrowUp" && !event.shiftKey && !event.altKey) {
-                if (view.submit.queue?.editFirst?.()) event.preventDefault()
-                return
-              }
               if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
                 event.preventDefault()
                 if (event.repeat) return
@@ -467,7 +463,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               mode={mode()}
               stopping={view.submit.stopping()}
               disabled={props.disabled || !props.controller.canSubmit()}
-              sendLabel={labels().send}
+              sendLabel={view.submit.queue?.editing?.() ? i18n.t("ui.promptInput.queue") : labels().send}
               stopLabel={labels().stop}
               onSubmit={() => props.controller.submit()}
               onStop={props.controller.stop}

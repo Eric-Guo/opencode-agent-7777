@@ -6,6 +6,7 @@ import { Schema } from "effect"
 import { currentRuntime, setSessionClient, setState, state } from "@/runtime/server/session-store-compact"
 import { createPromptState, type PromptDraft } from "@/composer/state"
 import { buildPromptRequest } from "@/composer/request"
+import { SessionMessage } from "@opencode/schema/session-message"
 import { PromptDraft as PromptDraftSchema } from "@/composer/schema"
 import { createSessionQueue, queuedPromptUndoDraft, type QueuedPrompt } from "./queue"
 import { browserSuite } from "@/runtime/server/runtime.test-fixture"
@@ -695,5 +696,224 @@ browserSuite(import.meta.path, () => {
     } finally {
       stop()
     }
+  })
+
+  const neighbor = () => ({ ...item(), id: "msg_next", time: { created: 2 }, payload: { text: "next" } })
+  const prefix = () => ({ ...item(), id: "msg_prefix", time: { created: 0 }, payload: { text: "prefix" } })
+
+  function editServer(options?: {
+    beforePost?: (item: QueuedPrompt, inbox: QueuedPrompt[], delivered: Map<string, QueuedPrompt>) => Response | void
+    beforeCancel?: (id: string) => Response | void
+  }) {
+    let inbox = [prefix(), item(), neighbor()]
+    const delivered = new Map<string, QueuedPrompt>()
+    const posts: { id: string; text: string; delivery: string; resume?: boolean }[] = []
+    const cancellations: string[] = []
+    const steered: string[] = []
+    connect(
+      OpenCode.make({
+        baseUrl: "http://fixture.local",
+        fetch: (async (resource, init) => {
+          const request = new Request(resource, init)
+          const path = new URL(request.url).pathname
+          const id = path.split("/").at(-1)!
+          if (path.endsWith("/prompt")) {
+            const { id, delivery, resume, ...payload } = await request.json()
+            posts.push({ id, delivery, resume, text: payload.text })
+            const copy = { ...item(), id, delivery, payload }
+            const result = options?.beforePost?.(copy, inbox, delivered)
+            if (result) return result
+            if (!delivered.has(id)) inbox.push(copy)
+            return Response.json({ data: copy })
+          }
+          if (request.method === "DELETE") {
+            cancellations.push(id)
+            const result = options?.beforeCancel?.(id)
+            if (result) return result
+            inbox = inbox.filter((item) => item.id !== id)
+            return new Response(null, { status: 204 })
+          }
+          if (request.method === "PATCH") {
+            steered.push(id)
+            inbox = inbox.map((item) => (item.id === id ? { ...item, delivery: "steer" } : item))
+            return new Response(null, { status: 204 })
+          }
+          if (path.endsWith("/inbox")) return Response.json({ data: inbox })
+          if (path.endsWith("/message")) return Response.json({ data: [], cursor: {} })
+          if (delivered.has(id)) return Response.json({ data: delivered.get(id)!.payload })
+          return Response.json({ _tag: "MessageNotFoundError", message: "Missing" }, { status: 404 })
+        }) as typeof fetch,
+      }),
+    )
+    currentRuntime()!.updatePending(() => inbox)
+    return { posts, cancellations, steered, inbox: () => inbox }
+  }
+
+  test("switching edit rows preserves the original attachment, reference, card, retry, and cursor", () => {
+    editServer()
+    const initial: PromptDraft = {
+      prompt: "Ask @explore",
+      attachments: [{ id: "attached", filename: "data.txt", mime: "text/plain", url: "data:text/plain;base64,eA==" }],
+      references: [{ type: "agent", name: "explore", content: "@explore", start: 4, end: 12 }],
+      cards: [{ type: "quote", text: "Prior reply" }],
+      retry: { id: SessionMessage.ID.make("msg_retry"), fingerprint: "retry" },
+    }
+    const saved: PromptDraft[] = []
+    const draft = createPromptState(structuredClone(initial), (value) => saved.push(value))
+    const focused: number[] = []
+    draft.store[1]("cursor", 3)
+    const queue = makeQueue({ draft, restoreFocus: (cursor) => focused.push(cursor) })
+    queue.edit("queued")
+    draft.set("Temporary change")
+    queue.edit("msg_next")
+    expect(draft.capture()).toEqual({ prompt: "next", attachments: [] })
+    expect(saved).toEqual([])
+    queue.cancelEdit()
+    expect(draft.capture()).toEqual({
+      prompt: "Ask @explore",
+      attachments: [{ id: "attached", filename: "data.txt", mime: "text/plain", url: "data:text/plain;base64,eA==" }],
+      references: [{ type: "agent", name: "explore", content: "@explore", start: 4, end: 12 }],
+      cards: [{ type: "quote", text: "Prior reply" }],
+    })
+    expect(saved.at(-1)).toEqual(initial)
+    expect(draft.store[0].cursor).toBe(3)
+    expect(focused).toEqual([5, 4, 3])
+    expect(queue.editing()).toBeUndefined()
+  })
+
+  test("unchanged and blank confirmations perform no writes except an explicit steer", async () => {
+    const server = editServer()
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    queue.edit("queued")
+    await queue.confirmEdit("queue")
+    expect(draft.current()).toBe("prior")
+    queue.edit("queued")
+    draft.set("   ")
+    await queue.confirmEdit("steer")
+    expect(draft.current()).toBe("prior")
+    expect(server.inbox().map((item) => item.id)).toEqual(["msg_prefix", "queued", "msg_next"])
+    queue.edit("queued")
+    await queue.confirmEdit("steer")
+    expect(draft.current()).toBe("prior")
+    expect(server.posts).toEqual([])
+    expect(server.cancellations).toEqual([])
+    expect(server.steered).toEqual(["queued"])
+  })
+
+  test("a staged revert or a retired row reports an error without writing", async () => {
+    const server = editServer()
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    setState("session", "revert", { messageID: "msg_revert" })
+    queue.edit("queued")
+    expect(state.error).toContain("staged revert")
+    expect(draft.current()).toBe("prior")
+    setState("session", "revert", undefined)
+    queue.edit("queued")
+    draft.set("changed")
+    currentRuntime()!.updatePending((items) => items.filter((item) => item.id !== "queued"))
+    await queue.confirmEdit("queue")
+    expect(state.error).toContain("unavailable")
+    expect(draft.current()).toBe("changed")
+    expect(server.posts).toEqual([])
+    expect(server.cancellations).toEqual([])
+  })
+
+  test("failed suffix admission withdraws earlier copies and leaves a retryable edit", async () => {
+    let reject = true
+    const server = editServer({
+      beforePost(copy) {
+        if (copy.payload.text !== "next" || !reject) return
+        reject = false
+        return Response.json({ _tag: "InvalidRequestError", message: "Bad file" }, { status: 400 })
+      },
+    })
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    queue.edit("queued")
+    draft.set("edited")
+    await queue.confirmEdit("queue")
+    expect(server.inbox().map((item) => item.id)).toEqual(["msg_prefix", "queued", "msg_next"])
+    expect(server.cancellations).toEqual([server.posts[0]!.id])
+    expect(queue.editing()).toBe("queued")
+    expect(draft.current()).toBe("edited")
+    await queue.confirmEdit("queue")
+    expect(server.inbox().map((item) => item.payload.text)).toEqual(["prefix", "edited", "next"])
+    expect(server.inbox().map((item) => item.id)).toEqual(["msg_prefix", server.posts[2]!.id, server.posts[3]!.id])
+    expect(new Set(server.posts.map(({ id }) => id)).size).toBe(4)
+    expect(server.posts.every(({ delivery, resume }) => delivery === "queue" && resume === false)).toBe(true)
+    expect(server.cancellations.slice(1)).toEqual(["msg_next", "queued"])
+    expect(draft.current()).toBe("prior")
+  })
+
+  test.each([false, true])("changed steer bounds original cancellation retries (both fail: %s)", async (bothFail) => {
+    let attempts = 0
+    const server = editServer({
+      beforePost(copy, _, delivered) {
+        expect(copy.delivery).toBe("steer")
+        delivered.set(copy.id, copy)
+      },
+      beforeCancel(id) {
+        if (id === "queued" && (++attempts === 1 || bothFail)) return new Response(null, { status: 503 })
+      },
+    })
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    queue.edit("queued")
+    draft.set("steered revision")
+    await queue.confirmEdit("steer")
+    expect(server.posts.map(({ text, delivery }) => ({ text, delivery }))).toEqual([
+      { text: "steered revision", delivery: "steer" },
+    ])
+    expect(server.cancellations.slice(0, 2)).toEqual(["queued", "queued"])
+    expect(server.inbox().some((item) => item.id === "queued")).toBe(bothFail)
+    expect(queue.editing()).toBeUndefined()
+    expect(draft.current()).toBe("prior")
+    expect(!!state.error).toBe(bothFail)
+  })
+
+  test("a delivered original during suffix admission is detected before any originals are cancelled", async () => {
+    const server = editServer({
+      beforePost(copy, inbox, delivered) {
+        if (copy.payload.text !== "next") return
+        const original = inbox.splice(
+          inbox.findIndex((item) => item.id === "queued"),
+          1,
+        )[0]!
+        delivered.set(original.id, original)
+      },
+    })
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    queue.edit("queued")
+    draft.set("edited")
+    await queue.confirmEdit("queue")
+    expect(server.inbox().map((item) => item.id)).toEqual(["msg_prefix", "msg_next"])
+    expect(server.cancellations.toSorted()).toEqual(server.posts.map((post) => post.id).toSorted())
+    expect(queue.editing()).toBe("queued")
+    expect(state.error).toContain("queue changed")
+    expect(draft.current()).toBe("edited")
+  })
+
+  test("a copy delivered before rollback retires the edit even if later admission fails", async () => {
+    const server = editServer({
+      beforePost(copy, _, delivered) {
+        if (copy.payload.text === "edited") {
+          delivered.set(copy.id, copy)
+          return
+        }
+        return Response.json({ _tag: "InvalidRequestError", message: "Bad file" }, { status: 400 })
+      },
+    })
+    const draft = createPromptState({ prompt: "prior", attachments: [] })
+    const queue = makeQueue({ draft })
+    queue.edit("queued")
+    draft.set("edited")
+    await queue.confirmEdit("queue")
+    expect(server.cancellations).toEqual([server.posts[0]!.id])
+    expect(server.inbox().map((item) => item.id)).toEqual(["msg_prefix", "queued", "msg_next"])
+    expect(draft.current()).toBe("prior")
+    expect(queue.editing()).toBeUndefined()
   })
 })

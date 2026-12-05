@@ -25,7 +25,7 @@ export type PromptState = {
   restoreCards: (cards: unknown) => void
   addAttachment: (attachment: PromptAttachment) => void
   removeAttachment: (id: string) => void
-  restore: (draft?: PromptDraft) => void
+  restore: (draft?: PromptDraft, options?: { cursor?: number; temporary?: boolean }) => void
   reset: () => void
 }
 
@@ -46,13 +46,26 @@ export function createPromptState(initial?: PromptDraft, onChange?: PromptStateC
   const [scope, setScope] = createSignal<object>({})
   const [state, setStore] = createStore(promptState(initial))
   const store: [typeof state, typeof setStore] = [state, setStore]
+  let temporary = false
 
   const capture = () => {
     const cards = readCards(state.context.items)
     return { ...draftFromPrompt(state.prompt), ...(cards.length ? { cards } : {}) }
   }
   // Content captures also seed forks and queue undo. Only the saved tab draft carries a retry.
-  const changed = () => onChange?.({ ...capture(), ...(state.retry && { retry: { ...state.retry } }) })
+  const changed = () => {
+    if (!temporary) onChange?.({ ...capture(), ...(state.retry && { retry: { ...state.retry } }) })
+  }
+  const restore: PromptState["restore"] = (draft, options) => {
+    temporary = options?.temporary ?? false
+    batch(() => {
+      setScope({})
+      const next = promptState(draft)
+      if (options?.cursor !== undefined) next.cursor = options.cursor
+      setStore(next)
+    })
+    changed()
+  }
 
   return {
     store,
@@ -93,15 +106,7 @@ export function createPromptState(initial?: PromptDraft, onChange?: PromptStateC
       setStore("retry", undefined)
       changed()
     },
-    restore(draft?: PromptDraft) {
-      setScope({})
-      setStore(promptState(draft))
-      changed()
-    },
-    reset() {
-      setScope({})
-      setStore(promptState())
-      changed()
-    },
+    restore,
+    reset: () => restore(),
   }
 }

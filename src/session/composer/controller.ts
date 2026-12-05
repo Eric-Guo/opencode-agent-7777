@@ -25,7 +25,10 @@ export function createSessionComposerController(input: {
     disabled: () => region.disabled() || adapter.submitting(),
     behavior: settings.general.followUpBehavior,
   })
-  const composer = createComposerModel({ ...adapter, disabled: () => adapter.disabled() || queue.undoing() }, { queue })
+  const composer = createComposerModel(
+    { ...adapter, disabled: () => adapter.disabled() || queue.undoing() || queue.saving() },
+    { queue },
+  )
 
   return {
     region,

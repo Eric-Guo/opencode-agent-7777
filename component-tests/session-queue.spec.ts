@@ -156,7 +156,7 @@ test("Send and Undo publish queue receipts while an older inbox read is in fligh
   await expect(rows).toHaveCount(2)
   await editor.fill("Keep my draft")
   try {
-    await rows.filter({ hasText: "Send this" }).getByRole("button", { name: "Send" }).click()
+    await rows.filter({ hasText: "Send this" }).getByRole("button", { name: "Send", exact: true }).click()
     await expect(timeline.getByText("Send this", { exact: true })).toHaveCount(1)
     await expect.poll(() => held).toBe(true)
     await rows.filter({ hasText: "Restore this" }).getByRole("button", { name: "Undo" }).click()
@@ -179,5 +179,139 @@ test("Send and Undo publish queue receipts while an older inbox read is in fligh
   await expect(page.getByText(file.name, { exact: true })).toHaveCount(2)
   await picker.setInputFiles({ ...file, name: "copy.json" })
   await expect(page.getByText("copy.json", { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+async function editableQueue(page: Parameters<typeof setupSession>[0]) {
+  const { errors } = await setupSession(page)
+  let inbox: SessionInboxInfo[] = ["First queued", "Second queued"].map((text, index) => ({
+    id: `msg_${index}`,
+    sessionID: "ses_0",
+    type: "user",
+    delivery: "queue",
+    payload: { text },
+    time: { created: index },
+  }))
+  const writes: string[] = []
+  let reject = false
+  let hold: ReturnType<typeof Promise.withResolvers<void>> | undefined
+  await page.route("**/api/session/ses_0/inbox", (route) => route.fulfill({ json: { data: inbox } }))
+  await page.route("**/api/session/ses_0/inbox/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1)
+    expect(route.request().method()).toBe("DELETE")
+    writes.push(`DELETE ${id}`)
+    inbox = inbox.filter((item) => item.id !== id)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route("**/api/session/ses_0/message/*", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { _tag: "MessageNotFoundError", message: "Message not found" },
+    }),
+  )
+  await page.route("**/api/session/ses_0/prompt", async (route) => {
+    const { id, delivery, resume, ...payload } = route.request().postDataJSON()
+    writes.push(`POST ${delivery} ${payload.text}`)
+    if (delivery === "queue") expect(resume).toBe(false)
+    if (hold) await hold.promise
+    if (reject) {
+      reject = false
+      return route.fulfill({ status: 400, json: { _tag: "InvalidRequestError", message: "Fixture rejected the edit" } })
+    }
+    const item = { id, sessionID: "ses_0", time: { created: Date.now() }, type: "user", payload, delivery } as const
+    inbox.push(item)
+    return route.fulfill({ json: { data: item } })
+  })
+  await page.reload()
+  const rows = page.locator('[data-component="session-queue-row"]')
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await expect(rows).toHaveCount(2)
+  await expect(editor).toHaveAttribute("contenteditable", "true")
+  return {
+    errors,
+    rows,
+    editor,
+    writes,
+    edit: (text: string) => rows.getByRole("button", { name: `Edit queued prompt ${text}`, exact: true }),
+    rejectNext: () => (reject = true),
+    holdNext: () => (hold = Promise.withResolvers<void>()),
+  }
+}
+
+test("click and Mod+Up edit queued rows and Escape restores the draft and caret", async ({ page }) => {
+  const { editor, edit, writes, errors } = await editableQueue(page)
+  const picker = page.locator('input[type="file"]')
+  await editor.fill("Keep my draft")
+  await picker.setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("saved") })
+  await expect(page.getByText("draft.txt", { exact: true })).toBeVisible()
+  await editor.press("Home")
+  await editor.press("ArrowRight")
+  await edit("Second queued").click()
+  await expect(edit("Second queued")).toHaveAttribute("aria-pressed", "true")
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText("Second queued")
+  await expect(page.getByText("draft.txt", { exact: true })).toHaveCount(0)
+  await editor.press("Control+ArrowUp")
+  await expect(edit("First queued")).toHaveAttribute("aria-pressed", "true")
+  await expect(editor).toHaveText("First queued")
+  await editor.fill("Discard this change")
+  await editor.press("Escape")
+  await expect(edit("First queued")).toHaveAttribute("aria-pressed", "false")
+  await expect(editor).toHaveText("Keep my draft")
+  await expect(page.getByText("draft.txt", { exact: true })).toBeVisible()
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.anchorOffset)).toBe(1)
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("Enter keeps an edited prompt queued and Mod+Enter steers an edit", async ({ page }) => {
+  const { editor, rows, edit, writes, errors } = await editableQueue(page)
+  await editor.fill("Keep this draft")
+  await edit("First queued").click()
+  await expect(editor).toBeFocused()
+  await editor.fill("/literal edit")
+  await editor.press("Enter")
+  await expect(editor).toHaveText("Keep this draft")
+  await expect(rows.nth(0)).toContainText("/literal edit")
+  await expect(rows.nth(1)).toContainText("Second queued")
+  expect(writes).toEqual(["POST queue /literal edit", "POST queue Second queued", "DELETE msg_1", "DELETE msg_0"])
+  await edit("Second queued").click()
+  await expect(editor).toBeFocused()
+  await editor.fill("Steered edit")
+  await editor.press("Control+Enter")
+  await expect(editor).toHaveText("Keep this draft")
+  await expect(rows).toHaveCount(1)
+  await expect(page.locator('[data-slot="session-message-timeline"]').getByText("Steered edit")).toBeVisible()
+  expect(writes.slice(4)).toEqual(["POST steer Steered edit", expect.stringMatching(/^DELETE msg_/)])
+  expect(errors).toEqual([])
+})
+
+test("a rejected edit stays editable and a late result cannot change the next session draft", async ({ page }) => {
+  const { editor, edit, writes, rejectNext, holdNext, errors } = await editableQueue(page)
+  await editor.fill("First session draft")
+  await edit("First queued").click()
+  await expect(editor).toBeFocused()
+  await editor.fill("Keep this edit")
+  rejectNext()
+  await editor.press("Enter")
+  await expect(page.getByText("Fixture rejected the edit")).toBeVisible()
+  await expect(editor).toHaveText("Keep this edit")
+  await expect(edit("First queued")).toHaveAttribute("aria-pressed", "true")
+  expect(writes).toEqual(["POST queue Keep this edit"])
+  const held = holdNext()
+  try {
+    await editor.press("Enter")
+    await expect.poll(() => writes.length).toBe(2)
+    await page.getByRole("button", { name: "Recent sessions" }).click()
+    await page.getByRole("option", { name: /Second/ }).click()
+    await expect(page.getByRole("button", { name: "Options for Second" })).toBeVisible()
+    await expect(editor).toHaveText("")
+    await editor.fill("Second session draft")
+  } finally {
+    held.resolve()
+  }
+  await expect.poll(() => writes.length).toBe(3)
+  expect(writes[2]).toMatch(/^DELETE msg_/)
+  await expect(editor).toHaveText("Second session draft")
   expect(errors).toEqual([])
 })

@@ -189,6 +189,11 @@ shared loading state remains independently owned. Uncertain outcomes trigger exi
 The local queue machine also owns the row projection. It reads saved references, quotes and notes through the
 composer's presentation reader. The controller reconciles the projected rows by inbox ID so a refresh can update
 their text and counts while the reader keeps keyboard focus on the same action.
+Queued-prompt editing uses the local composer and stashes the complete prior draft for the current activation.
+The edit rebuilds mention ranges and compact cards while retaining stored files and opaque model-visible context.
+Enter replaces the queued suffix in order through public prompt admission and inbox cancellation. Mod+Enter
+steers the edited prompt after confirming the original is still queued. The driver rolls back failed admissions
+and checks delivery before restoring an edit for retry. Escape restores the prior draft.
 The compact Recent sessions picker owns JSON import in `home/sessions/import-session.ts`. It captures the active
 directory when the file picker opens and sends the transcript to the public client's `experimental.session.import`.
 The server validates and upgrades the messages. Importing refreshes an open session search and leaves the
@@ -372,7 +377,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Answer selection, custom editing, focus and collapse state stay scoped to the mounted question.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue editing/reordering, credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
+Queue reordering, credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 

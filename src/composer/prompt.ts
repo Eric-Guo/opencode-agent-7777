@@ -9,6 +9,7 @@ import { createPromptBuilder, isAttachment, promptText } from "./prompt-parts"
 
 type PromptContent = Pick<SessionMessageUser, "text" | "files" | "agents" | "skills">
 type PromptFile = NonNullable<PromptContent["files"]>[number]
+type QueuedPrompt = Extract<SessionInboxInfo, { type: "user" }>
 
 export function extractPromptFromMessage(message: SessionMessageUser): PromptDraft {
   const presentation = readPromptPresentation(message.metadata)
@@ -25,7 +26,7 @@ export function extractPromptFromMessage(message: SessionMessageUser): PromptDra
 
 // Queue cancellation must be lossless. Keep model-visible notes and the stored file
 // bytes; hidden context and malformed mentions stay queued instead of being dropped.
-export function extractPromptFromQueued(item: Extract<SessionInboxInfo, { type: "user" }>): PromptDraft | undefined {
+export function extractPromptFromQueued(item: QueuedPrompt): PromptDraft | undefined {
   const payload = item.payload
   if (
     payload.files?.some((file) => !file.mention && file.source.type !== "inline") ||
@@ -55,13 +56,47 @@ export function extractPromptFromQueued(item: Extract<SessionInboxInfo, { type: 
   }
 }
 
+export function extractQueuedPromptEdit(item: QueuedPrompt) {
+  const { text, metadata } = item.payload
+  const display = typeof metadata?.displayText === "string" ? metadata.displayText : text
+  // Other clients can place quoted context before the user's text.
+  const start = text.indexOf(display)
+  if (start < 0 || (start > 0 && text.indexOf(display, start + 1) >= 0)) return
+  const references = restoreReferences(display, messageReferences(item.payload, true), "queue")
+  if (!references) return
+  const structured = readCards(metadata?.comments)
+  const cards =
+    Array.isArray(metadata?.comments) &&
+    structured.length === metadata.comments.length &&
+    textWithCards(display, structured) === text
+      ? structured
+      : []
+  const draft: PromptDraft = {
+    prompt: display,
+    attachments: messageAttachments(item.id, item.payload, true, (file) => file.source.type === "inline"),
+    ...(cards.length ? { cards } : {}),
+    ...(references.length ? { references } : {}),
+  }
+  return {
+    draft,
+    before: text.slice(0, start),
+    after: cards.length ? "" : text.slice(start + display.length),
+    opaqueComments: cards.length ? undefined : metadata?.comments,
+  }
+}
+
 function fileUrl(file: PromptFile, snapshot: boolean) {
   return !snapshot && file.source.type === "uri" ? file.source.uri : `data:${file.mime};base64,${file.data}`
 }
 
-function messageAttachments(id: string, payload: PromptContent, snapshot = false): PromptDraft["attachments"] {
+function messageAttachments(
+  id: string,
+  payload: PromptContent,
+  snapshot = false,
+  visible: (file: PromptFile) => boolean = () => true,
+): PromptDraft["attachments"] {
   return (payload.files ?? []).flatMap((file, index) =>
-    file.mention
+    file.mention || !visible(file)
       ? []
       : [
           {

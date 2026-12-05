@@ -22,13 +22,25 @@ export function SessionQueuePanel(props: { queue: SessionQueueView }) {
         <div class="flex max-h-[134px] flex-col gap-px overflow-y-auto">
           <For each={props.queue.rows()}>
             {(row) => (
-              <div data-component="session-queue-row" class="flex h-8 shrink-0 items-center gap-2 rounded-md px-2 py-1">
-                <span
+              <div
+                data-component="session-queue-row"
+                class="flex h-8 shrink-0 items-center gap-2 rounded-md px-2 py-1"
+                classList={{ "bg-v2-background-bg-layer-01": props.queue.editing() === row.id }}
+              >
+                <button
+                  type="button"
                   dir="auto"
-                  class="min-w-0 flex-1 truncate text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base"
+                  data-action="session-queue-edit"
+                  aria-pressed={props.queue.editing() === row.id}
+                  aria-label={language.t("session.queue.edit", {
+                    prompt: row.text || language.plural("session.queue.attachments", row.attachments),
+                  })}
+                  disabled={props.queue.busy()}
+                  class="min-w-0 flex-1 truncate text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base enabled:cursor-pointer"
+                  onClick={() => props.queue.edit(row.id)}
                 >
                   {row.text || (row.attachments ? language.plural("session.queue.attachments", row.attachments) : "")}
-                </span>
+                </button>
                 <Show when={row.text && row.attachments}>
                   <span class="shrink-0 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
                     {language.plural("session.queue.attachments", row.attachments)}

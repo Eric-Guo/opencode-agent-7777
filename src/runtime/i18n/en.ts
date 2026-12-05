@@ -172,6 +172,10 @@ export const dict = {
   "session.queue.remove": "Remove",
   "session.queue.undo": "Undo",
   "session.queue.undoUnavailable": "This queued prompt contains context that cannot be restored to the composer",
+  "session.queue.edit": "Edit queued prompt {{prompt}}",
+  "session.queue.editUnavailable": "This queued prompt is unavailable for editing",
+  "session.queue.editReverted": "Resolve the staged revert before editing a queued prompt",
+  "session.queue.editChanged": "The queue changed while saving this edit",
   "session.queue.attachments.one": "{{count}} attachment",
   "session.queue.attachments.other": "{{count}} attachments",
 
