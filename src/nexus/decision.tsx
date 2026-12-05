@@ -129,7 +129,38 @@ export function DecisionDock(props: {
         fallback={
           <PermissionPrompt
             title={d().tool || language.t("notification.permission.title")}
-            description={<Show when={d().mcp}>{(target) => <McpTargetDetails target={target()} />}</Show>}
+            description={
+              (d().mcp || d().target || d().effect_profile) && (
+                <>
+                  <Show when={d().mcp}>{(target) => <McpTargetDetails target={target()} />}</Show>
+                  <Show when={d().target || d().effect_profile}>
+                    <dl class="grid gap-2">
+                      <For
+                        each={[
+                          { label: language.t("nexus.executionTarget"), value: d().target },
+                          { label: language.t("nexus.effectProfile"), value: d().effect_profile },
+                        ]}
+                      >
+                        {(entry) => (
+                          <Show when={entry.value}>
+                            {(value) => (
+                              <div>
+                                <dt>{entry.label}</dt>
+                                <dd>
+                                  <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-all">
+                                    {JSON.stringify(value(), null, 2)}
+                                  </pre>
+                                </dd>
+                              </div>
+                            )}
+                          </Show>
+                        )}
+                      </For>
+                    </dl>
+                  </Show>
+                </>
+              )
+            }
             resources={resources()}
             allowAlways={!!d().siteGrant}
             alwaysLabel={language.t("chat.site", { site: d().siteGrant ?? "" })}

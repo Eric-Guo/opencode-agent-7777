@@ -211,7 +211,9 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
 
   return b.native
     .manage({
-      payload: command as Parameters<Backend["native"]["manage"]>[0]["payload"],
+      payload: (command.action === "application.operation"
+        ? { ...command, workspace: b.workspaceID }
+        : command) as Parameters<Backend["native"]["manage"]>[0]["payload"],
       "x-nexus-origin": config.native!.origin,
       "x-nexus-member-token": (b.memberToken ?? config.token)!,
     })

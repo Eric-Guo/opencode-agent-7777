@@ -276,8 +276,9 @@ export function middleware(
       const parentID = url.searchParams.get("parent") ?? undefined
       const transcript = url.searchParams.get("view") === "transcript"
       if (!action && req.method === "GET") {
+        const run = url.searchParams.get("run")
         const [conversation, defaults] = await Promise.all([
-          snapshot(b, id!, parentID, transcript),
+          snapshot(b, id!, parentID, transcript, run === null ? undefined : field(run, "run")),
           url.searchParams.get("schedule") === "defaults"
             ? manage(b, config, { action: "schedule.defaults", workspace: b.workspaceID, conversation: id })
             : undefined,

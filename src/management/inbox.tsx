@@ -47,10 +47,13 @@ export function Inbox(props: {
   const preview = () => (s.chat?.turns ?? []).slice(-10)
   const blocked = () => !!s.chat?.detail?.owned || !!s.chat?.detail?.archived
   const readOnly = () => blocked() || s.chat?.detail?.writable === false
+  const selectedRun = () => item()?.run_public_id
 
-  const readChat = async (id: string) => {
-    const chat = await request<Snapshot>("/chats/" + encodeURIComponent(id), c.scope())
-    if (s.selected === id) set("chat", chat)
+  const readChat = async (id: string, run = selectedRun()) => {
+    const path = "/chats/" + encodeURIComponent(id) + (run ? "?run=" + encodeURIComponent(run) : "")
+    const chat = await request<Snapshot>(path, c.scope())
+
+    if (s.selected === id && selectedRun() === run) set("chat", chat)
   }
 
   const refresh = async () => {
@@ -70,14 +73,11 @@ export function Inbox(props: {
   })
 
   createEffect(
-    on(
-      () => s.selected,
-      (id) => {
-        set({ chat: null, snoozeOpen: false })
-        if (!id) return
-        void readChat(id).catch(c.reportError)
-      },
-    ),
+    on([() => s.selected, selectedRun], ([id, run]) => {
+      set({ chat: null, snoozeOpen: false })
+      if (!id) return
+      void readChat(id, run).catch(c.reportError)
+    }),
   )
 
   const mutate = (input: Operation, notice: string) =>
@@ -97,11 +97,14 @@ export function Inbox(props: {
     props.open(row.workspace_public_id, row.public_id)
   }
 
-  const decide = (run: string, key: string, response: Resolution) =>
+  const decide = (id: string, run: string, key: string, response: Resolution) => {
+    if (s.selected !== id || readOnly()) return
     void c.perform(async () => {
-      await request("/chats/" + encodeURIComponent(s.selected) + "/decisions", c.scope(), { run, key, response })
-      await Promise.all([refresh(), readChat(s.selected)])
+      await request("/chats/" + encodeURIComponent(id) + "/decisions", c.scope(), { run, key, response })
+      await refresh()
+      if (s.selected === id) await readChat(id)
     })
+  }
 
   const send = () => {
     const text = s.reply.trim()
@@ -307,8 +310,8 @@ export function Inbox(props: {
                       {(decision) => (
                         <DecisionDock
                           decision={decision}
-                          sending={c.state.busy || blocked()}
-                          reply={(response) => decide(decision.run, decision.key, response)}
+                          sending={c.state.busy || readOnly()}
+                          reply={(response) => decide(row().public_id, decision.run, decision.key, response)}
                         />
                       )}
                     </For>

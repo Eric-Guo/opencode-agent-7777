@@ -67,6 +67,8 @@ test("inboxTabs totals all buckets into the all tab", () => {
 })
 
 test("inboxReason maps every reason to its reference label and tone", () => {
+  expect(inboxReason("awaiting_human")).toEqual({ label: "Awaiting your answer", tone: "warn" })
+  expect(inboxReason("approval_required")).toEqual({ label: "Approval required", tone: "warn" })
   expect(inboxReason("awaiting_decision")).toEqual({ label: "Decision needed", tone: "warn" })
   expect(inboxReason("execution_failed")).toEqual({ label: "Execution failed", tone: "danger" })
   expect(inboxReason("working")).toEqual({ label: "Running quietly", tone: "ok" })

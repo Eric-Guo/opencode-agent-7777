@@ -203,6 +203,83 @@ test("snapshots ignore canceled replacements but retain unresolved run failures"
   expect((await snapshot(backend, "chat")).problem).toBe("Model failed")
 })
 
+test("a selected background run projects its own frozen decision and paginates other held work", async () => {
+  const target = { kind: "runner", executor_public_id: "executor", display_name: "Pinned runner" }
+  const effect = { write: "workspace" }
+  const calls: string[] = []
+  const cursors: (string | undefined)[] = []
+  const backend = {
+    workspaceID: "workspace",
+    workspaceActive: true,
+    humanID: "human",
+    agentID: "agent",
+    connection: { scope: "scope" },
+    client: {
+      work: {
+        attention: async ({ after }: { after?: string }) => {
+          cursors.push(after)
+          if (after) return { items: [{ conversation_public_id: "chat", run_public_id: "filtered" }], next_after: null }
+          return { items: [], next_after: "after-first-page" }
+        },
+      },
+    },
+    workspace: {
+      conversation: () => ({
+        fetch: async () => ({
+          public_id: "chat",
+          workspace_public_id: "workspace",
+          answering_user_public_id: "agent",
+          metadata: { "opencode.surface": "personal_desk", "opencode.bot": "personal" },
+          access: { default: "full" },
+          active_turn_public_id: null,
+          archived_at: null,
+          side: false,
+          lock_version: 1,
+        }),
+        turns: { list: async () => ({ items: [], before_position: null }) },
+        inputs: { list: async () => ({ items: [] }) },
+      }),
+      run: (run: string) => ({
+        fetch: async () => ({
+          status: "needs_attention",
+          attention: { reason: "approval_required" },
+          turn: { conversation_public_id: "chat" },
+          workspace_public_id: run === "filtered" ? "outside" : "workspace",
+          tasks: [{ key: "release", status: "needs_approval" }],
+        }),
+        task: (key: string) => ({
+          fetch: async () => {
+            calls.push(run + "/" + key)
+            return {
+              task: { tool_name: "bash", status: "needs_approval", target },
+              tool_input: { command: "release" },
+              effect_profile: effect,
+            }
+          },
+        }),
+      }),
+    },
+  } as unknown as Backend
+
+  const result = await snapshot(backend, "chat", undefined, false, "selected")
+  expect(cursors).toEqual([undefined, "after-first-page"])
+  expect(calls).toEqual(["selected/release"])
+  expect(result.detail).toMatchObject({ owned: false, writable: true })
+  expect(result.detail?.bot).toBeUndefined()
+  expect(result.problem).toBeNull()
+  expect(result.decisions).toMatchObject([
+    {
+      key: "release",
+      run: "selected",
+      kind: "approval",
+      tool: "bash",
+      target,
+      effect_profile: effect,
+      tool_input: { command: "release" },
+    },
+  ])
+})
+
 test("reference transcripts read only visible workspace history and reject an archived target before reading turns", async () => {
   const info = {
     public_id: "peer",

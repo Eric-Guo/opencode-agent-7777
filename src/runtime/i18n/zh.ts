@@ -131,6 +131,8 @@ export const dict = {
   "nexus.connecting": "正在连接…",
   "nexus.reconnected": "已连接到 OpenCode",
   "nexus.connectionFailed": "无法重新连接",
+  "nexus.executionTarget": "执行目标",
+  "nexus.effectProfile": "影响范围",
   "nexus.workdir": "工作目录：{{directory}}",
   "nexus.question": "智能体的提问",
   "nexus.sendAnswer": "提交回答",

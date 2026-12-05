@@ -51,6 +51,8 @@ export type ConversationOptions = {
 }
 export type ConversationAction = "rename" | "archive" | "restore" | "delete"
 export type Decision = Pick<TaskDetail, "prompt" | "options" | "multi" | "fields" | "tool_input"> & {
+  target?: TaskDetail["task"]["target"]
+  effect_profile?: TaskDetail["effect_profile"]
   run: string
   key: string
   kind: "ask" | "approval"
