@@ -19,6 +19,7 @@ import { Schema } from "effect"
 import {
   BridgeError,
   discoverNative,
+  editableInput,
   canManage,
   canWrite,
   conversationOptions,
@@ -457,7 +458,20 @@ export function middleware(
       } else if (action === "archive") await chat.archive()
       else if (action === "restore") await chat.unarchive()
       else if (action === "execution") await execution(b, info, body)
-      else if (action === "promote") {
+      else if (action === "edit-input") {
+        if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to edit a queued message.")
+        const id = field(body.id, "input")
+        if (!Number.isSafeInteger(body.version) || body.version < 0)
+          throw new BridgeError(400, "Invalid input version.")
+        if (typeof body.text !== "string" || !body.text.trim()) throw new BridgeError(400, "Enter a message.")
+        const input = (await chat.inputs.list()).items.find((item) => item.public_id === id)
+        if (!input || !editableInput(input) || input.lock_version !== body.version)
+          throw new BridgeError(
+            409,
+            "The queued message changed or was delivered. Reopen it to edit the latest version.",
+          )
+        await chat.inputs.update(id, { text: body.text, expected_lock_version: body.version })
+      } else if (action === "promote") {
         const candidates = (await chat.inputs.list()).items
           .filter((i) => i.state === "steering" && i.delivery_mode === "steer")
           .sort((a, b) => a.queue_position - b.queue_position)
