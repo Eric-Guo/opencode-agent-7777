@@ -32,6 +32,7 @@ import { createSessionTimelineInteraction } from "./timeline/interaction"
 import { createSessionExporter } from "./commands/export-session"
 import { useMessagePicker } from "./commands/message-picker"
 import { BrowserPane, createSessionBrowser } from "./browser/pane"
+import { createQueueEdit } from "./composer/queue-edit"
 
 export default function SessionPage() {
   const chat = createChatController()
@@ -65,10 +66,13 @@ export default function SessionPage() {
     }
     void exporter.run()
   }
+  const queue = createQueueEdit(chat, () => queueMicrotask(() => editor.restoreFocus()))
   const editor = createComposerEditor({
-    store: draft,
+    store: () => queue.edit()?.draft ?? draft,
     identity: () => JSON.stringify([s.connection?.scope, s.id]),
-    history: chat.history,
+    get history() {
+      return queue.edit() ? undefined : chat.history
+    },
     commands: () => [
       {
         id: "session.export",
@@ -81,17 +85,42 @@ export default function SessionPage() {
     ],
     context: () => [],
     searchContextFiles: () => [],
-    capabilities: { shell: false, context: false },
+    capabilities: {
+      shell: false,
+      context: false,
+      get commands() {
+        return !queue.edit()
+      },
+    },
     onContextRemove: (item) => chat.removeCard(item.key),
-    onChange: () => chat.edit(promptText(draft[0].prompt)),
+    onChange: () => {
+      if (!queue.edit()) chat.edit(promptText(draft[0].prompt))
+    },
     onSuggestionSelect: (item) => (item.id === "session.export" ? runExport : undefined),
     view: {
       placeholder: () => language.t("prompt.message.aria"),
       submit: {
         sendUnmatchedSlash: true,
-        enabled: () => chat.writable() && !s.sending,
-        stopping: () => chat.stoppable() && s.snapshot.busy && !s.sending && (!chat.hasDraft() || !chat.writable()),
+        queue: {
+          count: () => s.snapshot.pending.length,
+          delivery: () => settings.general.followUpBehavior(),
+          alternate: () => undefined,
+          editing: () => queue.edit()?.id,
+          cancelEdit: queue.cancel,
+          editFirst: () => {
+            const first = s.snapshot.pending.find((item) => item.editable)
+            return !!first && queue.start(first.id)
+          },
+        },
+        enabled: () => chat.writable() && !s.sending && !queue.saving(),
+        stopping: () =>
+          !queue.edit() && chat.stoppable() && s.snapshot.busy && !s.sending && (!chat.hasDraft() || !chat.writable()),
         onSubmit: (options) => {
+          if (queue.edit()) {
+            if (options?.alternate) showToast({ title: language.t("session.queue.keepDelivery") })
+            else void queue.save()
+            return
+          }
           const text = s.draft.trim()
           if (!/^\/export(?=\s|$)/.test(text))
             return void chat.send(options?.alternate, settings.general.followUpBehavior())
@@ -107,7 +136,7 @@ export default function SessionPage() {
     },
   })
   const cardTarget = createMemo((): ComposerCardTarget | undefined => {
-    if (!s.id || !chat.writable() || (s.sending && !s.submitting) || navigation.page()) return
+    if (!s.id || !chat.writable() || queue.edit() || (s.sending && !s.submitting) || navigation.page()) return
     const owner = chat.selectionSignal()
     return {
       add: (card) => !owner.aborted && chat.addCard(card),
@@ -212,6 +241,7 @@ export default function SessionPage() {
                     chat={chat}
                     document={doc()}
                     cardTarget={cardTarget()}
+                    queueEdit={queue}
                     onPointerGesture={interaction.view.markUserScroll}
                   />
                 </SessionUIProvider>
@@ -248,7 +278,7 @@ export default function SessionPage() {
           <Show when={s.snapshot.detail?.writable === false}>
             <p class="chat-hint">{language.t("chat.readOnly")}</p>
           </Show>
-          <Show when={s.prepared && !s.sending && chat.writable()}>
+          <Show when={s.prepared && !s.sending && chat.writable() && !queue.edit()}>
             <p class="chat-hint">{language.t("chat.prepared")}</p>
           </Show>
           <Show when={s.snapshot.decisions.length > 1}>
@@ -271,15 +301,34 @@ export default function SessionPage() {
               )
             }}
           </Show>
+          <Show when={queue.error()}>{(message) => <ErrorBanner error={message()} />}</Show>
           <ComposerEditor
             controller={editor}
             disabled={
-              (!chat.writable() && !(s.submitting && !s.hydrated && !s.accessDenied)) || (s.sending && !s.submitting)
+              (!chat.writable() && !(s.submitting && !s.hydrated && !s.accessDenied)) ||
+              (s.sending && !s.submitting) ||
+              queue.saving()
             }
             addMenuVisible={false}
             modelControlsVisible={false}
             agentControl={
-              <>
+              <Show
+                when={!queue.edit()}
+                fallback={
+                  <div class="chat-row">
+                    <span>{language.t("session.queue.editing")}</span>
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="ghost-muted"
+                      disabled={queue.saving()}
+                      onClick={queue.cancel}
+                    >
+                      {language.t("ui.common.cancel")}
+                    </Button>
+                  </div>
+                }
+              >
                 <Show when={editor.hasHistory()}>
                   <IconButton
                     icon={<Icon name="clock" />}
@@ -291,16 +340,18 @@ export default function SessionPage() {
                   />
                 </Show>
                 <SendControls chat={chat} />
-              </>
+              </Show>
             }
             labels={{
               prompt: language.t("prompt.message.aria"),
               send: language.t(
-                s.snapshot.detail?.active
-                  ? settings.general.followUpBehavior() === "queue"
-                    ? "chat.queue"
-                    : "chat.steer"
-                  : "ui.promptInput.send",
+                queue.edit()
+                  ? "common.save"
+                  : s.snapshot.detail?.active
+                    ? settings.general.followUpBehavior() === "queue"
+                      ? "chat.queue"
+                      : "chat.steer"
+                    : "ui.promptInput.send",
               ),
             }}
           />

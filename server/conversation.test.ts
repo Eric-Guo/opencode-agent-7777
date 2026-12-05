@@ -333,6 +333,62 @@ test("scoped bridge treats Personal Desks as ordinary conversations and preserve
   }
 })
 
+test("queued text updates use the reviewed Nexus input and leave its other fields to the server", async () => {
+  let full = true
+  const input = {
+    public_id: "queued",
+    origin: "person",
+    role: "user",
+    context_mode: "assembled",
+    text: "Before",
+    state: "pending",
+    delivery_mode: "queue",
+    lock_version: 3,
+    attachments: [{ public_id: "upload" }],
+  }
+  const updates: unknown[] = []
+  const chat = {
+    fetch: async () => ({
+      public_id: "a",
+      workspace_public_id: "w",
+      answering_user_public_id: "agent",
+      metadata: {},
+      access: { default: full ? "full" : "read" },
+    }),
+    inputs: {
+      list: async () => ({ items: [input] }),
+      update: async (id: string, change: unknown) => updates.push([id, change]),
+    },
+  }
+  const { send, close } = await bridge({
+    workspaceID: "w",
+    workspaceActive: true,
+    agentID: "agent",
+    connection: { scope: "scope" },
+    workspace: { conversation: () => chat },
+  } as unknown as Backend)
+  const save = (body: object = {}) => send("/chats/a/edit-input", { id: "queued", version: 3, text: "After", ...body })
+  try {
+    full = false
+    expect((await save()).status).toBe(403)
+    full = true
+    expect((await save({ version: null })).status).toBe(400)
+    expect((await save({ text: "  " })).status).toBe(400)
+    expect((await save({ version: 2 })).status).toBe(409)
+    expect((await save({ id: "delivered" })).status).toBe(409)
+    input.context_mode = "raw"
+    expect((await save()).status).toBe(409)
+    input.context_mode = "assembled"
+    input.state = "steering"
+    expect((await save()).status).toBe(409)
+    input.state = "blocked"
+    expect((await save()).status).toBe(200)
+    expect(updates).toEqual([["queued", { text: "After", expected_lock_version: 3 }]])
+  } finally {
+    await close()
+  }
+})
+
 test("run inspection offers cost-limit recovery only for the conversation's unresolved model refusal", async () => {
   const failure = {
     status: "failed",
