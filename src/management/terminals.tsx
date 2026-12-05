@@ -134,6 +134,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
     program: null as ProgramStatus | null,
     error: "",
     gap: "",
+    control: false,
   })
   const abort = new AbortController()
   const scope = props.client.scope()
@@ -142,11 +143,44 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
     request<T>("/terminals", scope, { ...props.target, action, ...input }, abort.signal)
 
   let element!: HTMLDivElement
+  let panel!: HTMLDivElement
   let screen: Terminal | undefined
   let program: ReturnType<typeof terminalProgramStatus> | undefined
   let connection: ReturnType<typeof terminalConnection> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let observer: ResizeObserver | undefined
+
+  const send = (text: string) => {
+    const control = s.control
+    set("control", false)
+
+    const data =
+      control && /^[a-z@[\\\]\^_?]$/i.test(text)
+        ? text === "?"
+          ? "\x7f"
+          : String.fromCharCode(text.toUpperCase().charCodeAt(0) & 31)
+        : text
+
+    if (!connection?.send(data))
+      set("error", "Input was not sent. Wait for the terminal to reconnect before typing again.")
+  }
+
+  const fit = () => {
+    if (!screen || !connection) return
+    const grid = element.querySelector(".xterm-screen")?.getBoundingClientRect()
+    if (!grid?.width || !grid.height || !element.clientWidth) return
+
+    const viewport = window.visualViewport
+    const width = Math.min(element.clientWidth, viewport?.width ?? window.innerWidth)
+    const chrome = element.getBoundingClientRect().top - panel.getBoundingClientRect().top
+    const height = (viewport?.height ?? window.innerHeight) - chrome - 112
+    const cols = Math.max(2, Math.min(500, Math.floor(width / (grid.width / screen.cols))))
+    const rows = Math.max(8, Math.min(40, Math.floor(height / (grid.height / screen.rows))))
+
+    if (cols === screen.cols && rows === screen.rows) return
+    screen.resize(cols, rows)
+    connection.resize(cols, rows)
+  }
 
   const detach = () => {
     connection?.close()
@@ -156,7 +190,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
     screen?.dispose()
     screen = undefined
     program = undefined
-    set("program", null)
+    set({ program: null, control: false })
   }
 
   const poll = async () => {
@@ -218,16 +252,10 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
             set("gap", `Screen refreshed. ${bytes} bytes of older output are no longer available.`)
           },
         })
-        screen.onData((text) => {
-          if (!connection!.send(text))
-            set("error", "Input was not sent. Wait for the terminal to reconnect before typing again.")
-        })
-        observer = new ResizeObserver(() => {
-          const cols = Math.max(2, Math.min(500, Math.floor(element.clientWidth / 8)))
-          screen!.resize(cols, 24)
-          connection!.resize(cols, 24)
-        })
+        screen.onData(send)
+        observer = new ResizeObserver(fit)
         observer.observe(element)
+        fit()
       }
     } catch (error) {
       if (!abort.signal.aborted) {
@@ -248,15 +276,21 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
     if (!abort.signal.aborted) timer = setTimeout(() => void poll(), 1000)
   }
 
-  onMount(() => void poll())
+  onMount(() => {
+    window.visualViewport?.addEventListener("resize", fit)
+    window.addEventListener("resize", fit)
+    void poll()
+  })
   onCleanup(() => {
+    window.visualViewport?.removeEventListener("resize", fit)
+    window.removeEventListener("resize", fit)
     abort.abort()
     clearTimeout(timer)
     detach()
   })
 
   return (
-    <div class="nexus-card">
+    <div class="nexus-card" ref={panel}>
       <p role="status">
         {s.detail?.writable !== false && s.detail?.task.status === "needs_approval"
           ? "Terminal requires approval"
@@ -311,7 +345,46 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
           Stop terminal
         </Button>
       </div>
-      <div ref={element} style={{ "min-height": "330px", overflow: "hidden" }} />
+      <div class="nexus-terminal-keys" role="group" aria-label="Terminal keys">
+        <Button
+          size="small"
+          aria-pressed={s.control}
+          disabled={s.status !== "Connected"}
+          onPointerDown={(event: PointerEvent) => event.preventDefault()}
+          onClick={() => {
+            set("control", !s.control)
+            screen?.focus()
+          }}
+        >
+          Ctrl
+        </Button>
+        <For
+          each={[
+            ["Escape", "Esc", "\x1b"],
+            ["Tab", "Tab", "\t"],
+            ["Left arrow", "←", "\x1b[D"],
+            ["Down arrow", "↓", "\x1b[B"],
+            ["Up arrow", "↑", "\x1b[A"],
+            ["Right arrow", "→", "\x1b[C"],
+          ]}
+        >
+          {([label, key, data]) => (
+            <Button
+              size="small"
+              aria-label={label}
+              disabled={s.status !== "Connected"}
+              onPointerDown={(event: PointerEvent) => event.preventDefault()}
+              onClick={() => {
+                send(data)
+                screen?.focus()
+              }}
+            >
+              {key}
+            </Button>
+          )}
+        </For>
+      </div>
+      <div ref={element} class="nexus-terminal-screen" aria-label="Terminal screen" />
     </div>
   )
 }
