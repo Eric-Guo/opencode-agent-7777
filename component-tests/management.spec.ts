@@ -1090,6 +1090,81 @@ test("unavailable Bot Presets and Preset models stay visible and archived histor
     })
 })
 
+test("untouched package activation omits configuration and installation controls use native commands", async ({
+  page,
+}) => {
+  const writes: Command[] = []
+  let root = "/configured"
+  let runner: string | null = null
+  await fixture(page, (command) => {
+    if (command.action === "extension.list") return []
+    if (command.action === "settings.read")
+      return {
+        default_model: null, fallback_models: [], kernel_tools: [], subagent_default: false,
+        adaptations: "default", adaptations_dir: null, conversation_title_model: null,
+      }
+    if (command.action === "workspace.use") {
+      writes.push(command)
+      return { public_id: command.workspace, name: "Shared workspace" }
+    }
+    const input = command.input as Command | undefined
+    if (command.name === "packages" && input?.action === "package.list")
+      return { packages: [{ name: "demo", version: "2" }] }
+    if (command.name === "packages" && input?.action === "package.activate") {
+      writes.push(input)
+      return { applied: true }
+    }
+    if (command.name === "runners")
+      return { selection: runner, runners: [{ public_id: "remote", display_name: "Remote" }] }
+    if (command.name === "runners.use") {
+      runner = String(input?.runner)
+      writes.push(command)
+      return { selection: runner }
+    }
+    if (command.name === "env") {
+      if (input?.root || input?.clear) {
+        writes.push(command)
+        root = input.clear ? "/configured" : String(input.root)
+      }
+
+      return { root, source: root === "/configured" ? "settings" : "api" }
+    }
+
+    return null
+  })
+  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
+  await plugins.getByLabel("Installed version").selectOption("demo/2")
+  const activate = plugins.getByRole("button", { name: "Activate version", exact: true })
+  await activate.click()
+  await expect.poll(() => writes.length).toBe(1)
+  await plugins.getByLabel("Activation configuration").fill('{"setting":true}')
+  await activate.click()
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes).toEqual([
+    { action: "package.activate", name: "demo", version: "2" },
+    { action: "package.activate", name: "demo", version: "2", configuration: { setting: true } },
+  ])
+
+  await plugins.getByRole("button", { name: "Back to conversation" }).click()
+  await page.getByRole("button", { name: "Settings & account", exact: true }).click()
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true })
+  await settings.getByRole("combobox", { name: "Default runner", exact: true }).selectOption("remote")
+  await settings.getByRole("button", { name: "Save default runner" }).click()
+  await settings.getByRole("combobox", { name: "Default workspace", exact: true }).selectOption("two")
+  await settings.getByRole("button", { name: "Save default workspace" }).click()
+  await settings.getByRole("textbox", { name: "Default working directory" }).fill("/scratch")
+  await settings.getByRole("button", { name: "Save default directory" }).click()
+  await settings.getByRole("button", { name: "Restore configured directory" }).click()
+  await expect(settings.getByRole("textbox", { name: "Default working directory" })).toHaveValue("/configured")
+  expect(writes.slice(2)).toEqual([
+    { action: "extension.call", name: "runners.use", input: { runner: "remote" } },
+    { action: "workspace.use", workspace: "two" },
+    { action: "extension.call", name: "env", input: { root: "/scratch" } },
+    { action: "extension.call", name: "env", input: { clear: true } },
+  ])
+})
+
 test("Bot and plugin item links restore the selected editor and New Bot restores its own defaults", async ({
   page,
 }) => {
