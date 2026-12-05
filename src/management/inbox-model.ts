@@ -8,8 +8,16 @@ export type InboxItem = {
   title: string
   is_personal_desk: boolean
   has_automation: boolean
+  run_public_id?: string
   run_status?: string
-  reason: "awaiting_decision" | "execution_failed" | "working" | "automation_enabled" | "ready"
+  reason:
+    | "awaiting_human"
+    | "approval_required"
+    | "awaiting_decision"
+    | "execution_failed"
+    | "working"
+    | "automation_enabled"
+    | "ready"
   last_activity_at: string
   snoozed_until?: string
   read_at?: string
@@ -41,6 +49,10 @@ export function inboxTabs(counts: InboxPartition["counts"]): { key: InboxFilter;
 
 export function inboxReason(reason: InboxItem["reason"]): { label: string; tone: "warn" | "danger" | "ok" | "neutral" } {
   switch (reason) {
+    case "awaiting_human":
+      return { label: "Awaiting your answer", tone: "warn" }
+    case "approval_required":
+      return { label: "Approval required", tone: "warn" }
     case "awaiting_decision":
       return { label: "Decision needed", tone: "warn" }
     case "execution_failed":

@@ -348,10 +348,15 @@ test("the detail deck previews turns and answers a held approval inline", async 
   await fixture(page, (input) => {
     if (input.action !== "application.operation") return {}
     const op = input.operation as Command
-    if (op.action === "inbox") return inboxPayload({ needs_you: [inboxItem("alpha", { reason: "awaiting_decision" })] })
+    if (op.action === "inbox")
+      return inboxPayload({
+        needs_you: [
+          inboxItem("alpha", { reason: "approval_required", run_public_id: "run-1", run_status: "needs_attention" }),
+        ],
+      })
     return {}
   })
-  await page.route("**/api/7777/chats/alpha", async (route) => {
+  await page.route("**/api/7777/chats/alpha?run=run-1", async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     return route.fulfill({
       json: {
@@ -393,6 +398,8 @@ test("the detail deck previews turns and answers a held approval inline", async 
             multi: false,
             fields: [],
             tool_input: { command: "make deploy" },
+            target: { kind: "runner", display_name: "Pinned runner <example>" },
+            effect_profile: { files: "workspace" },
           },
         ],
         detail: { title: "Task alpha", runner: "runner", archived: false, owned: false, active: null, version: 3 },
@@ -410,9 +417,83 @@ test("the detail deck previews turns and answers a held approval inline", async 
   await expect(panel.getByText("Deploy is waiting on approval", { exact: true })).toBeVisible()
   await expect(panel.getByText("OpenCode · held", { exact: true })).toBeVisible()
   await expect(panel.getByRole("group", { name: "Run the deploy?", exact: true })).toBeVisible()
+  await expect(panel.getByText("Approval required", { exact: true })).toBeVisible()
+  await expect(panel.getByText("make deploy", { exact: true })).toBeVisible()
+  await expect(panel.getByText("Execution target", { exact: true })).toBeVisible()
+  await expect(panel.getByText(/Pinned runner <example>/)).toBeVisible()
+  await expect(panel.getByText("Effect profile", { exact: true })).toBeVisible()
+  await expect(panel.getByText(/"files": "workspace"/)).toBeVisible()
   await panel.getByRole("button", { name: "Allow once", exact: true }).click()
   await expect.poll(() => decisions.length).toBe(1)
   expect(decisions[0]).toEqual({ run: "run-1", key: "task-1", response: { action: "approve" } })
+})
+
+test("Inbox submits a structured answer to the selected conversation, run and task", async ({ page }) => {
+  const posted: { path: string; body: Command }[] = []
+  await fixture(page, (input) => {
+    const op = input.operation as Command | undefined
+    if (op?.action === "inbox")
+      return inboxPayload({
+        needs_you: [
+          inboxItem("alpha"),
+          inboxItem("beta", { reason: "awaiting_human", run_public_id: "waiting", run_status: "needs_attention" }),
+        ],
+      })
+    return {}
+  })
+  await page.route("**/api/7777/chats/beta?run=waiting", async (route) => {
+    const ask = {
+      key: "checklist",
+      kind: "ask",
+      prompt: "What should ship?",
+      fields: [
+        { name: "count", type: "integer", label: "Count", required: true },
+        { name: "enabled", type: "boolean", label: "Enabled", required: true },
+        { name: "items", type: "multichoice", label: "Items", required: true, options: ["one", "two", "three"] },
+        { name: "comment", type: "string", label: "Comment", required: false },
+      ],
+    }
+    return route.fulfill({
+      json: {
+        turns: [],
+        busy: true,
+        pending: [],
+        problem: null,
+        decisions: [
+          { ...ask, run: "earlier", prompt: "Earlier held task" },
+          { ...ask, run: "waiting" },
+        ],
+        detail: { title: "Task beta", writable: true, owned: false, archived: false, version: 1 },
+      },
+    })
+  })
+  await page.route("**/api/7777/chats/*/decisions", async (route) => {
+    posted.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() })
+    return route.fulfill({ json: {} })
+  })
+  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
+  await panel.getByRole("button", { name: /Task beta/ }).click()
+  await expect(panel.getByText("Awaiting your answer", { exact: true })).toBeVisible()
+  await expect(panel.getByRole("group", { name: "Earlier held task" })).toBeVisible()
+  const answer = panel.getByRole("group", { name: "What should ship?" })
+  await answer.getByRole("spinbutton", { name: "Count" }).fill("0")
+  await answer.locator('select[name="value:enabled"]').selectOption("false")
+  await answer.locator('select[name="value:items"]').selectOption(["one", "three"])
+  await expect(answer.getByRole("textbox", { name: "Comment", exact: true })).toBeDisabled()
+  await answer.getByRole("button", { name: "Send answer", exact: true }).click()
+  await expect
+    .poll(() => posted)
+    .toEqual([
+      {
+        path: "/api/7777/chats/beta/decisions",
+        body: {
+          run: "waiting",
+          key: "checklist",
+          response: { action: "answer", answer: { count: 0, enabled: false, items: ["one", "three"] } },
+        },
+      },
+    ])
 })
 
 test("keyboard shortcuts move selection, mark done and open the thread", async ({ page }) => {
