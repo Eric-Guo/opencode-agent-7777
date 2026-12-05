@@ -1769,15 +1769,23 @@ test("terminal screen survives peer replacement and resets only for a new output
       const permission = peer.createDataChannel("permission", { negotiated: true, id: 1 })
       const offsets: number[] = []
       const inputs: string[] = []
+      const sizes: { cols: number; rows: number }[] = []
       permission.onmessage = (event) => permission.send(JSON.stringify({ nonce: Number(event.data), max_age_ms: 1000 }))
       terminal.onmessage = (event) => {
         const frame = JSON.parse(event.data)
         if (frame.type === "resume") offsets.push(frame.offset)
+        if (frame.type === "resize") sizes.push({ cols: frame.cols, rows: frame.rows })
         if (frame.type === "input") {
           const text = atob(frame.data)
           inputs.push(text)
           terminal.send(
-            JSON.stringify({ type: "receipt", id: frame.id, sequence: frame.id, bytes: text.length, status: "written" }),
+            JSON.stringify({
+              type: "receipt",
+              id: frame.id,
+              sequence: frame.id,
+              bytes: text.length,
+              status: "written",
+            }),
           )
         }
       }
@@ -1788,7 +1796,7 @@ test("terminal screen survives peer replacement and resets only for a new output
             if (peer.iceGatheringState === "complete") resolve()
           }
         })
-      return { peer, terminal, offsets, inputs, offer: peer.localDescription!.sdp }
+      return { peer, terminal, offsets, inputs, sizes, offer: peer.localDescription!.sdp }
     })
   let current = await runner()
   let generation = 1
@@ -1823,13 +1831,30 @@ test("terminal screen survives peer replacement and resets only for a new output
   const program = dialog.getByRole("status", { name: "Program status" })
   await output("first" + working + "\x1b]7501;?\x07")
   await expect(program).toHaveText("opencode · working · 42% · Hello")
-  await expect.poll(() => current.evaluate((r) => r.inputs)).toEqual([
-    "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
-  ])
-  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => current.evaluate((r) => r.inputs))
+    .toEqual(["\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"])
+  await page.setViewportSize({ width: 390, height: 750 })
   await expect(program).toBeInViewport()
-  await page.setViewportSize({ width: 1280, height: 800 })
+  const mobile = dialog.getByRole("group", { name: "Terminal keys" })
+  const ctrl = mobile.getByRole("button", { name: "Ctrl" })
+  await expect(ctrl).toBeInViewport()
+  await ctrl.click()
+  await expect(ctrl).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("c")
+  await expect(ctrl).toHaveAttribute("aria-pressed", "false")
+  await mobile.getByRole("button", { name: "Escape" }).click()
+  await mobile.getByRole("button", { name: "Tab" }).click()
+  await mobile.getByRole("button", { name: "Left arrow" }).click()
+  await expect.poll(() => current.evaluate((r) => r.inputs.slice(1).join(""))).toBe("\x03\x1b\t\x1b[D")
+
+  await expect.poll(() => current.evaluate((r) => r.sizes.at(-1)?.cols ?? Infinity)).toBeLessThan(70)
+  const narrow = await current.evaluate((r) => r.sizes.at(-1)!)
+  await page.setViewportSize({ width: 1360, height: 900 })
+  await expect(mobile).toBeHidden()
   await expect(program).toBeInViewport()
+  await expect.poll(() => current.evaluate((r) => r.sizes.at(-1)?.cols ?? 0)).toBeGreaterThan(narrow.cols)
+  await expect.poll(() => current.evaluate((r) => r.sizes.at(-1)?.rows ?? 0)).toBeGreaterThan(narrow.rows)
   await expect(screen).toContainText("first")
   const previous = current
   const next = await runner()
