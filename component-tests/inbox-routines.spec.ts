@@ -336,7 +336,7 @@ test("quick reply seals a prepared input, clears the draft and refreshes the que
   await panel.getByRole("button", { name: "Send", exact: true }).click()
   await expect.poll(() => sends.length).toBe(2)
   expect(sends[0].path).toBe("prepare")
-  expect(sends[0].body).toMatchObject({ text: "Ship the report", model: null, delivery: "queue" })
+  expect(sends[0].body).toMatchObject({ text: "Ship the report", model: null, delivery: "steer" })
   expect(String(sends[0].body.key)).not.toBe("")
   expect(sends[1]).toEqual({ path: "inputs", body: { ...sends[0].body, ticket: "ticket-1" } })
   await expect(reply).toHaveValue("")

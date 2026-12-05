@@ -1165,6 +1165,101 @@ test("untouched package activation omits configuration and installation controls
   ])
 })
 
+test("simulated channel intake refreshes the gate and Inbox replies steer active work", async ({ page }) => {
+  const source = {
+    source_key: "fixture",
+    name: "Fixture source",
+    kind: "manual",
+    enabled: true,
+    target: "desk",
+    accept_mode: "observe",
+    allowed_senders: [],
+    allowed_bots: [],
+  }
+  const input: Command[] = []
+  const replies: Command[] = []
+  const task = {
+    public_id: "conversation",
+    workspace_public_id: "one",
+    title: "Running task",
+    reason: "working",
+    is_personal_desk: false,
+    has_automation: false,
+    last_activity_at: "2030-01-01T00:00:00Z",
+  }
+
+  await fixture(page, (payload) => {
+    const operation = payload.operation as Command | undefined
+    if (operation?.action === "channels")
+      return {
+        channels: {
+          sources: [source],
+          outbox_messages: [],
+          attention_policy: {},
+          desks: {},
+          active_adapters: [],
+          observations: input.map((row) => ({
+            public_id: "event",
+            source_key: row.source_key,
+            decision: "observed",
+            matched_rules: [],
+            preview: row.text,
+            observed_at: "2030-01-01T00:00:00Z",
+          })),
+        },
+      }
+    if (operation?.action === "channels.ingest") {
+      input.push(operation)
+      return { outcome: "observed" }
+    }
+    if (operation?.action === "inbox")
+      return {
+        inbox: {
+          personal_desk: null,
+          sections: { running: [task], needs_you: [], snoozed: [], done: [] },
+          counts: { running: 1, needs_you: 0, snoozed: 0, done: 0, skill_drafts: 0 },
+        },
+      }
+
+    return []
+  })
+  await page.route("**/api/7777/chats/conversation/{prepare,inputs}", async (route) => {
+    replies.push(route.request().postDataJSON())
+    return route.fulfill({ json: { ticket: "sealed" } })
+  })
+  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  const channels = page.getByRole("dialog", { name: "Channels", exact: true })
+  await channels.getByRole("button", { name: "Simulate event" }).click()
+  const event = page.getByRole("dialog", { name: "Simulate incoming event" })
+  await event.getByLabel("External event id").fill("evt-reviewed")
+  await event.getByLabel("Event text").fill("Observed without manual refresh")
+  await event.getByRole("button", { name: "Send event" }).click()
+  await expect(channels.getByText("Observed without manual refresh")).toBeVisible()
+  expect(input).toEqual([
+    {
+      action: "channels.ingest",
+      source_key: "fixture",
+      external_id: "evt-reviewed",
+      thread_key: "thread-1",
+      text: "Observed without manual refresh",
+      addressed: true,
+    },
+  ])
+
+  await channels.getByRole("button", { name: "Back to conversation" }).click()
+  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  const inbox = page.getByRole("dialog", { name: "Inbox", exact: true })
+  await inbox.getByRole("button", { name: "Running (1)" }).click()
+  await inbox.getByRole("button", { name: /Running task/ }).click()
+  await inbox.getByPlaceholder(/Reply or steer/).fill("Change the current plan")
+  await inbox.getByRole("button", { name: "Send", exact: true }).click()
+  await expect(inbox.getByText("Sent to thread.")).toBeVisible()
+  expect(replies).toEqual([
+    { key: expect.any(String), text: "Change the current plan", model: null, delivery: "steer" },
+    { ...replies[0], ticket: "sealed" },
+  ])
+})
+
 test("Bot and plugin item links restore the selected editor and New Bot restores its own defaults", async ({
   page,
 }) => {
