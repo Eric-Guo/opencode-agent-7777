@@ -998,6 +998,98 @@ test("Personal Desk memory and skills keep the reviewed collection and revision 
   }
 })
 
+test("unavailable Bot Presets and Preset models stay visible and archived history is explicit", async ({ page }) => {
+  const writes: Command[] = []
+  const catalog = {
+    public_id: "replacement",
+    name: "Replacement",
+    description: "Current preset",
+    configuration: { model: "retired/model" },
+  }
+  const bot = {
+    public_id: "bot",
+    name: "bot-fixture",
+    display_name: "Fixture Bot",
+    description: "Original description",
+    current: null,
+    settings: {
+      audience: "owner",
+      preset_public_id: "retired-preset",
+      home_workspace_public_id: "one",
+      subagent: false,
+      welcome_message: null,
+    },
+  }
+
+  await fixture(page, (command) => {
+    if (command.action === "bot.list") return [bot]
+    if (command.action === "preset.list")
+      return { presets: [catalog], main_preset_public_id: "replacement", default_bot_preset_public_id: "replacement" }
+    if (command.action === "preset.tools") return new Error("Tool catalog unavailable")
+    if (command.action === "bot.configure") {
+      writes.push(command)
+      bot.settings.preset_public_id = String((command.settings as Command).preset_public_id)
+      return bot
+    }
+    if (command.action === "bot.history") {
+      writes.push(command)
+      return {
+        items: command.archived
+          ? [{ public_id: "old", workspace_public_id: "one", title: "Old conversation", archived_at: "2030-01-01" }]
+          : [],
+        next_after: null,
+      }
+    }
+    if (command.action === "preset.replace") {
+      writes.push(command)
+      return { ...catalog, ...(command.value as object) }
+    }
+
+    return []
+  })
+  await page.getByRole("button", { name: "Bots", exact: true }).click()
+  const bots = page.getByRole("dialog", { name: "Bots", exact: true })
+  await bots.getByRole("button", { name: "Edit", exact: true }).click()
+  const preset = bots.getByRole("combobox", { name: "Preset", exact: true })
+  const save = bots.getByRole("button", { name: "Save Bot", exact: true })
+  await expect(preset).toHaveValue("retired-preset")
+  await expect(preset.getByRole("option", { name: "retired-preset (unavailable)" })).toBeDisabled()
+  await expect(save).toBeDisabled()
+  await bots.getByLabel("Description", { exact: true }).fill("Edited description")
+  await preset.selectOption("replacement")
+  await save.click()
+  await expect
+    .poll(() => writes[0])
+    .toMatchObject({
+      action: "bot.configure",
+      description: "Edited description",
+      settings: { preset_public_id: "replacement" },
+    })
+  await bots.getByRole("button", { name: "History", exact: true }).click()
+  await bots.getByLabel("Conversation history filter").selectOption("archived")
+  await expect(bots.getByText("Old conversation")).toBeVisible()
+  expect(writes.slice(1)).toEqual([
+    { action: "bot.history", id: "bot" },
+    { action: "bot.history", id: "bot", archived: true },
+  ])
+
+  await bots.getByRole("button", { name: "Back to conversation" }).click()
+  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  const presets = page.getByRole("dialog", { name: "Presets", exact: true })
+  await presets.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(presets.getByRole("combobox", { name: "Default model" })).toHaveValue("retired/model")
+  await expect(presets.getByRole("option", { name: "retired/model (unavailable)" })).toBeDisabled()
+  await expect(presets.getByText(/Tool catalog unavailable/)).toBeVisible()
+  await presets.getByLabel("Description", { exact: true }).fill("Updated description")
+  await presets.getByRole("button", { name: "Save Preset" }).click()
+  await expect
+    .poll(() => writes.at(-1))
+    .toMatchObject({
+      action: "preset.replace",
+      value: { description: "Updated description", configuration: { model: "retired/model" } },
+    })
+})
+
 test("Bot and plugin item links restore the selected editor and New Bot restores its own defaults", async ({
   page,
 }) => {

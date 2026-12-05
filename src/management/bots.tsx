@@ -1,5 +1,6 @@
 import { For, Show, onMount, createEffect, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
+import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import type { NamedAgent, Conversation, WorkspaceSummary, Turn, TurnPage } from "@cybros/agent"
 import { NexusBot } from "@opencode/schema/nexus-bot"
@@ -42,7 +43,7 @@ export function Bots(props: {
     history: [] as Conversation[],
     historyNext: null as string | null,
     historyVisible: false,
-    archived: true,
+    historyFilter: "all",
     fork: null as Conversation | null,
     turns: [] as Turn[],
     before: null as number | null,
@@ -54,7 +55,7 @@ export function Bots(props: {
     const page = await c.command<{ items: Conversation[]; next_after: string | null }>({
       action: "bot.history",
       id: s.id,
-      archived: s.archived,
+      archived: s.historyFilter === "all" ? undefined : s.historyFilter === "archived",
       after,
     })
 
@@ -75,24 +76,24 @@ export function Bots(props: {
     set({ fork: row, turns: page.items, before: page.items.length ? page.before_position : null })
   }
 
-  onMount(
-    () =>
-      void c.perform(async () => {
-        await refresh()
-
-        const [presets, spaces] = await Promise.all([
-          c.command<NexusPreset.Catalog>({ action: "preset.list" }),
-          c.command<{ items: WorkspaceSummary[] }>({ action: "workspace.list" }),
-        ])
-
+  const refreshCatalogs = async () => {
+    await Promise.all([
+      c.command<NexusPreset.Catalog>({ action: "preset.list" }).then((catalog) => {
         set({
-          presets: [...presets.presets],
-          workspaces: spaces.items,
-          ...(!s.id ? { preset: presets.default_bot_preset_public_id } : {}),
-          defaultPreset: presets.default_bot_preset_public_id,
+          presets: [...catalog.presets],
+          ...(!s.id && !s.preset ? { preset: catalog.default_bot_preset_public_id } : {}),
+          defaultPreset: catalog.default_bot_preset_public_id,
         })
       }),
-  )
+      c
+        .command<{ items: WorkspaceSummary[] }>({ action: "workspace.list" })
+        .then((page) => set("workspaces", page.items)),
+    ])
+  }
+
+  onMount(() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()])))
+
+  const validPreset = () => s.presets.some((preset) => preset.public_id === s.preset)
 
   const edit = (bot: Bot) => {
     set({
@@ -151,7 +152,7 @@ export function Bots(props: {
     <section>
       <h2>Bots</h2>
       <div class="nexus-actions">
-        <Button onClick={() => void c.perform(refresh)}>Refresh</Button>
+        <Button onClick={() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()]))}>Refresh</Button>
         <Button onClick={() => fresh()}>New Bot</Button>
       </div>
       <For each={s.rows}>
@@ -159,7 +160,10 @@ export function Bots(props: {
           <div class="nexus-card">
             <h3>{bot.display_name || bot.name}</h3>
             <p>{bot.description}</p>
-            <small>{s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name}</small>
+            <small>
+              {s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name ??
+                (bot.settings.preset_public_id ? bot.settings.preset_public_id + " (unavailable)" : "")}
+            </small>
             <div class="nexus-actions">
               <Button onClick={() => edit(bot)}>Edit</Button>
               <Show when={bot.current}>
@@ -219,23 +223,29 @@ export function Bots(props: {
       <Show when={s.historyVisible}>
         <div class="nexus-card">
           <h3>Conversation history</h3>
-          <label>
-            <input
-              type="checkbox"
-              checked={s.archived}
+          <FieldRow label="Conversation history filter">
+            <select
+              disabled={c.state.busy}
+              value={s.historyFilter}
               onChange={(event) => {
-                set("archived", event.currentTarget.checked)
+                set("historyFilter", event.currentTarget.value)
                 void c.perform(() => history())
               }}
-            />
-            Include archived conversations
-          </label>
+            >
+              <option value="all">All conversations</option>
+              <option value="active">Active only</option>
+              <option value="archived">Archived only</option>
+            </select>
+          </FieldRow>
           <For each={s.history}>
             {(row) => (
               <div class="nexus-actions">
                 <span>
                   {row.title || row.public_id}
-                  {row.archived_at ? " · Archived" : ""}
+                  <Show when={row.archived_at}>
+                    {" "}
+                    <Badge>Archived</Badge>
+                  </Show>
                 </span>
                 <Button onClick={() => props.open(row.workspace_public_id, row.public_id)}>Open</Button>
                 <Button
@@ -320,6 +330,7 @@ export function Bots(props: {
         class="nexus-card"
         onSubmit={(event) => {
           event.preventDefault()
+          if (!validPreset()) return
           void c.perform(async () => {
             const settings = {
               audience: s.audience,
@@ -377,6 +388,16 @@ export function Bots(props: {
           </FieldRow>
           <FieldRow label="Preset">
             <select value={s.preset} onChange={(e) => set("preset", e.currentTarget.value)}>
+              <Show when={!s.preset}>
+                <option value="" disabled selected>
+                  Choose a Preset
+                </option>
+              </Show>
+              <Show when={s.preset && !validPreset()}>
+                <option value={s.preset} disabled selected>
+                  {s.preset} (unavailable)
+                </option>
+              </Show>
               <For each={s.presets}>
                 {(preset) => (
                   <option value={preset.public_id} selected={s.preset === preset.public_id}>
@@ -420,7 +441,9 @@ export function Bots(props: {
               onInput={(e) => set("message", e.currentTarget.value)}
             />
           </Show>
-          <Button type="submit">Save Bot</Button>
+          <Button type="submit" disabled={!validPreset()}>
+            Save Bot
+          </Button>
         </fieldset>
       </form>
       <Show when={s.id}>

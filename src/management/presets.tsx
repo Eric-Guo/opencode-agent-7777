@@ -59,6 +59,8 @@ export function Presets(props: { client: ManagementClient }) {
     })
   }
 
+  const models = () => c.chat.s.choices?.models ?? []
+
   const update = (patch: Partial<NexusPreset.Configuration>) => set("config", reconcile({ ...s.config, ...patch }))
 
   const list = (value: string) =>
@@ -221,8 +223,23 @@ export function Presets(props: { client: ManagementClient }) {
           </FieldRow>
           <FieldRow label="Default model">
             <select value={s.config.model ?? ""} onChange={(e) => update({ model: e.currentTarget.value || null })}>
-              <option value="">Inherit</option>
-              <For each={c.chat.s.choices?.models}>{(model) => <option>{model}</option>}</For>
+              <option value="" selected={!s.config.model}>
+                Inherit
+              </option>
+              <Show when={s.config.model && !models().includes(s.config.model) ? s.config.model : undefined}>
+                {(model) => (
+                  <option value={model()} disabled selected>
+                    {model()} (unavailable)
+                  </option>
+                )}
+              </Show>
+              <For each={models()}>
+                {(model) => (
+                  <option value={model} selected={s.config.model === model}>
+                    {model}
+                  </option>
+                )}
+              </For>
             </select>
           </FieldRow>
           <FieldRow label="Fallback policy">
