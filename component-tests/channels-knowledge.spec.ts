@@ -143,7 +143,7 @@ function observation(overrides: Record<string, unknown> = {}) {
 
 test("channel source cards upsert the gate mode and list workspace peers read-only", async ({ page }) => {
   const operations: Command[] = []
-  let source = channelSource()
+  let source = channelSource({ allowed_senders: ["alice"], allowed_bots: ["build-bot"] })
   await fixture(page, (input) => {
     if (input.action === "bot.list")
       return [
@@ -172,7 +172,7 @@ test("channel source cards upsert the gate mode and list workspace peers read-on
         },
       }
     if (op.action === "channels.source") {
-      source = channelSource({ accept_mode: op.accept_mode, enabled: op.enabled })
+      source = channelSource({ ...source, accept_mode: op.accept_mode, enabled: op.enabled })
       return { source }
     }
     return {}
@@ -186,7 +186,7 @@ test("channel source cards upsert the gate mode and list workspace peers read-on
   await expect(panel.getByRole("button", { name: "observe", exact: true })).toHaveAttribute("aria-pressed", "true")
   await panel.getByRole("button", { name: "auto", exact: true }).click()
   await expect.poll(() => operations.filter((op) => op.action === "channels.source").length).toBe(1)
-  expect(operations.find((op) => op.action === "channels.source")).toEqual({
+  const modeUpdate = {
     action: "channels.source",
     source_key: "webhook:github",
     name: "GitHub Notifications",
@@ -194,16 +194,13 @@ test("channel source cards upsert the gate mode and list workspace peers read-on
     enabled: true,
     target: "personal",
     accept_mode: "auto",
-    allowed_senders: [],
-    allowed_bots: [],
-  })
+  }
+  expect(operations.find((op) => op.action === "channels.source")).toEqual(modeUpdate)
   await expect(panel.getByRole("button", { name: "auto", exact: true })).toHaveAttribute("aria-pressed", "true")
   await panel.getByRole("button", { name: "Disable", exact: true }).click()
   await expect.poll(() => operations.filter((op) => op.action === "channels.source").length).toBe(2)
-  expect(operations.filter((op) => op.action === "channels.source").at(-1)).toMatchObject({
-    enabled: false,
-    accept_mode: "auto",
-  })
+  expect(operations.filter((op) => op.action === "channels.source").at(-1)).toEqual({ ...modeUpdate, enabled: false })
+  await expect(panel.getByText(/senders: alice.*bots: build-bot/)).toBeVisible()
   await expect(panel.getByRole("button", { name: "Enable", exact: true })).toBeVisible()
 
   await panel.getByRole("button", { name: "Telegram", exact: true }).click()
