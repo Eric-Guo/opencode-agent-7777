@@ -112,7 +112,7 @@ export function Inbox(props: {
     if (!text || !id) return
     void c.perform(async () => {
       // The sealed two-step send mirrors the composer: prepare signs the exact body, inputs submits it.
-      const body = { key: crypto.randomUUID(), text, model: null, delivery: "queue" }
+      const body = { key: crypto.randomUUID(), text, model: null, delivery: "steer" }
       const prepared = await request<{ ticket: string }>(
         "/chats/" + encodeURIComponent(id) + "/prepare",
         c.scope(),

@@ -142,7 +142,10 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
                   client={c}
                   sources={s.overview?.sources ?? []}
                   close={() => dialog.close()}
-                  done={(summary) => set("outcome", summary)}
+                  done={async (summary) => {
+                    set("outcome", summary)
+                    await refresh()
+                  }}
                 />
               ))
             }
@@ -477,7 +480,7 @@ function SimulateDialog(props: {
   client: ManagementClient
   sources: Source[]
   close(): void
-  done(summary: string): void
+  done(summary: string): Promise<void>
 }) {
   const c = props.client
 
@@ -500,8 +503,8 @@ function SimulateDialog(props: {
         text: s.text,
         addressed: s.addressed,
       })
-      props.done(ingestSummary(result))
       props.close()
+      await props.done(ingestSummary(result))
     })
   }
 
