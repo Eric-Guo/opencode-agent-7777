@@ -218,6 +218,12 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
       "x-nexus-member-token": (b.memberToken ?? config.token)!,
     })
     .catch(async (error: unknown) => {
+      if (
+        command.action === "application.operation" &&
+        isInvalidRequestError(error) &&
+        error.message.startsWith("skill_draft_changed:")
+      )
+        throw new BridgeError(409, error.message)
       if (command.action === "schedule.update" && isInvalidRequestError(error)) {
         // The native service exposes Nexus refusals as InvalidRequestError.
         // Read the saved version to distinguish a stale draft from invalid fields.

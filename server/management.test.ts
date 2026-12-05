@@ -163,6 +163,13 @@ test("management binds Human platform calls and workspace reads without exposing
       const body = await request.json()
       calls.push(body)
 
+      if (body.operation?.action === "skills.drafts.approve") {
+        return Response.json(
+          { _tag: "InvalidRequestError", message: "skill_draft_changed: Refresh and review the current skill draft" },
+          { status: 400 },
+        )
+      }
+
       if (body.operation?.action === "terminal.open") {
         expect(request.headers.get("x-nexus-member-token")).toBeNull()
 
@@ -282,6 +289,21 @@ test("management binds Human platform calls and workspace reads without exposing
   expect(await manage(b, config, { action: "application.operation", operation: { action: "inbox" } })).toEqual({
     saved: true,
   })
+  expect(calls.at(-1)).toEqual({
+    action: "application.operation",
+    workspace: "workspace",
+    operation: { action: "inbox" },
+  })
+  await expect(
+    manage(b, config, { action: "application.operation", workspace: "other", operation: { action: "skills.drafts" } }),
+  ).rejects.toMatchObject({ status: 403 })
+  const approval = { action: "skills.drafts.approve", public_id: "proposed", revision: "reviewed" }
+  await expect(manage(b, config, { action: "application.operation", operation: approval })).rejects.toMatchObject({
+    status: 409,
+    message: "skill_draft_changed: Refresh and review the current skill draft",
+  })
+  expect(calls.at(-1)).toEqual({ action: "application.operation", workspace: "workspace", operation: approval })
+
   calls.length = 0
   expect(await manage(b, config, { action: "extension.list" })).toEqual([])
   expect(reads.at(-1)).toBe("/api/experimental/nexus/extensions")
