@@ -102,6 +102,7 @@ export type Snapshot = {
     state?: string
     position?: number
     version?: number
+    editable?: boolean
   }[]
   busy: boolean
   decisions: Decision[]

@@ -1,6 +1,6 @@
 import { mcpTarget } from "../src/nexus/inspection"
 import { nexusService, type ServiceConnection } from "./native"
-import { APIError, Client, type Conversation, type ResolveTask, type TaskDetail } from "@cybros/agent"
+import { APIError, Client, type Conversation, type Input, type ResolveTask, type TaskDetail } from "@cybros/agent"
 import { RealtimeClient } from "@cybros/agent/realtime"
 import { Schema } from "effect"
 import {
@@ -140,6 +140,17 @@ export async function conversationOptions(b: Backend, info: Conversation): Promi
   }
 }
 
+export function editableInput(input: Input) {
+  return (
+    input.origin === "person" &&
+    input.role === "user" &&
+    input.context_mode !== "raw" &&
+    input.delivery_mode === "queue" &&
+    (input.state === "pending" || input.state === "blocked") &&
+    typeof input.text === "string"
+  )
+}
+
 export async function snapshot(
   backend: Backend,
   id: string,
@@ -257,6 +268,7 @@ export async function snapshot(
         state: item.state,
         position: item.queue_position,
         version: item.lock_version,
+        editable: editableInput(item),
       })),
     busy: !!active || pending.length > 0 || decisions.length > 0,
     decisions,

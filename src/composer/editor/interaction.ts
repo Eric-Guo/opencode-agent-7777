@@ -101,7 +101,9 @@ export function createComposerEditor(input: {
   })
   const draft = createComposerEditorActions(input.store, input.onChange)
   const capabilities = {
-    commands: input.capabilities?.commands !== false,
+    get commands() {
+      return input.capabilities?.commands !== false
+    },
     context: input.capabilities?.context !== false,
     shell: input.capabilities?.shell !== false,
   }
@@ -375,6 +377,24 @@ export function createComposerEditor(input: {
     const historyOpen = state.popover.type === "history"
     if (historyOpen && (event.isComposing || (event.keyCode === 229 && ["Escape", "Enter", "Tab"].includes(event.key))))
       return true
+    const queue = input.view.submit.queue
+    if (!event.isComposing && event.keyCode !== 229) {
+      if (event.key === "Escape" && queue?.editing?.()) {
+        event.preventDefault()
+        queue.cancelEdit?.()
+        return true
+      }
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key === "ArrowUp" &&
+        queue?.editFirst?.()
+      ) {
+        event.preventDefault()
+        return true
+      }
+    }
     if (
       mode() === "normal" &&
       (event.metaKey || event.ctrlKey) &&
@@ -421,11 +441,6 @@ export function createComposerEditor(input: {
     if (handled) return true
     if (historyOpen && plain && (event.key === "PageUp" || event.key === "PageDown")) {
       event.preventDefault()
-      return true
-    }
-    if (event.key === "Escape" && input.view.submit.queue?.editing?.()) {
-      event.preventDefault()
-      input.view.submit.queue.cancelEdit?.()
       return true
     }
     const stop =
@@ -619,6 +634,7 @@ export function createComposerEditor(input: {
       if (attachments?.preparing()) return false
       if (input.view.submit.available?.() === false) return false
       if (input.view.draftOnly || input.view.submit.enabled?.() === false) return false
+      if (input.view.submit.queue?.editing?.()) return true
       const persisted = draft.state
       if (mode() === "shell") {
         return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
