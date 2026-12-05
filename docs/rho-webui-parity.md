@@ -4,6 +4,20 @@ Reference: `agents/rho/rho-webui` in Cybros revision
 `432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
+## Knowledge, terminal and management parity, December 5, 2026
+
+The reviewed checkout started at `ef253e536b9d`. The production viewer used a private workspace and a separate OpenCode service connected to the development Nexus server.
+
+| Surface | Verified behavior |
+| --- | --- |
+| Knowledge | The viewer listed the Personal Desk's Speaker, Agent, conversation and workspace documents. Each scope supported create, read, edit and delete. An edit using the previous document ID and version returned HTTP 409 in all four scopes. A stale workspace skill edit and delete also returned 409. Rendered forms kept drafts on conflict. At 390px and 1360px a real browser created, edited, reloaded and deleted a page with exactly two writes. |
+| Terminals | A browser attached to the scratch runner over WebRTC, exercised Ctrl, Esc, Tab and the four arrow keys at 390px, and fitted more rows and columns at 1360px. Reattachment restored output on the same run and task. Stop reached a terminal state. Component tests also cover gap recovery and final program status. |
+| Packages, Channels and Inbox | Untouched activation omitted configuration and explicit edits sent it. Simulated ingestion refreshed Channels. Quick replies steered running work. Browser tests checked each request payload. |
+| Bots, Presets and Settings | An unavailable selection stayed visible, an unavailable replacement could not be saved, and unrelated edits survived catalog failures. Archived-only Bot history, runner, workspace and working directory controls used native operations. |
+| Platform | The provider and deployment screens used the typed SDK-backed operations. A loopback server returned upstream status, body, conditional headers and retry metadata. Upgrade retry used the previously reviewed candidate and idempotency key. The live deployment was left running. |
+
+The suite passed 145 Chromium component cases with two workers. Six focused cases passed ten repetitions each, and the deployment retry case passed ten repetitions. All 488 UI unit tests, the UI typecheck and production build passed. Runtime evidence and reference-test limits are in the [runtime ledger](../../nexus-runtime/PARITY.md#execution-and-recovery-parity-december-5-2026).
+
 ## Behavioral refresh, December 5, 2026
 
 Reviewed from Nexus UI `4e7993af` and OpenCode `696ced8bde0` plus the working
