@@ -282,6 +282,24 @@
   }
 }
 
+.nexus-terminal-keys {
+  display: none;
+}
+
+.nexus-terminal-screen {
+  min-width: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .nexus-terminal-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+}
+
 .nexus-default-directory {
   margin-top: 12px;
 }
