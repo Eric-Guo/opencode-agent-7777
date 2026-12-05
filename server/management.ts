@@ -1,7 +1,7 @@
 import { isInvalidRequestError } from "@opencode/client/promise"
 import { Schema } from "effect"
 import { NexusCommand } from "@opencode/protocol/nexus-command"
-import { BridgeError, canWrite, ownership, readChat, type Backend } from "./nexus"
+import { BridgeError, canWrite, isPersonalDesk, ownership, readChat, type Backend } from "./nexus"
 import type { BridgeConfig } from "./middleware"
 import modelConfig from "../src/providers/models/default-config.json"
 
@@ -147,7 +147,7 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
     const info = await b.client.workspace(command.workspace).conversation(command.conversation).fetch()
 
     if (
-      info.metadata["opencode.bot"] !== command.id ||
+      (info.metadata["opencode.bot"] !== command.id && !(command.id === "personal" && isPersonalDesk(info))) ||
       !canWrite({ ...b, workspaceActive: true }, { ...info, archived_at: null })
     )
       throw new BridgeError(403, "Select a writable conversation belonging to this Bot.")

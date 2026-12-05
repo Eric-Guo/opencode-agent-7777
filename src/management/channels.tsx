@@ -88,8 +88,6 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
         enabled: patch.enabled ?? source.enabled,
         target: source.target,
         accept_mode: patch.accept_mode ?? source.accept_mode,
-        allowed_senders: source.allowed_senders,
-        allowed_bots: source.allowed_bots,
       })
       c.notice(
         patch.accept_mode

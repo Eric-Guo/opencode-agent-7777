@@ -112,13 +112,18 @@ export async function readChat(
   if (parentID !== undefined && info.parent?.public_id !== parentID) throw new BridgeError(404, "Unknown child.")
   return { chat, info }
 }
+export function isPersonalDesk(info: Conversation) {
+  const bot = info.metadata["opencode.bot"] ?? info.metadata.rho_bot_public_id
+  const surface = info.metadata["opencode.surface"] ?? info.metadata["rho.surface"]
+
+  return surface === "personal_desk" && (bot === undefined || bot === "personal")
+}
+
 export function ownership(info: Conversation) {
-  return (
-    !!info.metadata["opencode.bot"] ||
-    info.side ||
-    !!info.parent ||
-    (!!info.metadata["opencode.surface"] && info.metadata["opencode.surface"] !== "desktop")
-  )
+  const bot = info.metadata["opencode.bot"] ?? info.metadata.rho_bot_public_id
+  const surface = info.metadata["opencode.surface"] ?? info.metadata["rho.surface"]
+
+  return info.side || !!info.parent || (!isPersonalDesk(info) && (!!bot || (!!surface && surface !== "desktop")))
 }
 
 export async function channelOwned(b: Backend, info: Conversation) {
@@ -147,10 +152,11 @@ export async function snapshot(backend: Backend, id: string, parentID?: string, 
         chat.turns.list({ before_position: before_position ?? 2_147_483_647, limit: HISTORY_PAGE_SIZE }),
       parentID ?? (transcript ? info.parent?.public_id : undefined),
     )
+  const bot = info.metadata["opencode.bot"] ?? info.metadata.rho_bot_public_id
   const detail = {
     ...(await conversationOptions(backend, info)),
     runner: info.default_runner?.display_name || info.default_runner?.executor_public_id || null,
-    bot: typeof info.metadata["opencode.bot"] === "string" ? info.metadata["opencode.bot"] : undefined,
+    bot: !isPersonalDesk(info) && typeof bot === "string" ? bot : undefined,
     active: info.active_turn_public_id,
     createdAt: info.created_at,
     lastActivityAt: info.last_activity_at,
