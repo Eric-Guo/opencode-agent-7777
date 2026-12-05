@@ -140,7 +140,13 @@ export async function conversationOptions(b: Backend, info: Conversation): Promi
   }
 }
 
-export async function snapshot(backend: Backend, id: string, parentID?: string, transcript = false): Promise<Snapshot> {
+export async function snapshot(
+  backend: Backend,
+  id: string,
+  parentID?: string,
+  transcript = false,
+  selectedRun?: string,
+): Promise<Snapshot> {
   const { chat, info } = await readChat(backend, id, parentID)
 
   if (transcript && info.archived_at) throw new BridgeError(404, "Conversation unavailable.")
@@ -178,6 +184,7 @@ export async function snapshot(backend: Backend, id: string, parentID?: string, 
       )
       .map((turn) => turn.run!),
   )
+  if (selectedRun) runs.add(selectedRun)
   // Background asks can outlive the dialog window or the active turn.
   let after: string | undefined
   do {
@@ -195,7 +202,12 @@ export async function snapshot(backend: Backend, id: string, parentID?: string, 
       if (error instanceof APIError && [404, 410].includes(error.status)) return null
       throw error
     })
-    if (!data || data.turn?.conversation_public_id !== id) continue
+    if (
+      !data ||
+      data.turn?.conversation_public_id !== id ||
+      (data.workspace_public_id != null && data.workspace_public_id !== backend.workspaceID)
+    )
+      continue
     if (!problem && data.status !== "canceled" && (data.failure_reason || data.turn.failure_reason_key)) {
       problem = data.failure_reason ?? data.turn.failure_reason_key
     }
@@ -206,11 +218,19 @@ export async function snapshot(backend: Backend, id: string, parentID?: string, 
     )
       problem = data.attention?.reason ?? data.status
     for (const task of data.tasks.filter((t) => ["needs_approval", "awaiting_input"].includes(t.status))) {
-      const detail = await run.task(task.key).fetch()
+      const detail = await run
+        .task(task.key)
+        .fetch()
+        .catch((error) => {
+          if (error instanceof APIError && [404, 410].includes(error.status)) return null
+          throw error
+        })
+      if (!detail || !["needs_approval", "awaiting_input"].includes(detail.task.status)) continue
+
       decisions.push({
         key: task.key,
         run: runID,
-        kind: task.status === "needs_approval" ? "approval" : "ask",
+        kind: detail.task.status === "needs_approval" ? "approval" : "ask",
         tool: detail.task.tool_alias || detail.task.tool_name,
         mcp: mcpTarget(detail.task),
         siteGrant: !owned && canWrite(backend, info) ? grantSite(detail, backend.localRunner) : undefined,
@@ -219,6 +239,8 @@ export async function snapshot(backend: Backend, id: string, parentID?: string, 
         multi: detail.multi,
         fields: detail.fields,
         tool_input: detail.tool_input,
+        target: detail.task.target,
+        effect_profile: detail.effect_profile,
       })
     }
   }
