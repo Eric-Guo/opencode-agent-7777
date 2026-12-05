@@ -129,6 +129,8 @@ export const dict = {
   "nexus.connecting": "Connecting…",
   "nexus.reconnected": "Connected to OpenCode",
   "nexus.connectionFailed": "Could not reconnect",
+  "nexus.executionTarget": "Execution target",
+  "nexus.effectProfile": "Effect profile",
   "nexus.workdir": "Working directory: {{directory}}",
   "nexus.question": "Question from your agent",
   "nexus.sendAnswer": "Send answer",
