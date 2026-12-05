@@ -74,6 +74,7 @@ service does not provide newer management commands; use a matching development b
 - The new-chat draft and each conversation’s draft, send choices and uncertain submission receipt are stored separately under the Nexus origin, Human, workspace and answering agent. Switching chats or reloading never resubmits a message. A deliberate retry uses the original input and mutation keys.
 - New chats leave their title to the runtime's existing automatic-title policy. The selected conversation rereads authoritative HTTP state every three seconds, alongside realtime updates, so idle title, access and execution changes recover without a stream event. Leaving the conversation or losing access stops those reads.
 - **Run settings** selects a runner for a new chat, the configured answering model or an explicit model, and a permission policy. During a reply, Enter steers by default; choose **Queue after reply** for separate work. Ctrl/Cmd+Enter sends an immediate steer, or promotes the latest waiting steer when the editor is empty. The pending label follows the delivery mode Nexus accepted.
+- Click a queued message or its **Edit** button, or press **Ctrl/Cmd+Up** in the composer to edit the first eligible message. **Enter** saves it in the same queue position. **Escape** or a blank edit restores the prior draft. Nexus permits immediate promotion only for an input already waiting as a steer.
 - The timeline initially shows the latest **nine** user dialogs. **Load earlier messages** expands that window; a refresh preserves the loaded pages. Streamed text and reasoning follow their answer variant. A background receipt or context summary is a disclosure, not another user dialog. Reconnecting reads the durable history and pending work again.
 - **Activity** shows in-progress runs, steps waiting for attention, child conversations and communication links. Pause or resume a run, retry or abandon a failed step, or stop a branch. **Stop all work** uses the conversation cancellation command, including background work after the visible reply ends. Expand **Tools and activity** under an answer for recorded rounds, task output, captures and sealed model requests.
 - The decision dock accepts typed answers or one-time approvals. For a held native `web_fetch` call, a Human with verified write access can also allow that site until the OpenCode service restarts. The service derives the site rule from the held call.
@@ -97,6 +98,10 @@ pending intent; a changed backup choice requires a new check.
 The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, regression coverage and live checks.
 
 ## Code Layout Parity Review
+
+Queued-message editing uses a separate composer draft in `src/session/composer/queue-edit.ts`. The ordinary draft
+retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
+its reviewed lock version. A text-only update preserves the input's attachments, delivery mode and captured policy.
 
 **Regenerate title** is available in the header and in Recent sessions for writable, active Nexus conversations.
 `src/session/commands/regenerate-title.ts` tracks the selected conversation while the bridge asks the configured
