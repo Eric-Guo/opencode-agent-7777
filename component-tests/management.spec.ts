@@ -114,8 +114,11 @@ async function fixture(
 test("collapsing a provider's models keeps the model draft and provider actions available", async ({ page }) => {
   const provider = { id: "example", display_name: "Example", models: 1, configured: true, enabled: true }
   await fixture(page, (input) => {
-    if (input.path === "/api/v1/admin/model_providers") return { model_providers: [provider] }
-    if (input.path === "/api/v1/admin/model_providers/example")
+    if (input.action !== "platform.command") return {}
+    const operation = input.operation as Command
+
+    if (operation.action === "provider.list") return [provider]
+    if (operation.action === "provider.configuration" && operation.id === provider.id)
       return { provider, models: [{ model: "example-model", source: "configured" }] }
     return {}
   })
@@ -779,37 +782,36 @@ test("an unconfirmed upgrade survives reload and retries only its checked payloa
 
   await fixture(page, (input) => {
     if (input.action === "extension.list") return []
+    if (input.action !== "platform.command") return {}
+    const command = input.operation as Command
 
-    if (input.action === "platform.request")
-      return String(input.path).endsWith("/log")
-        ? { log: { entries: [], next_cursor: null, operation } }
-        : { deployment: deployment() }
-
-    return {}
+    return command.action === "deployment.log" ? { entries: [], next_cursor: null, operation } : deployment()
   })
   await page.route("**/api/7777/manage", async (route) => {
     const input = route.request().postDataJSON() as Command
+    const command = input.operation as Command | undefined
 
-    if (input.action !== "platform.request" || input.method !== "POST" || !String(input.path).endsWith("/upgrades"))
-      return route.fallback()
+    if (input.action !== "platform.command" || command?.action !== "deployment.upgrade") return route.fallback()
     posts.push(input)
 
-    if (posts.length === 1) return route.fulfill({ status: 503, json: { error: "Lost upgrade response" } })
+    if (posts.length === 1)
+      return route.fulfill({ status: 503, body: "Lost upgrade response", contentType: "text/plain" })
     operation = {
       id: "upgrade",
-      idempotency_key: input.key,
+      idempotency_key: command.key,
       target: { release: "v2" },
       status: "succeeded",
       phase: "complete",
       completed_at: "2030-01-01T00:00:00Z",
     }
 
-    return route.fulfill({ json: { upgrade: operation } })
+    return route.fulfill({ json: operation })
   })
   await page.getByRole("button", { name: "Updates", exact: true }).click()
   await page.getByRole("button", { name: "Check release and requirements", exact: true }).click()
   await page.getByText("Install checked release", { exact: true }).click()
   await page.getByRole("button", { name: "Confirm installation", exact: true }).click()
+  await expect(page.getByText("Lost upgrade response")).toBeVisible()
   await expect(page.getByRole("button", { name: "Retry checked installation", exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByRole("button", { name: "Retry checked installation", exact: true })).toBeVisible()
@@ -820,6 +822,21 @@ test("an unconfirmed upgrade survives reload and retries only its checked payloa
   await page.getByRole("button", { name: "Retry checked installation", exact: true }).click()
   await expect.poll(() => posts.length).toBe(2)
   expect(posts[1]).toEqual(posts[0])
+  await expect(page.getByRole("button", { name: "Retry checked installation", exact: true })).not.toBeVisible()
+  await expect(page.getByRole("heading", { name: "v2 · succeeded" })).toBeVisible()
+
+  await page.route("**/api/7777/manage", async (route) => {
+    const input = route.request().postDataJSON() as Command
+    const command = input.operation as Command | undefined
+
+    if (input.action !== "platform.command" || command?.action !== "deployment.upgrade") return route.fallback()
+
+    return route.fulfill({ status: 409, json: { error: { message: "Release already changed" } } })
+  })
+  await page.getByRole("button", { name: "Check release and requirements", exact: true }).click()
+  await page.getByText("Install checked release", { exact: true }).click()
+  await page.getByRole("button", { name: "Confirm installation", exact: true }).click()
+  await expect(page.getByText("Release already changed")).toBeVisible()
   await expect(page.getByRole("button", { name: "Retry checked installation", exact: true })).not.toBeVisible()
 })
 

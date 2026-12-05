@@ -2,6 +2,7 @@ import { createSignal } from "solid-js"
 import type { NexusSettings } from "@opencode/schema/nexus-settings"
 import { createStore } from "solid-js/store"
 import type { Schema } from "effect"
+import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ChatController } from "../nexus/controller"
 import { request } from "../nexus/controller"
@@ -17,12 +18,8 @@ export function createManagementClient(chat: ChatController) {
   const command = <T>(payload: typeof NexusCommand.Type) => request<T>("/manage", scope(), payload)
   const extension = <T>(name: string, input: Schema.Json = {}) => command<T>({ action: "extension.call", name, input })
 
-  const platform = <T>(
-    path: string,
-    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
-    body?: Schema.Json,
-    key?: string,
-  ) => command<T>({ action: "platform.request", principal: identity()[1], path, method, body, key })
+  const platform = <T>(operation: typeof NexusPlatformOperation.Type) =>
+    command<T>({ action: "platform.command", principal: identity()[1], operation })
 
   const pending = new Set<symbol>()
   const reportError = (error: unknown) => set("error", error instanceof Error ? error.message : String(error))
