@@ -1,8 +1,30 @@
 # Rho WebUI behavioral review
 
 Reference: `agents/rho/rho-webui` in Cybros revision
-`e2033ac9a1ae12063d86a0c1565dbfd9adc12d72`. The reference checkout and its Ruby/JavaScript
+`432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
+
+## Behavioral refresh, December 5, 2026
+
+Reviewed from Nexus UI `4e7993af` and OpenCode `696ced8bde0` plus the working
+trees. The [runtime ledger](../../nexus-runtime/PARITY.md#behavioral-refresh-december-5-2026)
+records the complete reference range, SDK comparison and live member-plane checks.
+
+| Reference behavior | Nexus UI implementation and evidence |
+| --- | --- |
+| Writable Personal Desk (`f03edbf56`, `3bb29fb57`) | The scoped bridge recognizes both current and legacy desk metadata. A personal desk exposes the ordinary composer controls. Bridge fixtures exercise the desk, named Bots and channel-bound conversations. |
+| Held decisions in Inbox (`2b1f9081f`, `aa43abe62`, `6d58abe7f`, `d60672470`) | The Inbox uses the projected run to locate held work while keeping other decisions for the same conversation available. `DecisionDock` displays frozen tool input, target and effect profile. The component suite asserts the exact typed answer and destination, including zero, false, multichoice and an omitted optional field. |
+| Knowledge review and publication (`6d984430c`, `7a5f425f2`) | Knowledge shows agent proposals and the current workspace's proposals. Approval sends the reviewed revision and ID. A stale revision surfaces the bridge's conflict message. The browser and management tests cover scoping, request payload and error handling. |
+| Gate-mode edits (`3e35a2f07`) | The Channels editor omits allowlists from mode and enable writes so the runtime retains the latest stored values. |
+| Terminal status (`98f87d519`) | The existing terminal panel consumes status via xterm and the authorized WebRTC input path. Parser tests cover framing, validation and lifecycle. A Chromium component exercises reconnect, prompt retirement, gap reset and the final status at narrow and wide viewports. |
+| React translation scan (`4abc53f74`) | The reference check covers its own React source tree. Nexus UI adds terminal and decision labels through its existing Solid locale catalogs. |
+
+The isolated live browser opened the same writable Personal Desk as the source
+runtime in the scratch workspace at 1360 and 410 pixels. Cleanup and server
+readback are recorded in the runtime ledger.
+
+All 488 UI unit tests and 141 Chromium component tests passed. The typecheck and
+production build passed. The build emitted CSS optimizer and chunk-size advisories.
 
 ## Behavioral follow-up, November 27, 2026
 
