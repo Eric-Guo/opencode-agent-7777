@@ -1,6 +1,8 @@
 import { For, Show, lazy, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { FileMedia, type FileMediaOptions } from "@opencode/session-ui/file-media"
+import { bytesToBase64 } from "@opencode/util/base64"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { useLanguage } from "../runtime/i18n/language"
 import { request, type ChatController } from "./controller"
@@ -25,18 +27,17 @@ const images: Record<string, string> = {
 
 export function FileRow(p: { chat: ChatController; query: Record<string, string>; file: OutputFile }) {
   const lang = useLanguage()
-  const [s, set] = createStore({ busy: false, error: "", image: "", markdown: undefined as string | undefined })
-  const abort = new AbortController()
-  let objectURL = ""
-  const clear = () => {
-    if (objectURL) URL.revokeObjectURL(objectURL)
-    objectURL = ""
-    set({ image: "", markdown: undefined })
-  }
-  onCleanup(() => {
-    abort.abort()
-    if (objectURL) URL.revokeObjectURL(objectURL)
+  const [s, set] = createStore({
+    busy: false,
+    error: "",
+    media: undefined as FileMediaOptions["current"],
+    markdown: undefined as string | undefined,
   })
+  const abort = new AbortController()
+  const clear = () => set({ media: undefined, markdown: undefined })
+  const previewing = () => s.media !== undefined || s.markdown !== undefined
+
+  onCleanup(() => abort.abort())
   const ext = () => p.file.name.split(".").at(-1)?.toLowerCase() ?? ""
   async function open(download: boolean) {
     if (s.busy) return
@@ -60,8 +61,14 @@ export function FileRow(p: { chat: ChatController; query: Record<string, string>
         a.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
       } else if (images[ext()]) {
-        objectURL = URL.createObjectURL(blob.slice(0, blob.size, "image/" + images[ext()]))
-        set("image", objectURL)
+        const bytes = await blob.arrayBuffer()
+
+        if (!abort.signal.aborted)
+          set("media", {
+            content: bytesToBase64(new Uint8Array(bytes)),
+            encoding: "base64",
+            mimeType: "image/" + images[ext()],
+          })
       } else {
         const value = await blob.text()
         if (!abort.signal.aborted) set("markdown", value)
@@ -77,8 +84,8 @@ export function FileRow(p: { chat: ChatController; query: Record<string, string>
       <div class="chat-row">
         <strong>{p.file.name}</strong>
         <Show when={images[ext()] || ["md", "markdown"].includes(ext())}>
-          <Button disabled={s.busy} onClick={() => (s.image || s.markdown !== undefined ? clear() : void open(false))}>
-            {lang.t(s.image || s.markdown !== undefined ? "chat.closePreview" : "chat.preview")}
+          <Button disabled={s.busy} onClick={() => (previewing() ? clear() : void open(false))}>
+            {lang.t(previewing() ? "chat.closePreview" : "chat.preview")}
           </Button>
         </Show>
         <Button disabled={s.busy} onClick={() => void open(true)}>
@@ -88,8 +95,8 @@ export function FileRow(p: { chat: ChatController; query: Record<string, string>
       <Show when={s.error}>
         <p role="alert">{s.error}</p>
       </Show>
-      <Show when={s.image}>
-        <img class="max-h-96 max-w-full" src={s.image} alt={p.file.name} />
+      <Show when={s.media !== undefined}>
+        <FileMedia media={{ path: p.file.name, current: s.media }} fallback={() => null} />
       </Show>
       <Show when={s.markdown !== undefined}>
         <Markdown text={s.markdown!} />
