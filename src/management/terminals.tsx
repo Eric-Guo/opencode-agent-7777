@@ -8,6 +8,7 @@ import type { ManagementClient } from "./client"
 import { request, RequestError } from "../nexus/controller"
 import { FieldRow } from "./fields"
 import { terminalConnection } from "./terminal-connection"
+import { terminalProgramStatus, type ProgramStatus } from "./terminal-program-status"
 import { terminalEnded } from "./terminal-stream"
 import { storageGet, storageSet, storageRemove } from "../runtime/persistence/storage"
 import "@xterm/xterm/css/xterm.css"
@@ -130,6 +131,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
   const [s, set] = createStore({
     detail: null as TerminalDetail | null,
     status: "Connecting",
+    program: null as ProgramStatus | null,
     error: "",
     gap: "",
   })
@@ -141,6 +143,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
 
   let element!: HTMLDivElement
   let screen: Terminal | undefined
+  let program: ReturnType<typeof terminalProgramStatus> | undefined
   let connection: ReturnType<typeof terminalConnection> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let observer: ResizeObserver | undefined
@@ -152,6 +155,8 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
     observer = undefined
     screen?.dispose()
     screen = undefined
+    program = undefined
+    set("program", null)
   }
 
   const poll = async () => {
@@ -162,6 +167,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
       set("detail", detail)
 
       if (terminalEnded(detail.task.status)) {
+        program?.finish()
         connection?.close()
         set("status", detail.task.status)
         const error = detail.task.error
@@ -193,14 +199,22 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
         if (abort.signal.aborted) return
         screen = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 13, rows: 24, cols: 80 })
         screen.open(element)
+        program = terminalProgramStatus(screen.parser, {
+          show: (status) => set("program", status),
+          reply: (text) => {
+            connection?.send(text)
+          },
+        })
         connection = terminalConnection({
           call,
           signal: abort.signal,
           iceServers: settings.iceServers,
           status: (status) => set("status", status),
+          ended: () => program?.finish(),
           output: (bytes) => new Promise((resolve) => screen!.write(bytes, resolve)),
           gap: (bytes) => {
             screen!.reset()
+            program?.reset()
             set("gap", `Screen refreshed. ${bytes} bytes of older output are no longer available.`)
           },
         })
@@ -248,6 +262,22 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
           ? "Terminal requires approval"
           : s.status}
       </p>
+      <Show when={s.program}>
+        {(status) => (
+          <p role="status" aria-label="Program status" style={{ "overflow-wrap": "anywhere" }}>
+            {[
+              status().app,
+              status().title,
+              status().state,
+              status().kind,
+              status().progress === undefined ? undefined : `${status().progress}%`,
+              status().msg,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
+      </Show>
       <Show when={s.error}>
         <p role="alert" class="nexus-error">
           {s.error}
@@ -272,6 +302,7 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
           onClick={() =>
             void props.client.perform(async () => {
               await call("stop")
+              program?.finish()
               connection?.close()
               set("status", "Stopped")
             })

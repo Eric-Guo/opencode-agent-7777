@@ -11,6 +11,7 @@ export function terminalConnection(options: {
   output(data: Uint8Array): Promise<void>
   gap(bytes: number): void
   status(value: string): void
+  ended(): void
 }) {
   const stream = new TerminalStream()
   let peer: RTCPeerConnection | undefined
@@ -217,6 +218,7 @@ export function terminalConnection(options: {
         if (closed || options.signal.aborted) return
 
         if (projection.status === "closed") {
+          options.ended()
           close()
           options.status("Terminal closed")
 
