@@ -733,7 +733,7 @@ test("schedules retain execution pages, expose their clock and model, and keep f
   await page.getByLabel("Every (seconds)").fill("7200")
   await page.getByRole("button", { name: "Save job", exact: true }).click()
   await expect.poll(() => writes.filter((row) => row.action === "schedule.update").length).toBe(2)
-  expect(writes.at(-1)).toMatchObject({
+  expect(writes.findLast((row) => row.action === "schedule.update")).toMatchObject({
     rule: { kind: "interval", every_seconds: 7200, starts_at: "2030-01-01T00:00:37.123Z" },
   })
 
@@ -749,7 +749,7 @@ test("schedules retain execution pages, expose their clock and model, and keep f
   await page.getByRole("button", { name: "Save job", exact: true }).click()
   await expect(page.getByText("This job changed. Refresh to use its current version.")).toBeVisible()
   expect(await firstRun.inputValue()).toBe("2031-02-03T12:34:56")
-  expect(writes.at(-1)).toEqual({
+  expect(writes.findLast((row) => row.action === "schedule.update")).toEqual({
     action: "schedule.update",
     workspace: "one",
     conversation: "conversation",
