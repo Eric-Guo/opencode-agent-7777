@@ -1331,10 +1331,18 @@ test("terminal screen survives peer replacement and resets only for a new output
       const terminal = peer.createDataChannel("terminal", { negotiated: true, id: 0 })
       const permission = peer.createDataChannel("permission", { negotiated: true, id: 1 })
       const offsets: number[] = []
+      const inputs: string[] = []
       permission.onmessage = (event) => permission.send(JSON.stringify({ nonce: Number(event.data), max_age_ms: 1000 }))
       terminal.onmessage = (event) => {
         const frame = JSON.parse(event.data)
         if (frame.type === "resume") offsets.push(frame.offset)
+        if (frame.type === "input") {
+          const text = atob(frame.data)
+          inputs.push(text)
+          terminal.send(
+            JSON.stringify({ type: "receipt", id: frame.id, sequence: frame.id, bytes: text.length, status: "written" }),
+          )
+        }
       }
       await peer.setLocalDescription(await peer.createOffer())
       if (peer.iceGatheringState !== "complete")
@@ -1343,16 +1351,17 @@ test("terminal screen survives peer replacement and resets only for a new output
             if (peer.iceGatheringState === "complete") resolve()
           }
         })
-      return { peer, terminal, offsets, offer: peer.localDescription!.sdp }
+      return { peer, terminal, offsets, inputs, offer: peer.localDescription!.sdp }
     })
   let current = await runner()
   let generation = 1
+  let taskStatus = "running"
   await page.route("**/api/7777/terminals**", async (route) => {
     if (route.request().url().endsWith("/config")) return route.fulfill({ json: { iceServers: [] } })
     if (route.request().method() === "GET")
       return route.fulfill({ json: { items: [{ run: "run", task: "terminal", status: "running" }], next: null } })
     const input = route.request().postDataJSON()
-    if (input.action === "read") return route.fulfill({ json: { task: { status: "running" }, writable: true } })
+    if (input.action === "read") return route.fulfill({ json: { task: { status: taskStatus }, writable: true } })
     if (input.action === "answer") {
       await current.evaluate((r, sdp) => r.peer.setRemoteDescription({ type: "answer", sdp }), input.sdp)
       return route.fulfill({ json: {} })
@@ -1367,23 +1376,50 @@ test("terminal screen survives peer replacement and resets only for a new output
   const screen = dialog.locator(".xterm-rows")
   const send = (frame: object) => current.evaluate((r, data) => r.terminal.send(JSON.stringify(data)), frame)
   await expect.poll(() => current.evaluate((r) => r.offsets)).toContain(0)
-  await send({ type: "output", offset: 0, data: btoa("first") })
+  let offset = 0
+  const output = async (text: string) => {
+    await send({ type: "output", offset, data: btoa(text) })
+    offset += text.length
+    await expect.poll(() => current.evaluate((r, value) => r.offsets.includes(value), offset)).toBe(true)
+  }
+  const working = "\x1b]7501;state=working:app=opencode:progress=42:msg=SGVsbG8=\x07"
+  const program = dialog.getByRole("status", { name: "Program status" })
+  await output("first" + working + "\x1b]7501;?\x07")
+  await expect(program).toHaveText("opencode · working · 42% · Hello")
+  await expect.poll(() => current.evaluate((r) => r.inputs)).toEqual([
+    "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
+  ])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(program).toBeInViewport()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(program).toBeInViewport()
   await expect(screen).toContainText("first")
   const previous = current
   const next = await runner()
   current = next
   generation++
   await previous.evaluate((r) => r.peer.close())
-  await expect.poll(() => current.evaluate((r) => r.offsets)).toContain(5)
-  await send({ type: "output", offset: 5, data: btoa(" second") })
+  await expect.poll(() => current.evaluate((r, value) => r.offsets.includes(value), offset)).toBe(true)
+  await expect(program).toContainText("working")
+  await output(" second\x1b]133;A\x07")
+  await expect(program).toHaveCount(0)
+  await output(working)
+  await expect(program).toContainText("working")
   await expect(screen).toContainText("first second")
-  await send({ type: "gap", from: 12, to: 20 })
+  const gap = { type: "gap", from: offset, to: offset + 8 }
+  await send(gap)
+  offset = gap.to
+  await expect(program).toHaveCount(0)
   await expect(dialog.getByText("Screen refreshed. 8 bytes of older output are no longer available.")).toBeVisible()
   await expect(screen).not.toContainText("first")
-  await send({ type: "output", offset: 20, data: btoa("third") })
+  await output("third")
   await expect(screen).toContainText("third")
-  await send({ type: "gap", from: 12, to: 20 })
-  await send({ type: "output", offset: 25, data: btoa(" fourth") })
+  await send(gap)
+  await output(" fourth" + working)
+  await expect(program).toContainText("working")
+  taskStatus = "completed"
+  await expect(dialog.getByRole("status").filter({ hasText: /^completed$/ })).toBeVisible()
+  await expect(program).toHaveCount(0)
   await expect(screen).toContainText("third fourth")
   await current.evaluate((r) => r.peer.close())
 })
