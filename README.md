@@ -453,8 +453,10 @@ groups are edited as complete JSON objects, following the runtime descriptors.
 `src/management/preset-tools.tsx` uses shared OpenCode checkboxes to edit the same
 draft as the Preset JSON editor.
 `src/management/channels.tsx` and `src/management/knowledge.tsx` follow the Rho
-WebUI Channels & Peers and Knowledge workbenches through the scoped
-`application.operation` bridge; their gate, path and skill-name rules mirror the
+WebUI Channels & Peers and Knowledge workbenches. The scoped management bridge
+resolves the Personal Desk and lists memory across its speaker, agent, conversation
+and workspace bindings. Edits and deletions send the collection and revision displayed
+in the editor. Their gate, path and skill-name rules mirror the
 runtime and live in `channels-model.ts` and `knowledge-model.ts`. Telegram reach
 and peer management stay in the Integrations and Bots panels, and the Personal
 Soul stays in Settings → Persona, so those cards only point at their owners.
@@ -463,7 +465,11 @@ Inbox and Routines workbenches through the same bridge; snooze presets, bucket
 flattening, rule summaries and attention-cap clamping live in `inbox-model.ts`
 and `routines-model.ts`. Held decisions reuse the conversation `DecisionDock`,
 the transcript preview reads the existing `/chats/<id>` snapshot and quick
-replies go through the composer's sealed prepare/inputs flow.
+replies use the composer's sealed prepare/inputs flow with steering delivery.
+Installation defaults for runner, workspace and working directory are kept in
+`src/management/settings.tsx`. The terminal key strip and viewport fitting stay
+with the WebRTC viewer in `src/management/terminals.tsx`. Output previews in
+`src/nexus/output-files.tsx` use the shared file-media renderer.
 
 Run `bun run test`, `bun run typecheck`, `bun run build` and `bun run test:components`
 from this package. The nested repository's CI checks out a matching OpenCode workspace
