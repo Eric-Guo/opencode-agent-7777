@@ -350,6 +350,7 @@ type SkillRow = MemoryDocument & { name: string; scope: "agent" | "workspace" }
 
 type SkillDraft = {
   public_id: string
+  revision: string
   name: string
   scope: string
   description: string
@@ -388,7 +389,10 @@ function SkillsPanel(props: { client: ManagementClient }) {
         ...(skills.workspace ?? []).map((row) => ({ ...row, scope: "workspace" as const })),
       ],
       project: skills.project ?? [],
-      drafts: drafts.skill_drafts ?? [],
+      drafts: (drafts.skill_drafts ?? []).filter(
+        (draft) =>
+          draft.scope === "agent" || (draft.scope === "workspace" && draft.workspace_public_id === c.workspace()),
+      ),
     })
   }
 
@@ -406,7 +410,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
       await operation(c, {
         action: "skills.drafts.approve",
         public_id: draft.public_id,
-        ...(draft.scope === "workspace" ? { workspace: c.workspace() } : {}),
+        revision: draft.revision,
       })
       c.notice("Published /" + draft.name + ".")
       await refresh()
@@ -467,7 +471,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
                   <Markdown text={draft.content} />
                 </details>
                 <div class="nexus-actions">
-                  <Button disabled={c.state.busy} onClick={() => approve(draft)}>
+                  <Button disabled={c.state.busy || !draft.revision} onClick={() => approve(draft)}>
                     Approve
                   </Button>
                   <Button disabled={c.state.busy} onClick={() => dismiss(draft)}>

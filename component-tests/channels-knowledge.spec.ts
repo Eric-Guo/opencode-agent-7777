@@ -564,11 +564,12 @@ function skillDocument(name: string, overrides: Record<string, unknown> = {}) {
   }
 }
 
-test("skill drafts approve with the workspace for workspace scope and dismiss", async ({ page }) => {
+test("skill drafts filter by selected workspace and approve only the reviewed revision", async ({ page }) => {
   const operations: Command[] = []
   let drafts = [
     {
       public_id: "draft-1",
+      revision: "personal-revision",
       name: "weekly-brief",
       scope: "agent",
       description: "Weekly summary",
@@ -578,6 +579,7 @@ test("skill drafts approve with the workspace for workspace scope and dismiss", 
     },
     {
       public_id: "draft-2",
+      revision: "team-revision",
       name: "team-review",
       scope: "workspace",
       description: "Team review",
@@ -587,6 +589,7 @@ test("skill drafts approve with the workspace for workspace scope and dismiss", 
       updated_at: "2030-01-01T00:00:00Z",
     },
   ]
+  drafts.push({ ...drafts[1], public_id: "draft-3", name: "another-team", workspace_public_id: "other" })
   const published: ReturnType<typeof skillDocument>[] = []
   await fixture(page, (input) => {
     if (input.action !== "application.operation") return {}
@@ -614,6 +617,7 @@ test("skill drafts approve with the workspace for workspace scope and dismiss", 
   await expect(page).toHaveURL(/\/panels\/Knowledge\/skills$/)
   await expect(panel.getByRole("heading", { name: "Proposed skill drafts awaiting review (2)" })).toBeVisible()
   await expect(panel.getByRole("heading", { name: "/weekly-brief", exact: true })).toBeVisible()
+  await expect(panel.getByRole("heading", { name: "/another-team", exact: true })).toHaveCount(0)
   await expect(panel.getByText("Weekly summary", { exact: true }).first()).toBeVisible()
   await panel.getByText("Inspect skill instructions", { exact: true }).first().click()
   await expect(panel.getByText("Summarize the week.")).toBeVisible()
@@ -624,6 +628,7 @@ test("skill drafts approve with the workspace for workspace scope and dismiss", 
   expect(operations.find((op) => op.action === "skills.drafts.approve")).toEqual({
     action: "skills.drafts.approve",
     public_id: "draft-1",
+    revision: "personal-revision",
   })
   // Approving inspects the freshly published skill.
   await expect(panel.getByText("Summarize the week.", { exact: true })).toBeVisible()
@@ -633,7 +638,7 @@ test("skill drafts approve with the workspace for workspace scope and dismiss", 
   expect(operations.filter((op) => op.action === "skills.drafts.approve").at(-1)).toEqual({
     action: "skills.drafts.approve",
     public_id: "draft-2",
-    workspace: "one",
+    revision: "team-revision",
   })
 })
 
