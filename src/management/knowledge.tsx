@@ -1,5 +1,6 @@
 import { For, Show, Switch, Match, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -23,12 +24,10 @@ export function Knowledge(props: { client: ManagementClient; selected?: string; 
       <h2>Knowledge</h2>
       <p>Byte-stable memory pages and human-governed reusable skills for this workspace.</p>
       <div class="nexus-actions">
-        <Button aria-pressed={mode() === "memory"} onClick={() => props.select("memory")}>
-          Memory Wiki
-        </Button>
-        <Button aria-pressed={mode() === "skills"} onClick={() => props.select("skills")}>
-          Skills
-        </Button>
+        <SegmentedControl value={mode()} aria-label="Knowledge view" onChange={(value) => value && props.select(value)}>
+          <SegmentedControlItem value="memory">Memory Wiki</SegmentedControlItem>
+          <SegmentedControlItem value="skills">Skills</SegmentedControlItem>
+        </SegmentedControl>
       </div>
       <Switch>
         <Match when={mode() === "skills"}>
@@ -53,6 +52,7 @@ function MemoryWiki(props: { client: ManagementClient }) {
   const [s, set] = createStore({
     collections: [] as MemoryCollection[],
     collection: "",
+    conversation: "",
     rows: [] as MemoryDocument[],
     query: "",
     scope: "all",
@@ -65,36 +65,48 @@ function MemoryWiki(props: { client: ManagementClient }) {
 
   const groups = () => groupMemory(filterMemory(s.rows, s.scope, s.query))
 
+  const bound = () => ({ workspace: c.workspace(), conversation: s.conversation })
+
   const read = async (path: string) => {
     const collection = s.collection
-    set({ path, editing: false, removing: false })
-    const doc = await c.command<MemoryDocument>({ action: "memory.read", collection, path })
+    set({ path, doc: null, editing: false, removing: false })
+    const doc = await c.command<MemoryDocument>(
+      collection
+        ? { action: "memory.read", collection, path }
+        : { action: "memory.conversation.read", ...bound(), path },
+    )
+
     if (s.collection !== collection || s.path !== path) return
     set({ doc, draft: doc.content ?? "" })
   }
 
   const list = async () => {
-    const rows = await c.command<MemoryDocument[]>({ action: "memory.list", collection: s.collection })
-    set("rows", rows)
+    const collection = s.collection
+    const rows = await c.command<MemoryDocument[]>(
+      collection ? { action: "memory.list", collection } : { action: "memory.conversation.list", ...bound() },
+    )
+
+    if (collection === s.collection) set("rows", rows)
     return rows
   }
 
   const refresh = async () => {
-    const page = await c.command<{ items: MemoryCollection[] }>({ action: "memory.collections" })
+    const [desk, page] = await Promise.all([
+      operation<{ conversation: { public_id: string } }>(c, { action: "personal_desk" }),
+      c.command<{ items: MemoryCollection[] }>({ action: "memory.collections" }),
+    ])
     const collections = page.items.filter((row) => row.scope === "workspace" && !row.archived_at)
     set("collections", collections)
-    const current =
-      collections.find((row) => row.public_id === s.collection) ??
-      collections.find((row) => row.is_default) ??
-      collections[0]
-    set("collection", current?.public_id ?? "")
-    if (!current) return set({ rows: [], path: "", doc: null })
+
+    if (!s.conversation || (!s.editing && !s.removing)) set("conversation", desk.conversation.public_id)
+
+    if (s.collection && !collections.some((row) => row.public_id === s.collection))
+      set({ collection: "", path: "", doc: null, editing: false, removing: false })
+
     const rows = await list()
-    if (s.path && rows.some((row) => row.path === s.path)) {
-      // An open edit owns its draft; a stale save surfaces the server's conflict instead.
-      if (s.editing) return
-      return read(s.path)
-    }
+    // Refreshing the index leaves the reviewed revision and its draft in place.
+    if (s.editing || s.removing) return
+    if (s.path && rows.some((row) => row.path === s.path)) return read(s.path)
     if (rows[0]) return read(rows[0].path)
     set({ path: "", doc: null })
   }
@@ -112,14 +124,18 @@ function MemoryWiki(props: { client: ManagementClient }) {
     void c.perform(async () => {
       const doc = s.doc
       if (!doc) return
-      const saved = await c.command<MemoryDocument>({
-        action: "memory.write",
-        collection: s.collection,
+      const change = {
+        collection: doc.collection_public_id,
         path: doc.path,
         content: s.draft,
         id: doc.public_id,
         version: doc.lock_version,
-      })
+      }
+      const saved = await c.command<MemoryDocument>(
+        s.collection
+          ? { action: "memory.write", ...change }
+          : { action: "memory.conversation.write", ...bound(), ...change },
+      )
       c.notice("Saved " + doc.path + ".")
       set({ doc: saved, draft: saved.content ?? "", editing: false })
       await list()
@@ -129,13 +145,18 @@ function MemoryWiki(props: { client: ManagementClient }) {
     void c.perform(async () => {
       const doc = s.doc
       if (!doc) return
-      await c.command({
-        action: "memory.delete",
-        collection: s.collection,
+      const reviewed = {
+        collection: doc.collection_public_id,
         path: doc.path,
         id: doc.public_id,
         version: doc.lock_version,
-      })
+      }
+
+      await c.command(
+        s.collection
+          ? { action: "memory.delete", ...reviewed }
+          : { action: "memory.conversation.delete", ...bound(), ...reviewed },
+      )
       c.notice("Deleted " + doc.path + ".")
       set({ path: "", doc: null, draft: "", editing: false, removing: false })
       const rows = await list()
@@ -148,12 +169,12 @@ function MemoryWiki(props: { client: ManagementClient }) {
         <FieldRow label="Collection">
           <select
             value={s.collection}
-            disabled={!s.collections.length}
+            disabled={!s.conversation || c.state.busy}
             onChange={(e) => selectCollection(e.currentTarget.value)}
           >
-            <Show when={!s.collections.length}>
-              <option value="">No workspace collection</option>
-            </Show>
+            <option value="" selected={!s.collection}>
+              Personal Desk memory
+            </option>
             <For each={s.collections}>
               {(row) => (
                 <option value={row.public_id} selected={row.public_id === s.collection}>
@@ -164,12 +185,14 @@ function MemoryWiki(props: { client: ManagementClient }) {
           </select>
         </FieldRow>
         <Button
-          disabled={c.state.busy || !s.collection}
+          disabled={c.state.busy || !s.conversation}
           onClick={() =>
             dialog.show(() => (
               <NewMemoryPage
                 client={c}
                 collection={s.collection}
+                workspace={c.workspace()}
+                conversation={s.conversation}
                 close={() => dialog.close()}
                 created={async (path) => {
                   await list()
@@ -201,7 +224,7 @@ function MemoryWiki(props: { client: ManagementClient }) {
           )}
         </For>
       </div>
-      <Show when={s.collections.length > 0 && !s.rows.length}>
+      <Show when={s.conversation && !s.rows.length}>
         <p>No memory pages yet. As you talk on the Personal Desk, durable notes appear here.</p>
       </Show>
       <For each={groups()}>
@@ -257,10 +280,7 @@ function MemoryWiki(props: { client: ManagementClient }) {
                 </Button>
               </Show>
             </div>
-            <Show
-              when={s.editing}
-              fallback={<Markdown text={s.draft} />}
-            >
+            <Show when={s.editing} fallback={<Markdown text={s.draft} />}>
               <textarea
                 aria-label="Document content"
                 rows={14}
@@ -278,6 +298,8 @@ function MemoryWiki(props: { client: ManagementClient }) {
 function NewMemoryPage(props: {
   client: ManagementClient
   collection: string
+  workspace: string
+  conversation: string
   close(): void
   created(path: string): Promise<void>
 }) {
@@ -291,14 +313,19 @@ function NewMemoryPage(props: {
     set("error", invalid)
     if (invalid) return
     void c.perform(async () => {
-      await c.command({
-        action: "memory.write",
-        collection: props.collection,
-        path: s.path.trim(),
-        content: s.content,
-        id: null,
-        version: null,
-      })
+      const change = { path: s.path.trim(), content: s.content, id: null, version: null }
+
+      await c.command(
+        props.collection
+          ? { action: "memory.write", collection: props.collection, ...change }
+          : {
+              action: "memory.conversation.write",
+              workspace: props.workspace,
+              conversation: props.conversation,
+              collection: null,
+              ...change,
+            },
+      )
       c.notice("Created " + s.path.trim() + ".")
       props.close()
       await props.created(s.path.trim())
@@ -310,7 +337,7 @@ function NewMemoryPage(props: {
       <DialogHeader>
         <DialogTitleGroup
           title="New memory page"
-          description="Write a durable Markdown page under speaker/, agent/ or workspace/."
+          description="Write a durable Markdown page under speaker/, agent/, conversation/ or workspace/."
         />
       </DialogHeader>
       <DialogBody>
@@ -346,6 +373,10 @@ function NewMemoryPage(props: {
   )
 }
 
+type SkillScope = "agent" | "workspace"
+type ReviewedSkill = { collection: string; id: string; version: number }
+type SkillDraftSeed = { scope: SkillScope; name: string; description: string; content: string; reviewed: ReviewedSkill }
+
 type SkillRow = MemoryDocument & { name: string; scope: "agent" | "workspace" }
 
 type SkillDraft = {
@@ -369,7 +400,9 @@ function SkillsPanel(props: { client: ManagementClient }) {
     drafts: [] as SkillDraft[],
     published: [] as SkillRow[],
     project: [] as { name: string; description?: string }[],
-    selected: null as { scope: "agent" | "workspace"; name: string } | null,
+    selected: null as { scope: SkillScope; name: string } | null,
+    document: null as MemoryDocument | null,
+    collections: {} as Partial<Record<SkillScope, MemoryCollection>>,
     body: "",
     removing: false,
   })
@@ -380,6 +413,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
         agent?: (MemoryDocument & { name: string })[]
         workspace?: (MemoryDocument & { name: string })[]
         project?: { name: string; description?: string }[]
+        collections?: Partial<Record<SkillScope, MemoryCollection>>
       }>(c, { action: "skills" }),
       operation<{ skill_drafts?: SkillDraft[] }>(c, { action: "skills.drafts" }),
     ])
@@ -389,6 +423,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
         ...(skills.workspace ?? []).map((row) => ({ ...row, scope: "workspace" as const })),
       ],
       project: skills.project ?? [],
+      collections: skills.collections ?? {},
       drafts: (drafts.skill_drafts ?? []).filter(
         (draft) =>
           draft.scope === "agent" || (draft.scope === "workspace" && draft.workspace_public_id === c.workspace()),
@@ -399,10 +434,10 @@ function SkillsPanel(props: { client: ManagementClient }) {
   onMount(() => void c.perform(refresh))
 
   const inspect = async (scope: "agent" | "workspace", name: string) => {
-    set({ selected: { scope, name }, removing: false })
+    set({ selected: { scope, name }, document: null, body: "", removing: false })
     const doc = await operation<MemoryDocument | null>(c, { action: "skill.show", scope, name })
     if (s.selected?.scope !== scope || s.selected?.name !== name) return
-    set("body", doc?.content ?? "")
+    set({ document: doc, body: doc?.content ?? "" })
   }
 
   const approve = (draft: SkillDraft) =>
@@ -427,18 +462,26 @@ function SkillsPanel(props: { client: ManagementClient }) {
   const remove = () =>
     void c.perform(async () => {
       const selected = s.selected
-      if (!selected) return
-      await operation(c, { action: "skill.remove", scope: selected.scope, name: selected.name })
+      const doc = s.document
+
+      if (!selected || !doc) return
+      await operation(c, {
+        action: "skill.remove",
+        scope: selected.scope,
+        name: selected.name,
+        reviewed: { collection: doc.collection_public_id, id: doc.public_id, version: doc.lock_version },
+      })
       c.notice("Removed /" + selected.name + ".")
-      set({ selected: null, body: "", removing: false })
+      set({ selected: null, document: null, body: "", removing: false })
       await refresh()
     })
 
-  const author = (seed?: { scope: "agent" | "workspace"; name: string; description: string; content: string }) =>
+  const author = (seed?: SkillDraftSeed) =>
     dialog.show(() => (
       <AuthorSkill
         client={c}
         seed={seed}
+        collections={s.collections}
         close={() => dialog.close()}
         saved={async (scope, name) => {
           await refresh()
@@ -526,23 +569,26 @@ function SkillsPanel(props: { client: ManagementClient }) {
             </p>
             <div class="nexus-actions">
               <Button
-                onClick={() =>
+                disabled={!s.document || c.state.busy}
+                onClick={() => {
+                  const doc = s.document
+                  if (!doc) return
+
                   author({
                     scope: selected.scope,
                     name: selected.name,
-                    description:
-                      s.published.find((row) => row.scope === selected.scope && row.name === selected.name)
-                        ?.description ?? "",
+                    description: doc.description ?? "",
                     content: s.body,
+                    reviewed: { collection: doc.collection_public_id, id: doc.public_id, version: doc.lock_version },
                   })
-                }
+                }}
               >
                 Edit
               </Button>
               <Show
                 when={s.removing}
                 fallback={
-                  <Button size="small" onClick={() => set("removing", true)}>
+                  <Button size="small" disabled={!s.document || c.state.busy} onClick={() => set("removing", true)}>
                     Remove
                   </Button>
                 }
@@ -565,7 +611,8 @@ function SkillsPanel(props: { client: ManagementClient }) {
 
 function AuthorSkill(props: {
   client: ManagementClient
-  seed?: { scope: "agent" | "workspace"; name: string; description: string; content: string }
+  seed?: SkillDraftSeed
+  collections: Partial<Record<SkillScope, MemoryCollection>>
   close(): void
   saved(scope: "agent" | "workspace", name: string): Promise<void>
 }) {
@@ -582,8 +629,11 @@ function AuthorSkill(props: {
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
     const invalid = skillNameError(s.name.trim())
-    set("error", invalid)
-    if (invalid) return
+    const collection = props.collections[s.scope]?.public_id
+    const reviewed = props.seed?.reviewed ?? (collection ? { collection, id: null, version: null } : undefined)
+
+    set("error", invalid || (reviewed ? "" : "The skill collection is unavailable. Refresh the catalog."))
+    if (invalid || !reviewed) return
     void c.perform(async () => {
       await operation(c, {
         action: "skill.push",
@@ -591,6 +641,7 @@ function AuthorSkill(props: {
         name: s.name.trim(),
         description: s.description,
         content: s.content,
+        reviewed,
       })
       c.notice("Saved /" + s.name.trim() + ".")
       props.close()
@@ -628,6 +679,7 @@ function AuthorSkill(props: {
             <input
               required
               placeholder="weekly-brief"
+              disabled={!!props.seed}
               value={s.name}
               onInput={(e) => set("name", e.currentTarget.value)}
             />
