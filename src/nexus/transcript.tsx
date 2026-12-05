@@ -1,5 +1,6 @@
 import { For, Show, createMemo, onCleanup } from "solid-js"
 import { Markdown } from "@opencode/session-ui/markdown"
+import { Button } from "@opencode/ui/button"
 import { MarkdownProvider, useMarkdown, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { artifactMime } from "@opencode/util/artifact"
 import type { SessionDocument } from "@opencode/session-ui/document"
@@ -14,12 +15,14 @@ import { RoundHistory } from "./activity"
 import { chatPath, Disclosure } from "./detail-read"
 import { AnswerFiles, AnswerReview } from "./output-files"
 import type { ChatController } from "./controller"
+import type { createQueueEdit } from "../session/composer/queue-edit"
 
 export function ChatTranscript(p: {
   chat: ChatController
   document: SessionDocument
   ancestors?: readonly string[]
   cardTarget?: ComposerCardTarget
+  queueEdit?: Pick<ReturnType<typeof createQueueEdit>, "start" | "edit" | "saving">
   onPointerGesture?: (target?: EventTarget | null) => void
 }) {
   let root!: HTMLDivElement
@@ -88,10 +91,19 @@ export function ChatTranscript(p: {
             return [...ids]
           })
           const pending = () => c.s.snapshot.pending.find((i) => i.id === id && i.delivery)
+          const queue = () => (pending()?.editable && c.writable() ? p.queueEdit : undefined)
           const active = () =>
             c.s.snapshot.detail?.active === id || turn()?.status === "running" || turn()?.status === "pending"
           return (
-            <article class="chat-turn">
+            <article
+              class="chat-turn"
+              classList={{ "[&_[data-slot=user-message-text]]:cursor-pointer": !!queue() }}
+              onClick={(event) => {
+                const target = event.target
+                if (target.closest("button, a") || !target.closest('[data-slot="user-message-text"]')) return
+                if (window.getSelection()?.isCollapsed) queue()?.start(id)
+              }}
+            >
               <Show when={turn()?.receipt}>
                 {(receipt) => (
                   <Disclosure title={lang.t("chat.background")}>
@@ -151,6 +163,21 @@ export function ChatTranscript(p: {
                           : "chat.steer",
                     )}
                     {input().state === "held" || input().state === "blocked" ? " · " + lang.t("chat.waiting") : ""}
+                    <Show when={queue()}>
+                      {(queue) => (
+                        <Button
+                          type="button"
+                          size="small"
+                          variant="ghost-muted"
+                          aria-label={lang.t("session.queue.edit", { prompt: input().text })}
+                          aria-pressed={queue().edit()?.id === id}
+                          disabled={c.s.sending || queue().saving()}
+                          onClick={() => queue().start(id)}
+                        >
+                          {lang.t("session.queue.editAction")}
+                        </Button>
+                      )}
+                    </Show>
                   </small>
                 )}
               </Show>
