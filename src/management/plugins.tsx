@@ -30,7 +30,7 @@ export function Plugins(props: {
     selected: props.select ?? "",
     package: "",
     version: "",
-    configuration: {} as Record<string, Schema.Json>,
+    configuration: undefined as Record<string, Schema.Json> | undefined,
     output: "",
     valid: true,
   })
@@ -244,13 +244,13 @@ export function Plugins(props: {
                 value={s.package + "/" + s.version}
                 onChange={(e) => {
                   const [name, version] = e.currentTarget.value.split("/")
-                  set({ package: name, version })
+                  set({ package: name, version, configuration: undefined, valid: true })
                 }}
               >
                 <option value="/">Choose a package version</option>
                 <For each={s.packages}>
                   {(row) => (
-                    <option value={row.name + "/" + row.version}>
+                    <option value={row.name + "/" + row.version} selected={s.package === row.name && s.version === row.version}>
                       {row.name} · {row.version.slice(0, 12)}
                       {row.selected ? " · selected" : ""}
                     </option>
@@ -263,7 +263,7 @@ export function Plugins(props: {
             <JsonInput
               label="Activation configuration"
               valid={(value) => set("valid", value)}
-              value={s.configuration}
+              value={s.configuration ?? {}}
               change={(value) =>
                 set("configuration", Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(value))
               }
@@ -282,7 +282,9 @@ export function Plugins(props: {
                               action: `package.${action}`,
                               name: s.package,
                               version: s.version,
-                              ...(action === "activate" ? { configuration: s.configuration } : {}),
+                              ...(action === "activate" && s.configuration !== undefined
+                                ? { configuration: s.configuration }
+                                : {}),
                             }),
                             null,
                             2,

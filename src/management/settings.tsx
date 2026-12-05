@@ -2,6 +2,9 @@ import { For, Show, createMemo, createResource, createSignal, onMount } from "so
 import { createStore } from "solid-js/store"
 import { Checkbox } from "@opencode/ui/checkbox"
 import { Button } from "@opencode/ui/button"
+import { Field } from "@opencode/ui/field"
+import { TextInput } from "@opencode/ui/text-input"
+import type { WorkspaceSummary } from "@cybros/agent"
 import type { NexusSettings } from "@opencode/schema/nexus-settings"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
@@ -209,6 +212,9 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
           </details>
         </Show>
       </div>
+      <Show when={c.scope() && s.setup?.status.state === "ready"}>
+        <InstallationDefaults client={c} />
+      </Show>
       <Show when={values()}>
         {(current) => (
           <form
@@ -425,6 +431,153 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
 
 function modelOptions(models: string[], saved: string | null | undefined, selected: string | null) {
   return [...new Set([...models, ...(saved ? [saved] : []), ...(selected ? [selected] : [])])]
+}
+
+function InstallationDefaults(props: { client: ManagementClient }) {
+  const c = props.client
+  type Environment = { root: string; source: "api" | "settings" }
+  type Runners = {
+    selection: string | null
+    runners: { public_id: string; display_name: string | null }[]
+  }
+  type Workspaces = { selected: string; items: WorkspaceSummary[] }
+
+  const [s, set] = createStore({
+    environment: undefined as Environment | undefined,
+    root: "",
+    runners: undefined as Runners | undefined,
+    runner: "",
+    workspaces: undefined as Workspaces | undefined,
+    workspace: "",
+  })
+
+  const load = () =>
+    Promise.all([
+      c.extension<Environment>("env").then((environment) => set({ environment, root: environment.root })),
+      c.extension<Runners>("runners").then((runners) => set({ runners, runner: runners.selection ?? "" })),
+      c
+        .command<Workspaces>({ action: "workspace.list" })
+        .then((workspaces) => set({ workspaces, workspace: workspaces.selected })),
+    ])
+
+  const directory = (input: { root: string } | { clear: true }) =>
+    void c.perform(async () => {
+      const environment = await c.extension<Environment>("env", input)
+
+      set({ environment, root: environment.root })
+      c.notice("Default working directory saved.")
+    })
+
+  onMount(() => void c.perform(load))
+
+  return (
+    <div class="nexus-card">
+      <h3>Installation defaults</h3>
+      <Show when={s.runners?.runners}>
+        {(runners) => (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void c.perform(async () => {
+                const result = await c.extension<{ selection: string | null }>("runners.use", {
+                  runner: s.runner || null,
+                })
+
+                set("runners", "selection", result.selection)
+                c.notice("Default runner saved.")
+              })
+            }}
+          >
+            <FieldRow label="Default runner">
+              <select value={s.runner} onChange={(event) => set("runner", event.currentTarget.value)}>
+                <option value="" selected={!s.runner}>
+                  Automatic (this host)
+                </option>
+                <Show when={s.runner && !runners().some((runner) => runner.public_id === s.runner)}>
+                  <option value={s.runner} disabled selected>
+                    {s.runner} (unavailable)
+                  </option>
+                </Show>
+                <For each={runners()}>
+                  {(runner) => (
+                    <option value={runner.public_id} selected={s.runner === runner.public_id}>
+                      {runner.display_name || runner.public_id}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </FieldRow>
+            <Button type="submit" disabled={c.state.busy || s.runner === (s.runners?.selection ?? "")}>
+              Save default runner
+            </Button>
+          </form>
+        )}
+      </Show>
+      <Show when={s.workspaces?.items}>
+        {(workspaces) => (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void c.perform(async () => {
+                const workspace = await c.command<WorkspaceSummary>({ action: "workspace.use", workspace: s.workspace })
+
+                set("workspaces", "selected", workspace.public_id)
+                c.notice("Default workspace saved.")
+              })
+            }}
+          >
+            <FieldRow label="Default workspace">
+              <select value={s.workspace} onChange={(event) => set("workspace", event.currentTarget.value)}>
+                <Show when={s.workspace && !workspaces().some((workspace) => workspace.public_id === s.workspace)}>
+                  <option value={s.workspace} disabled selected>
+                    {s.workspace} (unavailable)
+                  </option>
+                </Show>
+                <For each={workspaces()}>
+                  {(workspace) => (
+                    <option value={workspace.public_id} selected={s.workspace === workspace.public_id}>
+                      {workspace.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </FieldRow>
+            <Button type="submit" disabled={c.state.busy || !s.workspace || s.workspace === s.workspaces?.selected}>
+              Save default workspace
+            </Button>
+          </form>
+        )}
+      </Show>
+      <Show when={s.environment?.root}>
+        <form
+          class="nexus-default-directory"
+          onSubmit={(event) => {
+            event.preventDefault()
+            directory({ root: s.root })
+          }}
+        >
+          <Field>
+            <Field.Label>Default working directory</Field.Label>
+            <Field.Control>
+              <TextInput value={s.root} required onInput={(event) => set("root", event.currentTarget.value)} />
+            </Field.Control>
+          </Field>
+          <div class="nexus-actions">
+            <Button type="submit" disabled={c.state.busy || !s.root || s.root === s.environment?.root}>
+              Save default directory
+            </Button>
+            <Button
+              type="button"
+              disabled={c.state.busy || s.environment?.source !== "api"}
+              onClick={() => directory({ clear: true })}
+            >
+              Restore configured directory
+            </Button>
+          </div>
+        </form>
+      </Show>
+    </div>
+  )
 }
 
 function orderedTools(saved: readonly string[], catalog: KernelTool[] | undefined, selected: Set<string>) {
