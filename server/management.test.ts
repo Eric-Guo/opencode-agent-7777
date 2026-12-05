@@ -93,7 +93,9 @@ test("management binds Human platform calls and workspace reads without exposing
 
         if (url.pathname.endsWith("/tasks/terminal")) return Response.json({ task: terminalTask })
 
-        if (["conversation", "read-only", "writable"].some((id) => url.pathname.endsWith("/conversations/" + id)))
+        if (
+          ["conversation", "read-only", "writable", "desk"].some((id) => url.pathname.endsWith("/conversations/" + id))
+        )
           return Response.json({
             conversation: {
               public_id: url.pathname.split("/").at(-1),
@@ -105,11 +107,13 @@ test("management binds Human platform calls and workspace reads without exposing
               context_revision: 0,
               created_at: "now",
               updated_at: "now",
-              metadata: url.pathname.endsWith("/writable")
-                ? { "opencode.initial_model": "provider/opening" }
-                : url.pathname.endsWith("/read-only")
-                  ? {}
-                  : { "opencode.bot": "private" },
+              metadata: url.pathname.endsWith("/desk")
+                ? { "opencode.surface": "personal_desk" }
+                : url.pathname.endsWith("/writable")
+                  ? { "opencode.initial_model": "provider/opening" }
+                  : url.pathname.endsWith("/read-only")
+                    ? {}
+                    : { "opencode.bot": "private" },
               input_queue: { limit: 100, held: 0 },
               usage_summary: {
                 request_count: 0,
@@ -170,6 +174,9 @@ test("management binds Human platform calls and workspace reads without exposing
           body: "later",
           headers: { "content-type": "text/plain", "retry-after": "3", "set-cookie": "private" },
         })
+      if (body.action === "memory.conversation.list") return Response.json([{ path: "speaker/note" }])
+      if (body.action === "application.operation" && body.operation.action === "skill.remove")
+        return Response.json({ _tag: "ConflictError", message: "Reviewed version changed" }, { status: 409 })
       if (body.operation?.action === "skills.drafts.approve") {
         return Response.json(
           { _tag: "InvalidRequestError", message: "skill_draft_changed: Refresh and review the current skill draft" },
@@ -255,6 +262,28 @@ test("management binds Human platform calls and workspace reads without exposing
   expect(unavailable.headers.get("retry-after")).toBe("3")
   expect(unavailable.headers.has("set-cookie")).toBe(false)
   expect(await unavailable.text()).toBe("later")
+  const memory = { workspace: "workspace", conversation: "desk" }
+  expect(await manage(b, config, { ...memory, action: "memory.conversation.list" })).toEqual([{ path: "speaker/note" }])
+  await expect(
+    manage(b, config, { ...memory, conversation: "writable", action: "memory.conversation.list" }),
+  ).rejects.toMatchObject({ status: 403 })
+  await expect(
+    manage(b, config, {
+      ...memory,
+      action: "memory.conversation.write",
+      path: "speaker/note",
+      content: "mine",
+      collection: null,
+      id: null,
+      version: null,
+    }),
+  ).rejects.toMatchObject({ status: 403 })
+  await expect(
+    manage(b, config, {
+      action: "application.operation",
+      operation: { action: "skill.remove", name: "guide", reviewed: { collection: "col", id: "doc", version: 3 } },
+    }),
+  ).rejects.toMatchObject({ status: 409 })
   await expect(
     manage(b, config, { action: "extension.call", name: "editor.auth.credential", input: {} }),
   ).rejects.toThrow("not exposed")

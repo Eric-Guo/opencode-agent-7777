@@ -840,6 +840,164 @@ test("an unconfirmed upgrade survives reload and retries only its checked payloa
   await expect(page.getByRole("button", { name: "Retry checked installation", exact: true })).not.toBeVisible()
 })
 
+test("Personal Desk memory and skills keep the reviewed collection and revision on conflict", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const documents = ["speaker", "agent", "conversation", "workspace"].map((scope) => ({
+    collection_public_id: scope + "-collection",
+    path: scope + "/notes.md",
+    public_id: scope + "-document",
+    lock_version: 4,
+    content: "# " + scope,
+    bytesize: scope.length + 2,
+  }))
+  const skill = {
+    collection_public_id: "agent-skill-collection",
+    path: "skills/brief",
+    name: "brief",
+    public_id: "skill-document",
+    lock_version: 9,
+    description: "Write a short brief",
+    content: "# Brief",
+  }
+  const writes: Command[] = []
+  await fixture(page, (input) => {
+    if (input.action === "memory.collections") return { items: [] }
+    if (input.action === "memory.conversation.list") return documents
+    if (input.action === "memory.conversation.read") return documents.find((doc) => doc.path === input.path)
+    const operation = input.operation as Command | undefined
+
+    if (operation?.action === "personal_desk") return { conversation: { public_id: "desk" } }
+    if (operation?.action === "skills")
+      return { agent: [skill], collections: { agent: { public_id: "agent-skill-collection" } } }
+    if (operation?.action === "skill.show") return skill
+
+    return []
+  })
+  await page.route("**/api/7777/manage", async (route) => {
+    const input = route.request().postDataJSON() as Command
+    const operation = input.operation as Command | undefined
+
+    if (input.action === "memory.conversation.write" || input.action === "memory.conversation.delete") {
+      writes.push(input)
+      if (input.id === "agent-document")
+        return route.fulfill({ status: 409, json: { error: "Memory changed after review" } })
+      if (input.action === "memory.conversation.delete") {
+        documents.splice(
+          documents.findIndex((doc) => doc.path === input.path),
+          1,
+        )
+        return route.fulfill({ json: null })
+      }
+      const doc = {
+        public_id: "created",
+        collection_public_id: "speaker-collection",
+        lock_version: 1,
+        path: String(input.path),
+        content: String(input.content),
+        bytesize: String(input.content).length,
+      }
+      documents.push(doc)
+
+      return route.fulfill({ json: doc })
+    }
+
+    if (operation?.action === "skill.push" || operation?.action === "skill.remove") {
+      writes.push(operation)
+      return route.fulfill({ status: 409, json: { error: "Skill changed after review" } })
+    }
+
+    return route.fallback()
+  })
+
+  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  const knowledge = page.getByRole("dialog", { name: "Knowledge", exact: true })
+
+  for (const doc of documents) {
+    await knowledge.getByRole("button", { name: doc.path, exact: true }).click()
+    await expect(knowledge.getByRole("heading", { name: doc.path, exact: true })).toBeVisible()
+  }
+
+  const body = knowledge.getByLabel("Document content")
+  await knowledge.getByRole("button", { name: "agent/notes.md", exact: true }).click()
+  await knowledge.getByRole("button", { name: "Edit", exact: true }).click()
+  await body.fill("Keep this memory draft")
+  await knowledge.getByRole("button", { name: "Save changes" }).click()
+  await expect(knowledge.getByText("Memory changed after review")).toBeVisible()
+  await knowledge.getByRole("button", { name: "Refresh", exact: true }).click()
+  await expect(body).toHaveValue("Keep this memory draft")
+  expect(writes[0]).toEqual({
+    action: "memory.conversation.write",
+    workspace: "one",
+    conversation: "desk",
+    collection: "agent-collection",
+    path: "agent/notes.md",
+    id: "agent-document",
+    version: 4,
+    content: "Keep this memory draft",
+  })
+
+  await knowledge.getByRole("button", { name: "New page", exact: true }).click()
+  const create = page.getByRole("dialog", { name: "New memory page" })
+  await create.getByLabel("Logical path").fill("speaker/new.md")
+  await create.getByLabel("Markdown content").fill("# New")
+  await create.getByRole("button", { name: "Create page" }).click()
+  await expect(knowledge.getByRole("heading", { name: "speaker/new.md", exact: true })).toBeVisible()
+  expect(writes[1]).toMatchObject({
+    path: "speaker/new.md",
+    collection: null,
+    id: null,
+    version: null,
+    conversation: "desk",
+  })
+  await knowledge.getByRole("button", { name: "Delete", exact: true }).click()
+  await knowledge.getByRole("button", { name: "Confirm delete", exact: true }).click()
+  await expect(knowledge.getByRole("button", { name: "speaker/new.md", exact: true })).toHaveCount(0)
+  expect(writes[2]).toMatchObject({
+    action: "memory.conversation.delete",
+    collection: "speaker-collection",
+    id: "created",
+    version: 1,
+  })
+
+  const wiki = knowledge.getByRole("button", { name: "Memory Wiki", exact: true })
+  const skills = knowledge.getByRole("button", { name: "Skills", exact: true })
+  await wiki.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(skills).toBeFocused()
+  await page.keyboard.press("Enter")
+  await knowledge.getByRole("button", { name: "/brief", exact: true }).click()
+  await knowledge.getByRole("button", { name: "Edit", exact: true }).click()
+  const edit = page.getByRole("dialog", { name: "Author or update skill" })
+  await edit.getByLabel("Markdown instructions").fill("# Keep this draft")
+  await edit.getByRole("button", { name: "Publish skill" }).click()
+  await expect(edit.getByText("Skill changed after review")).toBeVisible()
+  await expect(edit.getByLabel("Markdown instructions")).toHaveValue("# Keep this draft")
+  expect(writes[3]).toMatchObject({
+    action: "skill.push",
+    scope: "agent",
+    name: "brief",
+    content: "# Keep this draft",
+    reviewed: { collection: "agent-skill-collection", id: "skill-document", version: 9 },
+  })
+  await edit.getByRole("button", { name: "Cancel", exact: true }).click()
+  await knowledge.getByRole("button", { name: "Remove", exact: true }).click()
+  await knowledge.getByRole("button", { name: "Confirm remove", exact: true }).click()
+  await expect(knowledge.getByText("Skill changed after review")).toBeVisible()
+  expect(writes[4]).toMatchObject({
+    action: "skill.remove",
+    scope: "agent",
+    name: "brief",
+    reviewed: { collection: "agent-skill-collection", id: "skill-document", version: 9 },
+  })
+
+  for (const width of [390, 1360]) {
+    await page.setViewportSize({ width, height: 800 })
+    const layout = knowledge.locator(".nexus-management-body")
+    await expect.poll(() => layout.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    await expect(knowledge.getByRole("button", { name: "Confirm remove" })).toBeInViewport()
+  }
+})
+
 test("Bot and plugin item links restore the selected editor and New Bot restores its own defaults", async ({
   page,
 }) => {
