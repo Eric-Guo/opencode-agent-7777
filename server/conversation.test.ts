@@ -163,9 +163,10 @@ test("exports the retained Nexus records as JSON through the read-only and archi
   }
 })
 
-test("scoped bridge enforces channel ownership, archive state, run and file ownership", async () => {
+test("scoped bridge treats Personal Desks as ordinary conversations and preserves access checks", async () => {
   let bound = true,
     bot = false,
+    desk = false,
     archived = false,
     full = true,
     deletes = 0,
@@ -178,7 +179,9 @@ test("scoped bridge enforces channel ownership, archive state, run and file owne
     workspace_public_id: "w",
     answering_user_public_id: "agent",
     default_runner: { executor_public_id: "runner" },
-    metadata: { "opencode.surface": bound ? "channel" : "desktop", ...(bot ? { "opencode.bot": "private-bot" } : {}) },
+    metadata: desk
+      ? { "rho.surface": "personal_desk", rho_bot_public_id: "personal" }
+      : { "opencode.surface": bound ? "channel" : "desktop", ...(bot ? { "opencode.bot": "private-bot" } : {}) },
     archived_at: archived ? "now" : null,
     side: false,
     title: "Conversation",
@@ -281,6 +284,11 @@ test("scoped bridge enforces channel ownership, archive state, run and file owne
     expect((await send("/chats/a/archive", {})).status).toBe(403)
     expect(await (await send("/chats/a/modes")).json()).toBeNull()
     bot = false
+    desk = true
+    expect(await (await send("/chats/a/memory")).json()).toMatchObject({ writable: true })
+    full = false
+    expect((await send("/chats/a/memory", { selection: { bindings: [] } })).status).toBe(403)
+    full = true
     expect((await send("/chats/a/archive", {})).status).toBe(200)
     expect((await send("/chats/a/prepare", { text: "hello" })).status).toBe(409)
     expect((await send("/chats/a/restore", {})).status).toBe(200)
