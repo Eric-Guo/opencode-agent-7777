@@ -905,7 +905,7 @@ test("shows completed turn changes inline, keeps each variant’s files, and rem
       ])
     }
     if (p.endsWith("/bytes") && url.searchParams.get("file") === "image")
-      return route.fulfill({ body: Buffer.from([137, 80, 78, 71, 0]), contentType: "application/octet-stream" })
+      return route.fulfill({ path: "public/favicon-96x96-v3.png", contentType: "application/octet-stream" })
     if (p.endsWith("/bytes"))
       return route.fulfill({ body: "# Previewed output", contentType: "application/octet-stream" })
     if (p.endsWith("/review")) {
@@ -989,6 +989,13 @@ test("shows completed turn changes inline, keeps each variant’s files, and rem
     .getByRole("button", { name: "Download" })
     .click()
   expect((await download).suggestedFilename()).toBe("generated.png")
+  const image = page.locator(".chat-file").filter({ hasText: "generated.png" })
+  await image.getByRole("button", { name: "Preview" }).click()
+  const preview = image.getByRole("img", { name: "generated.png" })
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(96)
+  await image.getByRole("button", { name: "Close preview" }).click()
+  await expect(preview).toHaveCount(0)
   await page.locator(".chat-file").filter({ hasText: "report.md" }).getByRole("button", { name: "Preview" }).click()
   await expect(page.getByText("Previewed output")).toBeVisible()
   await expect(page.getByText("old.zip")).toHaveCount(0)
