@@ -9,10 +9,11 @@ import type {
   PlatformAuthorizationSession,
   PlatformDiscoveredModel,
 } from "@cybros/agent"
+import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
 import type { ManagementClient } from "./client"
 import { FieldRow, JsonInput } from "./fields"
 
-const root = "/api/v1/admin/model_providers"
+const Definition = Schema.Record(Schema.String, Schema.Json)
 
 export function Providers(props: { client: ManagementClient }) {
   const c = props.client
@@ -21,8 +22,8 @@ export function Providers(props: { client: ManagementClient }) {
     rows: [] as ModelProvider[],
     selected: "",
     configuration: null as PlatformModelProviderConfiguration | null,
-    definition: {} as Schema.Json,
-    modelDefinition: {} as Schema.Json,
+    definition: {} as Schema.JsonObject,
+    modelDefinition: {} as Schema.JsonObject,
     model: "",
     key: "",
     authorization: null as PlatformAuthorizationSession | null,
@@ -30,13 +31,15 @@ export function Providers(props: { client: ManagementClient }) {
     output: "",
   })
 
-  const refresh = async () =>
-    set("rows", (await c.platform<{ model_providers: ModelProvider[] }>(root)).model_providers)
-
-  const path = () => root + "/" + encodeURIComponent(s.selected)
+  const refresh = async () => set("rows", await c.platform<ModelProvider[]>({ action: "provider.list" }))
+  const configurationFor = (id: string) =>
+    c.platform<PlatformModelProviderConfiguration>({ action: "provider.configuration", id })
+  const reviewed = () => ({ id: s.selected, expected_lock_version: s.configuration!.provider.lock_version })
+  const model = () => ({ ...reviewed(), model: s.model })
 
   const select = async (id: string) => {
-    const configuration = await c.platform<PlatformModelProviderConfiguration>(root + "/" + encodeURIComponent(id))
+    const configuration = await configurationFor(id)
+
     set({
       selected: id,
       configuration,
@@ -50,17 +53,11 @@ export function Providers(props: { client: ManagementClient }) {
     })
   }
 
-  const mutate = async (
-    suffix: string,
-    method: "POST" | "PUT" | "DELETE",
-    values: Record<string, Schema.Json> = {},
-  ) => {
-    const result = await c.platform(path() + suffix, method, {
-      command: { expected_lock_version: s.configuration!.provider.lock_version, ...values },
-    })
+  const mutate = async (operation: typeof NexusPlatformOperation.Type) => {
+    const result = await c.platform(operation)
 
     set("output", JSON.stringify(result, null, 2))
-    set("configuration", await c.platform<PlatformModelProviderConfiguration>(path()))
+    set("configuration", await configurationFor(s.selected))
     await refresh()
   }
 
@@ -93,7 +90,9 @@ export function Providers(props: { client: ManagementClient }) {
             <Button
               disabled={c.state.busy}
               onClick={() =>
-                void c.perform(() => mutate("/lane", "PUT", { enabled: !configuration().provider.enabled }))
+                void c.perform(() =>
+                  mutate({ action: "provider.lane", ...reviewed(), enabled: !configuration().provider.enabled }),
+                )
               }
             >
               {configuration().provider.enabled ? "Disable provider" : "Enable provider"}
@@ -102,10 +101,10 @@ export function Providers(props: { client: ManagementClient }) {
               onSubmit={(event) => {
                 event.preventDefault()
                 void c.perform(async () => {
-                  await c.platform(path() + "/api_key", "PUT", { command: { api_key: s.key } })
+                  await c.platform({ action: "provider.key.install", id: s.selected, api_key: s.key })
                   set("key", "")
                   await refresh()
-                  set("configuration", await c.platform(path()))
+                  set("configuration", await configurationFor(s.selected))
                 })
               }}
             >
@@ -126,9 +125,9 @@ export function Providers(props: { client: ManagementClient }) {
                   disabled={c.state.busy}
                   onClick={() =>
                     void c.perform(async () => {
-                      await c.platform(path() + "/api_key", "DELETE")
+                      await c.platform({ action: "provider.key.remove", id: s.selected })
                       await refresh()
-                      set("configuration", await c.platform(path()))
+                      set("configuration", await configurationFor(s.selected))
                     })
                   }
                 >
@@ -143,13 +142,10 @@ export function Providers(props: { client: ManagementClient }) {
                   void c.perform(async () =>
                     set(
                       "authorization",
-                      (
-                        await c.platform<{ authorization_session: PlatformAuthorizationSession }>(
-                          path() + "/authorization",
-                          "POST",
-                          { command: { restart: false } },
-                        )
-                      ).authorization_session,
+                      await c.platform<PlatformAuthorizationSession>({
+                        action: "provider.authorization.start",
+                        id: s.selected,
+                      }),
                     ),
                   )
                 }
@@ -160,7 +156,7 @@ export function Providers(props: { client: ManagementClient }) {
                 disabled={c.state.busy}
                 onClick={() =>
                   void c.perform(async () => {
-                    await c.platform(path() + "/authorization", "DELETE")
+                    await c.platform({ action: "provider.authorization.clear", id: s.selected })
                     set("authorization", null)
                     await refresh()
                   })
@@ -186,11 +182,11 @@ export function Providers(props: { client: ManagementClient }) {
                       void c.perform(async () => {
                         set(
                           "authorization",
-                          (
-                            await c.platform<{ authorization_session: PlatformAuthorizationSession }>(
-                              path() + "/authorization/sessions/" + encodeURIComponent(authorization().public_id),
-                            )
-                          ).authorization_session,
+                          await c.platform<PlatformAuthorizationSession>({
+                            action: "provider.authorization.session",
+                            id: s.selected,
+                            session: authorization().public_id,
+                          }),
                         )
                         await refresh()
                       })
@@ -204,13 +200,15 @@ export function Providers(props: { client: ManagementClient }) {
             <form
               onSubmit={(event) => {
                 event.preventDefault()
-                void c.perform(() => mutate("/definition", "PUT", { definition: s.definition }))
+                void c.perform(() =>
+                  mutate({ action: "provider.definition.set", ...reviewed(), definition: s.definition }),
+                )
               }}
             >
               <JsonInput
                 label="Provider definition"
                 value={s.definition}
-                change={(value) => set("definition", value)}
+                change={(value) => set("definition", Schema.decodeUnknownSync(Definition)(value))}
               />
               <div class="nexus-actions">
                 <Button type="submit" disabled={c.state.busy}>
@@ -220,7 +218,7 @@ export function Providers(props: { client: ManagementClient }) {
                   disabled={c.state.busy}
                   onClick={() =>
                     void c.perform(async () => {
-                      await mutate("/definition", "DELETE")
+                      await mutate({ action: "provider.definition.reset", ...reviewed() })
                       set("definition", s.configuration?.definition ?? {})
                     })
                   }
@@ -242,11 +240,10 @@ export function Providers(props: { client: ManagementClient }) {
                     void c.perform(async () =>
                       set(
                         "discovered",
-                        (
-                          await c.platform<{ models: PlatformDiscoveredModel[] }>(path() + "/model_discovery", "POST", {
-                            command: { expected_lock_version: configuration().provider.lock_version },
-                          })
-                        ).models,
+                        await c.platform<PlatformDiscoveredModel[]>({
+                          action: "provider.models.discover",
+                          ...reviewed(),
+                        }),
                       ),
                     )
                   }
@@ -280,7 +277,7 @@ export function Providers(props: { client: ManagementClient }) {
               onSubmit={(event) => {
                 event.preventDefault()
                 void c.perform(() =>
-                  mutate("/model_definition", "PUT", { model: s.model, definition: s.modelDefinition }),
+                  mutate({ action: "provider.model.set", ...model(), definition: s.modelDefinition }),
                 )
               }}
             >
@@ -290,7 +287,7 @@ export function Providers(props: { client: ManagementClient }) {
               <JsonInput
                 label="Model definition"
                 value={s.modelDefinition}
-                change={(value) => set("modelDefinition", value)}
+                change={(value) => set("modelDefinition", Schema.decodeUnknownSync(Definition)(value))}
               />
               <Button type="submit" disabled={c.state.busy}>
                 Save model definition
@@ -301,17 +298,17 @@ export function Providers(props: { client: ManagementClient }) {
                 <For
                   each={
                     [
-                      ["Show", "/model_visibility", { visible: true }],
-                      ["Hide", "/model_visibility", { visible: false }],
-                      ["Available", "/model_availability", { available: true }],
-                      ["Unavailable", "/model_availability", { available: false }],
+                      ["Show", { action: "provider.model.visibility", visible: true }],
+                      ["Hide", { action: "provider.model.visibility", visible: false }],
+                      ["Available", { action: "provider.model.availability", available: true }],
+                      ["Unavailable", { action: "provider.model.availability", available: false }],
                     ] as const
                   }
                 >
-                  {([label, suffix, value]) => (
+                  {([label, operation]) => (
                     <Button
                       disabled={c.state.busy}
-                      onClick={() => void c.perform(() => mutate(suffix, "PUT", { model: s.model, ...value }))}
+                      onClick={() => void c.perform(() => mutate({ ...operation, ...model() }))}
                     >
                       {label}
                     </Button>
@@ -319,13 +316,13 @@ export function Providers(props: { client: ManagementClient }) {
                 </For>
                 <Button
                   disabled={c.state.busy}
-                  onClick={() => void c.perform(() => mutate("/model_definition/reset", "POST", { model: s.model }))}
+                  onClick={() => void c.perform(() => mutate({ action: "provider.model.reset", ...model() }))}
                 >
                   Reset model
                 </Button>
                 <Button
                   disabled={c.state.busy}
-                  onClick={() => void c.perform(() => mutate("/model_definition", "DELETE", { model: s.model }))}
+                  onClick={() => void c.perform(() => mutate({ action: "provider.model.remove", ...model() }))}
                 >
                   Remove model
                 </Button>
@@ -337,7 +334,7 @@ export function Providers(props: { client: ManagementClient }) {
                 </p>
                 <Button
                   disabled={c.state.busy}
-                  onClick={() => void c.perform(() => mutate("/model_test", "POST", { model: s.model }))}
+                  onClick={() => void c.perform(() => mutate({ action: "provider.model.test", ...model() }))}
                 >
                   Send test request
                 </Button>

@@ -1,4 +1,5 @@
 import { createStore, reconcile } from "solid-js/store"
+import { Schema } from "effect"
 import { storageGet, storageRemove, storageSet } from "../runtime/persistence/storage"
 import type { TurnPage } from "@cybros/agent"
 import { readCards, textWithCards } from "../composer/comment-note"
@@ -26,6 +27,11 @@ import {
 } from "./chat"
 
 const root = "/api/7777"
+const Refusal = Schema.fromJsonString(
+  Schema.Struct({
+    error: Schema.optional(Schema.Union([Schema.String, Schema.Struct({ message: Schema.optional(Schema.String) })])),
+  }),
+)
 
 export class RequestError extends Error {
   constructor(
@@ -54,9 +60,17 @@ export async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
     })
 
-    const data = await res.json()
-    if (!res.ok) throw new RequestError(res.status, data.error || res.statusText)
-    return data as T
+    if (!res.ok) {
+      const text = await res.text()
+      const refusal = Schema.decodeUnknownOption(Refusal)(text)
+      const error = refusal._tag === "Some" ? refusal.value.error : undefined
+      const message = typeof error === "string" ? error : error?.message
+      const plain = res.headers.get("content-type")?.startsWith("text/plain") ? text : ""
+
+      throw new RequestError(res.status, message || plain || res.statusText || `HTTP ${res.status}`)
+    }
+
+    return (await res.json()) as T
   }
 
   if (body !== undefined) return send(signal)

@@ -163,6 +163,13 @@ test("management binds Human platform calls and workspace reads without exposing
       const body = await request.json()
       calls.push(body)
 
+      if (body.action === "platform.command")
+        return Response.json({
+          ok: false,
+          status: 503,
+          body: "later",
+          headers: { "content-type": "text/plain", "retry-after": "3", "set-cookie": "private" },
+        })
       if (body.operation?.action === "skills.drafts.approve") {
         return Response.json(
           { _tag: "InvalidRequestError", message: "skill_draft_changed: Refresh and review the current skill draft" },
@@ -238,6 +245,16 @@ test("management binds Human platform calls and workspace reads without exposing
     realtime: () => new RealtimeClient({ baseURL: server.url.origin, credential: "human-token" }),
   }
 
+  const unavailable = await manage(b, config, {
+    action: "platform.command",
+    principal: "human",
+    operation: { action: "deployment.get" },
+  })
+  if (!(unavailable instanceof Response)) throw new Error("Expected an upstream HTTP response")
+  expect(unavailable.status).toBe(503)
+  expect(unavailable.headers.get("retry-after")).toBe("3")
+  expect(unavailable.headers.has("set-cookie")).toBe(false)
+  expect(await unavailable.text()).toBe("later")
   await expect(
     manage(b, config, { action: "extension.call", name: "editor.auth.credential", input: {} }),
   ).rejects.toThrow("not exposed")
