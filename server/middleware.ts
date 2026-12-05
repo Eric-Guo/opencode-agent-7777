@@ -144,7 +144,15 @@ export function middleware(
       const body = req.method === "POST" ? await payload(req) : undefined
       if (route === "/terminals" && ["GET", "POST"].includes(req.method ?? ""))
         return json(res, 200, await terminal(b, body, url.searchParams.get("after") ?? undefined))
-      if (route === "/manage" && req.method === "POST") return json(res, 200, await manage(b, config, body))
+      if (route === "/manage" && req.method === "POST") {
+        const result = await manage(b, config, body)
+        if (result instanceof Response) {
+          res.writeHead(result.status, Object.fromEntries(result.headers))
+          res.end(await result.text())
+          return
+        }
+        return json(res, 200, result)
+      }
       const asset = /^\/modules\/[^/]+\/([^/]+)\/([^/]+)\/(.+)$/.exec(route)
       if (asset && req.method === "GET") {
         const file = Schema.decodeUnknownSync(Schema.Struct({ content: Schema.String, mime: Schema.String }))(

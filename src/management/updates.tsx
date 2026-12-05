@@ -7,8 +7,6 @@ import { FieldRow } from "./fields"
 import { Schema } from "effect"
 import { RequestError } from "../nexus/controller"
 
-const root = "/api/v1/admin/deployment"
-
 const Pending = Schema.Struct({
   key: Schema.NonEmptyString,
   body: Schema.Struct({
@@ -39,7 +37,7 @@ export function Updates(props: { client: ManagementClient }) {
   })
 
   const refresh = async () => {
-    const deployment = (await c.platform<{ deployment: PlatformDeploymentState }>(root)).deployment
+    const deployment = await c.platform<PlatformDeploymentState>({ action: "deployment.get" })
 
     if ((deployment.active_operation ?? deployment.last_operation)?.id !== s.operation?.id)
       set({ log: "", cursor: null })
@@ -61,7 +59,7 @@ export function Updates(props: { client: ManagementClient }) {
     set("pending", pending)
 
     const result = await c
-      .platform<{ upgrade: PlatformDeploymentUpgrade }>(root + "/upgrades", "POST", pending.body, pending.key)
+      .platform<PlatformDeploymentUpgrade>({ action: "deployment.upgrade", ...pending.body, key: pending.key })
       .catch((error: unknown) => {
         if (error instanceof RequestError && error.status >= 400 && error.status < 500) {
           savePending(storageKey, null)
@@ -71,7 +69,7 @@ export function Updates(props: { client: ManagementClient }) {
         throw error
       })
 
-    adopt(result.upgrade)
+    adopt(result)
     set({ log: "", cursor: null })
     await progress()
     await refresh()
@@ -85,15 +83,11 @@ export function Updates(props: { client: ManagementClient }) {
     reading = true
 
     try {
-      const log = (
-        await c.platform<{ log: PlatformDeploymentLog }>(
-          root +
-            "/upgrades/" +
-            encodeURIComponent(id) +
-            "/log" +
-            (s.cursor ? "?cursor=" + encodeURIComponent(s.cursor) : ""),
-        )
-      ).log
+      const log = await c.platform<PlatformDeploymentLog>({
+        action: "deployment.log",
+        id,
+        cursor: s.cursor ?? undefined,
+      })
 
       if (s.operation?.id !== id) return
       adopt(log.operation)
@@ -176,11 +170,11 @@ export function Updates(props: { client: ManagementClient }) {
                     void c.perform(async () => {
                       set(
                         "deployment",
-                        (
-                          await c.platform<{ deployment: PlatformDeploymentState }>(root + "/release_check", "POST", {
-                            release_check: { ...(s.tag ? { tag: s.tag } : {}), backup: s.backup },
-                          })
-                        ).deployment,
+                        await c.platform<PlatformDeploymentState>({
+                          action: "deployment.release.check",
+                          tag: s.tag || undefined,
+                          backup: s.backup,
+                        }),
                       )
                       set("key", crypto.randomUUID())
                     })
