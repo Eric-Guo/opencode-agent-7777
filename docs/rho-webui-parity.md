@@ -4,6 +4,27 @@ Reference: `agents/rho/rho-webui` in Cybros revision
 `432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
+The latest review covers the [management and bridge contracts](#management-and-bridge-contracts-december-6-2026).
+
+## Management and bridge contracts, December 6, 2026
+
+Reviewed Nexus UI `7e20de1753` and OpenCode `fcba1b66758` against Cybros `48eb319ee`. The [runtime review](../../nexus-runtime/PARITY.md#contract-review-december-6-2026) records the matching Rho and SDK trees, reference test commands and live cleanup.
+
+| Surface | Regression and verification |
+| --- | --- |
+| Managed packages | A lost response previously left other package cards actionable. An uncertain write now holds install and every package action until a fresh inventory read succeeds. A definite 4xx or a failed check leaves the previous usable inventory available. Accepted activation clears only its own submitted draft. Chromium verifies an omitted configuration, an explicit empty object and an edit made while activation was pending. Switching package versions also clears invalid JSON from the previous version’s editor. |
+| Providers and deployment | An empty provider catalog previously had no creation path. Add provider sends the chosen ID and a null expected lock version. Refused writes keep the draft. A padded synthetic key is trimmed on submission and an all-whitespace key sends zero writes. A pending upgrade previously needed manual intervention after a lost response. A remount now polls deployment state, preserves the original key across unrelated receipts and clears it on the matching one. The browser fixture counts one upgrade write. |
+| Conversation and terminal access | Prepared input submission, execution controls, promotion, decisions and lifecycle writes check the Human’s current authority. Reusing a valid ticket after access was revoked previously reached submission. The fixture observes HTTP 403 and zero downstream mutations after access revocation or when the installation starts requiring approval between prepare and submit. Terminal approve and signaling require writable access. Full-access Stop retains its archived or channel-owned conversation exception. Inactive workspaces refuse standalone force-stop. Tests cover read-only detail, retained Personal Desk writes and actual approval, cancel and stop counters. |
+| Bot duplication | An editable duplicate form replaces one-click creation. The user can keep an external audience or select a personal copy, edit the display name and choose a handle up to 28 characters. Chromium verifies one typed command per attempt, a draft retained on refusal, and selection of the returned Bot on success. If the user has already left Bots, completion preserves the current panel. |
+| Terminal reconnect | The original viewer read ICE configuration only once. Tests inspect actual peer constructors on replacement, verify fallback to the current projection after an empty response and check that failed or late responses create no peer. A real scratch terminal reattached after a browser reload and replayed its output on the same run and task. |
+| Telegram receipts | A retired delivery issue remains visible with its original status. The active issue alone exposes Retry. The regression originally rendered two Retry buttons. |
+
+**UI checks.** From `packages/nexus-ui`, `bun run test` passed 489 tests across 64 files. `bun run typecheck` and `bun run build` passed. Vite reported its large-chunk advisory. Using a fresh loopback `PLAYWRIGHT_PORT`, `bun run test:components --workers=2` passed all 154 Chromium tests. The standalone management spec passed all 40 tests. The seven management cases passed 70 runs with `--repeat-each=10 --workers=2`. The Telegram receipt case passed all ten repetitions. The focused server suite (`bun test ./server/conversation.test.ts ./server/management.test.ts ./server/reply.test.ts`) passed 16 tests and all 160 repetitions. The reference WebUI anchors `packages_test.js`, `nexus_test.js`, `deployment_test.js`, `seat_test.js` and `bots_test.js` passed 74 tests. The separate Rho environment terminal JavaScript file passed 16.
+
+The OpenCode root `bun run check` passed all 43 typecheck tasks with existing lint advisories. `bun run lint:changed` reported zero findings in its allowlist. The nested UI checkout is outside that allowlist and was checked with its own tools. Both Git diffs passed `diff --check`.
+
+**Live scope.** The browser used a standalone loopback viewer with browser activation enabled and a registration for the scratch source service. Its Human, Agent and workspace matched the intended private fixture. Pairing, Preset create/import, Bot duplication, an ACP handshake and terminal reconnect used the development Nexus. Provider, package and deployment write outcomes used local fixtures. The initial browser harness looked for a background navigation button while the restored terminal dialog was open. Waiting for the restored dialog produced the successful reconnect.
+
 ## Knowledge, terminal and management parity, December 5, 2026
 
 The reviewed checkout started at `ef253e536b9d`. The production viewer used a private workspace and a separate OpenCode service connected to the development Nexus server.

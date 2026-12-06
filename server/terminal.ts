@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { listTerminalRuns } from "@opencode/nexus-runtime/terminal-runs"
 import { terminalEnded } from "../src/management/terminal-stream"
-import { BridgeError, canWrite, channelOwned, readChat, type Backend } from "./nexus"
+import { BridgeError, canManage, canWrite, channelOwned, readChat, type Backend } from "./nexus"
 
 const Action = Schema.Union([
   Schema.Struct({ action: Schema.Literal("create"), runner: Schema.NonEmptyString, key: Schema.NonEmptyString }),
@@ -62,13 +62,17 @@ export async function terminal(b: Backend, value?: unknown, after?: string) {
 
   if (command.action === "read") return { ...(await task.fetch()), writable }
 
+  if (command.action === "stop") {
+    if (!(conversation ? canManage(b, conversation) : b.workspaceActive))
+      throw new BridgeError(403, "Write access is required to control this terminal.")
+
+    return conversation ? task.cancel() : run.stop(true)
+  }
+
+  if (!writable) throw new BridgeError(403, "Write access is required to control this terminal.")
   if (command.action === "approve") return task.approve()
 
-  if (command.action === "stop") return info.turn?.conversation_public_id ? task.cancel() : run.stop(true)
-
   // Nexus binds signaling to the application owner's member credential.
-  if (!writable) throw new BridgeError(403, "Write access is required to control this terminal.")
-
   return b.native.manage({
     payload: {
       action: "application.operation",
