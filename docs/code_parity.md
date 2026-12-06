@@ -116,13 +116,14 @@ parent-package edits, app-source imports or new shared exports.
 - The runtime/cache lifecycle documented in README: nine-dialog hydration, snapshot retention and receipt acknowledgement.
 - Persisted formats, inline URLs, comments, undo/redo, request routing and suggestion filtering, keys and sizing.
   Queue edits preserve the ordinary draft and update the reviewed Nexus input in place.
+  The pointer and keyboard queue controls use the native Nexus exact-set reorder operation.
   Nexus question drafts are scoped to the connection, conversation, run and task. The decision dock owns collapse
   and keyboard handling for typed fields.
 - Scroll pause/resume; source model defaults, visibility and scoped choices; review lifecycle,
   three context lines, bounded patches and 100 ms file-event coalescing.
 
 The history range displays recorded answer patches and supports follow-up line comments.
-Queue reordering, credentials, staged-only review, docking, terminal, summary panels,
+Credentials, staged-only review, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Nexus input edits keep their
 delivery mode. Public review APIs lack staged-only/end-revision diffs and GUI host contexts.
 

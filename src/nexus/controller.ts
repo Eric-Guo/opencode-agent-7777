@@ -686,11 +686,11 @@ export function createChatController(
       if (owner === version) set("loadingHistory", false)
     }
   }
-  async function command(action: string, body: unknown) {
+  async function command(action: string, body: unknown, signal?: AbortSignal) {
     if (!s.connection || !s.id || s.sending || s.accessDenied) return
     set({ sending: true, error: "" })
     try {
-      const result = await api<{ notice?: string }>(path() + "/" + action, s.connection.scope, body)
+      const result = await api<{ notice?: string }>(path() + "/" + action, s.connection.scope, body, signal)
       await refresh()
       if (result?.notice) set("error", result.notice)
       return true

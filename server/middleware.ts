@@ -25,6 +25,7 @@ import {
   conversationOptions,
   grantSite,
   ownership,
+  principalInput,
   channelOwned,
   readChat,
   resolveDecision,
@@ -461,7 +462,23 @@ export function middleware(
       } else if (action === "archive") await chat.archive()
       else if (action === "restore") await chat.unarchive()
       else if (action === "execution") await execution(b, info, body)
-      else if (action === "edit-input") {
+      else if (action === "reorder-inputs") {
+        if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to reorder queued messages.")
+        const { before, after } = body
+        if (!Array.isArray(before) || !Array.isArray(after) || before.length < 2 || before.length !== after.length)
+          throw new BridgeError(400, "Expected the original and requested queue orders.")
+        const ids = new Set(before)
+        if (
+          ids.size !== before.length ||
+          new Set(after).size !== ids.size ||
+          !after.every((id) => typeof id === "string" && id.length > 0 && ids.has(id))
+        )
+          throw new BridgeError(400, "The requested order must contain each input exactly once.")
+        const current = (await chat.inputs.list()).items.filter(principalInput)
+        if (current.length !== before.length || current.some((item, index) => item.public_id !== before[index]))
+          throw new BridgeError(409, "Waiting inputs changed. Refresh and try again.")
+        await chat.inputs.reorder(after)
+      } else if (action === "edit-input") {
         if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to edit a queued message.")
         const id = field(body.id, "input")
         if (!Number.isSafeInteger(body.version) || body.version < 0)

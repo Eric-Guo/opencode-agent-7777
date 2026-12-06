@@ -14,6 +14,7 @@ async function setupQueue(page: Page) {
     state: "pending",
   }))
   const writes: { id: string; version: number; text: string }[] = []
+  const reorders: { before: string[]; after: string[] }[] = []
   const unexpected: string[] = []
   await page.route("**/api/7777/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -40,6 +41,15 @@ async function setupQueue(page: Page) {
       item.version++
       return json({})
     }
+    if (path.endsWith("/reorder-inputs")) {
+      const body = route.request().postDataJSON()
+      reorders.push(body)
+      if (JSON.stringify(body.before) !== JSON.stringify(pending.map((item) => item.id)))
+        return route.fulfill({ status: 409, json: { error: "Waiting inputs changed. Refresh and try again." } })
+      const byId = new Map(pending.map((item) => [item.id, item]))
+      pending.splice(0, pending.length, ...body.after.map((id: string) => byId.get(id)!))
+      return json({})
+    }
     if (route.request().method() === "POST") {
       unexpected.push(path)
       return json({})
@@ -57,7 +67,7 @@ async function setupQueue(page: Page) {
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
   const edit = (text: string) => page.getByRole("button", { name: "Edit queued prompt " + text, exact: true })
   await expect(edit("First")).toBeVisible()
-  return { pending, writes, unexpected, editor, edit }
+  return { pending, writes, reorders, unexpected, editor, edit }
 }
 
 test("edits a queued message in place and restores the draft and caret", async ({ page }) => {
@@ -65,7 +75,10 @@ test("edits a queued message in place and restores the draft and caret", async (
   await editor.fill("My draft")
   await editor.press("Home")
   await editor.press("ArrowRight")
-  await page.getByText("Second", { exact: true }).click({ position: { x: 1, y: 5 } })
+  await page
+    .locator(".chat-turn")
+    .getByText("Second", { exact: true })
+    .click({ position: { x: 1, y: 5 } })
   await expect(editor).toBeFocused()
   await expect(editor).toHaveText("Second")
   await editor.press("Control+ArrowUp")
@@ -145,4 +158,81 @@ test("a stale edit keeps the proposed text and a conversation switch retires it"
   await expect(editor).toHaveText("My draft")
   expect(writes).toEqual([{ id: "0", version: 3, text: "My edit" }])
   expect(unexpected).toEqual([])
+})
+
+test("keyboard reorder keeps the input identity, handle focus and composer draft", async ({ page }) => {
+  const { editor, reorders, unexpected, edit } = await setupQueue(page)
+  const rows = page.locator('[data-component="session-queue-row"]')
+  const first = page.getByRole("button", { name: "Reorder queued prompt First" })
+  await editor.fill("Keep this draft")
+  await edit("First").click()
+  await expect(first).toHaveAttribute("tabindex", "-1")
+  await editor.press("Escape")
+  await first.focus()
+  await expect(first).toHaveAccessibleDescription(/Press Space or Enter/)
+  await first.press("Space")
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await first.press("ArrowDown")
+  await expect(page.getByText("Position 2 of 2", { exact: true })).toBeAttached()
+  await first.press("Escape")
+  expect(reorders).toEqual([])
+  await first.press("Enter")
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await first.press("ArrowDown")
+  await expect(page.getByText("Position 2 of 2", { exact: true })).toBeAttached()
+  await first.press("Space")
+  await expect(rows).toHaveText(["Second", "First"])
+  await expect(first).toBeFocused()
+  await expect(editor).toHaveText("Keep this draft")
+  expect(reorders).toEqual([{ before: ["0", "1"], after: ["1", "0"] }])
+  expect(unexpected).toEqual([])
+})
+
+test("a pointer drop refreshes a changed queue and a new gesture can retry", async ({ page }) => {
+  const { pending, reorders, unexpected } = await setupQueue(page)
+  const rows = page.locator('[data-component="session-queue-row"]')
+  const first = page.getByRole("button", { name: "Reorder queued prompt First" })
+  const drop = async () => {
+    const source = (await first.boundingBox())!
+    const target = (await rows.nth(1).boundingBox())!
+    const x = source.x + source.width / 2
+    await page.mouse.move(x, source.y + source.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x, target.y + target.height / 2, { steps: 10 })
+    await page.mouse.up()
+  }
+  // An input arrives on the server after the last visible snapshot.
+  await page.route(
+    "**/reorder-inputs",
+    async (route) => {
+      pending.push({ ...pending[1], id: "2", text: "Third", position: 2 })
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  await drop()
+  await expect(page.getByText("Waiting inputs changed. Refresh and try again.")).toBeVisible()
+  await expect(rows).toHaveText(["First", "Second", "Third"])
+  await drop()
+  await expect(rows).toHaveText(["Second", "First", "Third"])
+  expect(reorders).toEqual([
+    { before: ["0", "1"], after: ["1", "0"] },
+    { before: ["0", "1", "2"], after: ["1", "0", "2"] },
+  ])
+  expect(unexpected).toEqual([])
+})
+
+test("a queue refresh during pickup cancels the stale drop", async ({ page }) => {
+  const { pending, reorders } = await setupQueue(page)
+  const first = page.getByRole("button", { name: "Reorder queued prompt First" })
+  await first.press("Space")
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await first.press("ArrowDown")
+  await expect(page.getByText("Position 2 of 2", { exact: true })).toBeAttached()
+  pending.push({ ...pending[1], id: "2", text: "Third", position: 2 })
+  await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
+  await expect(page.getByRole("button", { name: "Reorder queued prompt Third" })).toBeVisible()
+  await first.press("Enter")
+  await expect(page.getByText("The queue changed while reordering", { exact: true })).toBeVisible()
+  expect(reorders).toEqual([])
 })
