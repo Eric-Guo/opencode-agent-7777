@@ -1,4 +1,4 @@
-import type { SessionInboxInfo } from "@opencode/client/promise"
+import type { SessionInboxInfo, SessionInboxUser, SessionPromptInput } from "@opencode/client/promise"
 import { expect, test } from "@playwright/test"
 import { setupSession } from "./session.fixture"
 
@@ -182,20 +182,26 @@ test("Send and Undo publish queue receipts while an older inbox read is in fligh
   expect(errors).toEqual([])
 })
 
-async function editableQueue(page: Parameters<typeof setupSession>[0]) {
+async function editableQueue(page: Parameters<typeof setupSession>[0], additional: SessionInboxUser["payload"][] = []) {
   const { errors } = await setupSession(page)
-  let inbox: SessionInboxInfo[] = ["First queued", "Second queued"].map((text, index) => ({
+  const payloads: SessionInboxUser["payload"][] = [{ text: "First queued" }, { text: "Second queued" }, ...additional]
+  let inbox: SessionInboxUser[] = payloads.map((payload, index) => ({
     id: `msg_${index}`,
     sessionID: "ses_0",
     type: "user",
     delivery: "queue",
-    payload: { text },
+    payload,
     time: { created: index },
   }))
   const writes: string[] = []
+  const posts: Omit<SessionPromptInput, "sessionID">[] = []
+  const reads: SessionInboxUser[][] = []
   let reject = false
   let hold: ReturnType<typeof Promise.withResolvers<void>> | undefined
-  await page.route("**/api/session/ses_0/inbox", (route) => route.fulfill({ json: { data: inbox } }))
+  await page.route("**/api/session/ses_0/inbox", (route) => {
+    reads.push(inbox.slice())
+    return route.fulfill({ json: { data: inbox } })
+  })
   await page.route("**/api/session/ses_0/inbox/*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1)
     expect(route.request().method()).toBe("DELETE")
@@ -210,28 +216,65 @@ async function editableQueue(page: Parameters<typeof setupSession>[0]) {
     }),
   )
   await page.route("**/api/session/ses_0/prompt", async (route) => {
-    const { id, delivery, resume, ...payload } = route.request().postDataJSON()
-    writes.push(`POST ${delivery} ${payload.text}`)
+    const request = route.request().postDataJSON() as Omit<SessionPromptInput, "sessionID">
+    posts.push(request)
+    const { id, delivery, resume, files, skills, agents, text, metadata } = request
+    writes.push(`POST ${delivery} ${text}`)
     if (delivery === "queue") expect(resume).toBe(false)
-    if (hold) await hold.promise
+    const held = hold
+    hold = undefined
+    if (held) await held.promise
     if (reject) {
       reject = false
       return route.fulfill({ status: 400, json: { _tag: "InvalidRequestError", message: "Fixture rejected the edit" } })
     }
-    const item = { id, sessionID: "ses_0", time: { created: Date.now() }, type: "user", payload, delivery } as const
-    inbox.push(item)
-    return route.fulfill({ json: { data: item } })
+    const stored = additional.find((original) => original.text === text)
+    if (!stored && (files?.length || skills?.length)) throw new Error("Missing stored payload for fixture prompt")
+    if (!id || !delivery) throw new Error("Missing ID or delivery on fixture prompt")
+    const receipt: SessionInboxUser = {
+      id,
+      sessionID: "ses_0",
+      time: { created: Date.now() },
+      type: "user",
+      payload: stored ?? { text, metadata, agents: agents?.slice(), files: files && [], skills: skills && [] },
+      delivery,
+    }
+    inbox.push(receipt)
+    return route.fulfill({ json: { data: receipt } })
   })
   await page.reload()
   const rows = page.locator('[data-component="session-queue-row"]')
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
-  await expect(rows).toHaveCount(2)
+  await expect(rows).toHaveCount(payloads.length)
   await expect(editor).toHaveAttribute("contenteditable", "true")
   return {
     errors,
     rows,
     editor,
     writes,
+    posts,
+    reads,
+    inbox: () => inbox,
+    append: async (text: string) => {
+      inbox = [
+        ...inbox,
+        {
+          id: "msg_added",
+          sessionID: "ses_0",
+          type: "user",
+          delivery: "queue",
+          payload: { text },
+          time: { created: 99 },
+        },
+      ]
+      await page.route(
+        "**/api/event",
+        (route) =>
+          route.fulfill({ contentType: "text/event-stream", body: 'data: {"type":"server.connected","data":{}}\n\n' }),
+        { times: 1 },
+      )
+    },
+    handle: (text: string) => rows.getByRole("button", { name: `Reorder queued prompt ${text}`, exact: true }),
     edit: (text: string) => rows.getByRole("button", { name: `Edit queued prompt ${text}`, exact: true }),
     rejectNext: () => (reject = true),
     holdNext: () => (hold = Promise.withResolvers<void>()),
@@ -314,4 +357,173 @@ test("a rejected edit stays editable and a late result cannot change the next se
   expect(writes[2]).toMatch(/^DELETE msg_/)
   await expect(editor).toHaveText("Second session draft")
   expect(errors).toEqual([])
+})
+
+const THIRD_PROMPT = {
+  text: "Third queued",
+  files: [{ name: "note.txt", mime: "text/plain", data: "aGk=", source: { type: "inline" }, description: "A note" }],
+  metadata: { opaque: { enabled: true } },
+} satisfies SessionInboxUser["payload"]
+
+function rowOrder(queue: Awaited<ReturnType<typeof editableQueue>>) {
+  return queue.rows.locator('[data-action="session-queue-edit"]')
+}
+
+test("dragging a handle persists the queue order and keeps files and the draft", async ({ page }) => {
+  const queue = await editableQueue(page, [THIRD_PROMPT])
+  await queue.editor.fill("Keep this draft")
+  const source = queue.handle("Third queued")
+  const target = queue.handle("Second queued")
+  const from = (await source.boundingBox())!
+  const to = (await target.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 10 })
+  await expect(source).toHaveAttribute("aria-pressed", "true")
+  await page.mouse.up()
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Third queued", "Second queued"])
+  await expect
+    .poll(() => queue.reads.at(-1)?.map((item) => item.payload.text))
+    .toEqual(["First queued", "Third queued", "Second queued"])
+  expect(queue.inbox().map((item) => item.payload)).toEqual([
+    { text: "First queued" },
+    THIRD_PROMPT,
+    { text: "Second queued" },
+  ])
+  expect(queue.posts).toEqual([
+    {
+      id: expect.any(String),
+      delivery: "queue",
+      resume: false,
+      text: "Third queued",
+      files: [
+        { uri: "data:text/plain;base64,aGk=", source: { type: "inline" }, name: "note.txt", description: "A note" },
+      ],
+      metadata: THIRD_PROMPT.metadata,
+    },
+    { id: expect.any(String), delivery: "queue", resume: false, text: "Second queued" },
+  ])
+  expect(queue.inbox().map((item) => item.id)).toEqual(["msg_0", ...queue.posts.map(({ id }) => id)])
+  expect(queue.writes).toEqual(["POST queue Third queued", "POST queue Second queued", "DELETE msg_2", "DELETE msg_1"])
+  await expect(queue.editor).toHaveText("Keep this draft")
+  await queue.rows.filter({ hasText: "Third queued" }).getByRole("button", { name: "Remove" }).click()
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Second queued"])
+  expect(queue.writes.at(-1)).toBe(`DELETE ${queue.posts[0].id}`)
+  expect(queue.errors).toEqual([])
+})
+
+test("a keyboard drop retains the handle through settlement and refresh", async ({ page }) => {
+  const queue = await editableQueue(page, [{ text: "Third queued" }])
+  const handle = queue.handle("Second queued")
+  const held = queue.holdNext()
+  await handle.focus()
+  const original = await handle.evaluateHandle((element) => element)
+  await expect(handle).toHaveAccessibleDescription(/Press Space or Enter/)
+  await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByText("Position 3 of 3", { exact: true })).toHaveCount(1)
+  try {
+    await page.keyboard.press("Enter")
+    await expect.poll(() => queue.posts.length).toBe(1)
+    await expect(handle).toBeFocused()
+  } finally {
+    held.resolve()
+  }
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Third queued", "Second queued"])
+  await expect
+    .poll(() => queue.reads.at(-1)?.map((item) => item.payload.text))
+    .toEqual(["First queued", "Third queued", "Second queued"])
+  await expect(handle).toBeFocused()
+  expect(await original.evaluate((element) => element === document.activeElement)).toBe(true)
+  expect(queue.writes).toEqual(["POST queue Third queued", "POST queue Second queued", "DELETE msg_2", "DELETE msg_1"])
+  expect(queue.errors).toEqual([])
+})
+
+test("sub-threshold motion, a same-position drop, and Escape make no queue writes", async ({ page }) => {
+  const queue = await editableQueue(page, [{ text: "Third queued" }])
+  const handle = queue.handle("Second queued")
+  const box = (await handle.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 3)
+  await expect(handle).toHaveAttribute("aria-pressed", "false")
+  await page.mouse.up()
+  await handle.focus()
+  await page.keyboard.press("Enter")
+  await expect(handle).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "false")
+  await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("ArrowUp")
+  await expect(page.getByText("Position 1 of 3", { exact: true })).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(handle).toHaveAttribute("aria-pressed", "false")
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Second queued", "Third queued"])
+  expect(queue.inbox().map((item) => item.id)).toEqual(["msg_0", "msg_1", "msg_2"])
+  expect(queue.writes).toEqual([])
+  expect(queue.errors).toEqual([])
+})
+
+test("refreshing the queue during a drag invalidates the captured drop", async ({ page }) => {
+  const queue = await editableQueue(page, [{ text: "Third queued" }])
+  const handle = queue.handle("Second queued")
+  await handle.focus()
+  await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("ArrowUp")
+  await expect(page.getByText("Position 1 of 3", { exact: true })).toHaveCount(1)
+  await queue.append("Newly queued")
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Second queued", "Third queued", "Newly queued"])
+  await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByText("The queue changed while reordering", { exact: true })).toBeVisible()
+  expect(queue.inbox().map((item) => item.id)).toEqual(["msg_0", "msg_1", "msg_2", "msg_added"])
+  expect(queue.writes).toEqual([])
+  expect(queue.errors).toEqual([])
+})
+
+test("a failed reorder restores the queue and permits another gesture without stealing focus", async ({ page }) => {
+  const queue = await editableQueue(page, [{ text: "Third queued" }])
+  await queue.editor.fill("Keep this draft")
+  const handle = queue.handle("Second queued")
+  await handle.focus()
+  queue.rejectNext()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByText("Position 3 of 3", { exact: true })).toHaveCount(1)
+  await page.keyboard.press("Space")
+  await expect(page.getByText("Could not reorder queued prompts", { exact: true })).toBeVisible()
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Second queued", "Third queued"])
+  await expect(handle).toBeFocused()
+  expect(queue.writes).toEqual(["POST queue Third queued"])
+
+  const held = queue.holdNext()
+  try {
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("ArrowDown")
+    await expect(page.getByText("Position 3 of 3", { exact: true })).toHaveCount(1)
+    await page.keyboard.press("Enter")
+    await expect.poll(() => queue.posts.length).toBe(2)
+    await page.keyboard.press("Tab")
+    await expect(handle).not.toBeFocused()
+    await queue.editor.focus()
+  } finally {
+    held.resolve()
+  }
+  await expect
+    .poll(() => queue.reads.at(-1)?.map((item) => item.payload.text))
+    .toEqual(["First queued", "Third queued", "Second queued"])
+  await expect(rowOrder(queue)).toHaveText(["First queued", "Third queued", "Second queued"])
+  await expect(queue.editor).toBeFocused()
+  await expect(queue.editor).toHaveText("Keep this draft")
+  expect(queue.writes).toEqual([
+    "POST queue Third queued",
+    "POST queue Third queued",
+    "POST queue Second queued",
+    "DELETE msg_2",
+    "DELETE msg_1",
+  ])
+  expect(queue.errors).toEqual([])
 })

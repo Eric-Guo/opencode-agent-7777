@@ -187,13 +187,20 @@ delivery and missing rows cannot restore it. Queue writes keep the existing tran
 a 30-second bound; confirmed boundaries and restored drafts survive stalled or failed history refreshes, whose
 shared loading state remains independently owned. Uncertain outcomes trigger existing reads, without write retries.
 The local queue machine also owns the row projection. It reads saved references, quotes and notes through the
-composer's presentation reader. The controller reconciles the projected rows by inbox ID so a refresh can update
+composer's presentation reader. The controller reconciles the projected rows so a refresh can update
 their text and counts while the reader keeps keyboard focus on the same action.
 Queued-prompt editing uses the local composer and stashes the complete prior draft for the current activation.
 The edit rebuilds mention ranges and compact cards while retaining stored files and opaque model-visible context.
 Enter replaces the queued suffix in order through public prompt admission and inbox cancellation. Mod+Enter
 steers the edited prompt after confirming the original is still queued. The driver rolls back failed admissions
 and checks delivery before restoring an edit for retry. Escape restores the prior draft.
+
+The compact queue panel supports pointer and keyboard reordering. The controller captures the session activation
+and row order at pickup. The local `session/composer/queue-edit.ts` driver uses public prompt and inbox APIs to
+replace the changed suffix. It checks the admitted payloads before withdrawing originals and reconciles
+partial failures against inbox and delivery evidence. The machine keeps the requested order visible while the
+rewrite runs. Row actions target the surviving inbox IDs after settlement.
+
 The compact Recent sessions picker owns JSON import in `home/sessions/import-session.ts`. It captures the active
 directory when the file picker opens and sends the transcript to the public client's `experimental.session.import`.
 The server validates and upgrades the messages. Importing refreshes an open session search and leaves the
@@ -377,7 +384,7 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Answer selection, custom editing, focus and collapse state stay scoped to the mounted question.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Queue reordering, credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
+Credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
 browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 
@@ -385,6 +392,15 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Queued-prompt reordering (2026-12-06). The production queue fixture exercised pointer and keyboard drops,
+cancelled and stale gestures, rejection, and focus retention. It checked the order returned by the next inbox
+read and used a replacement ID for a subsequent removal. The live 7777 session had no queued rows.
+All 787 package tests passed. Running the focused queue and request suites with Solid's browser condition
+reported 99 passing cases. Typecheck, 13 queue and language browser cases on Vite dev, and all 11 queue
+cases on the production preview passed. The standalone and shared builds included the local queue panel,
+with zero app or desktop sources across their 2,008 and 2,035 source maps respectively.
+Evidence is in `node_modules/.cache/queue-reorder/`.
 
 Composer suggestions, prompt history and title regeneration (2026-12-04). The browser fixtures checked active-option
 IDs through keyboard and catalog updates, preview and restoration of history entries, and draft preservation on

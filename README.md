@@ -769,9 +769,9 @@ The editor owns caret reveal, popup sizing and focus restoration. The attachment
 nested scroll ownership. Only the timeline keeps
 `ScrollView` for its keyboard navigation and custom thumb. No main-app source or new shared exports are required.
 
-Queued-prompt undo and editing follow the main app's `session/composer/{queue,queue-machine,queue-panel,controller}` boundaries.
-The queue machine also projects the preview and attachment count for each inbox item. The controller reconciles
-those rows by inbox ID, keeping the focused action mounted when a refresh changes its preview or adds another row.
+Queued-prompt undo, editing and reordering follow the main app's `session/composer/{queue,queue-machine,queue-panel,controller}` boundaries.
+The queue machine projects the preview and attachment count for each inbox item. The controller keeps the
+focused action with its row across inbox refreshes and maps reordered prompts to their replacement inbox IDs.
 The local implementation restores text, inline attachments, and file, agent, and skill mentions into the single
 persisted draft. Historical and queued prompt reconstruction share the package-local `composer/prompt.ts`
 boundary; the queue controller retains cancellation, draft merging, and activation guards. This shared local
@@ -790,6 +790,11 @@ edited suffix through the public client, admitting copies in order before cancel
 copies after a failed admission and verifies removals against inbox events or the transcript. A potentially
 delivered replacement retires the edit so the composer cannot send it again. Session changes retire the edit with
 its original activation.
+
+The compact queue uses the same local driver for reordering. It keeps the common prefix, admits copies of the
+changed suffix in the requested order, then withdraws originals from the tail of the previous order. A fresh
+inbox read checks for concurrent changes before the first original is withdrawn. The panel uses dnd-kit for
+pointer and keyboard sorting within the list.
 
 History actions follow `session/{revert,revert-machine}.ts`. One signal holds the local machine's immutable snapshot,
 including whether the mutation is awaiting confirmation or has committed and is refreshing history. Its 30-second
@@ -1171,7 +1176,13 @@ invalid mention ranges queued and shows an explanation.
 Click a queued prompt's text to edit it, or press **Cmd+Up** on macOS or **Ctrl+Up** elsewhere to edit the first
 queued prompt. Press **Enter** to save the edit in the same queue position, or **Cmd+Enter** or **Ctrl+Enter** to
 steer it. **Escape** restores the previous draft. Confirming a blank edit leaves the original queued. Malformed
-prompt context and a staged revert can block editing. Queue reordering remains unavailable.
+prompt context and a staged revert can block editing.
+
+To reorder queued prompts, drag a row's handle. With the handle focused, press **Space** or **Enter** to pick
+up the prompt, **Up** or **Down** to move it, then **Space** or **Enter** to drop it. **Escape** cancels the move.
+Finish or cancel an open queue edit before reordering. Reordering is available for two or more queued prompts
+when the queue contains only user prompts and there is no staged revert. If another client or the running agent
+changes the queue during a move, check the refreshed order before trying again.
 
 ## Agent Welcome Content
 
