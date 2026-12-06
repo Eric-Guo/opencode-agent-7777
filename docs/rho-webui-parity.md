@@ -4,7 +4,20 @@ Reference: `agents/rho/rho-webui` in Cybros revision
 `432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
-The latest review covers the [management and bridge contracts](#management-and-bridge-contracts-december-6-2026).
+The latest review covers the [queue and workbench audit](#queue-and-workbench-audit-december-6-2026).
+
+## Queue and workbench audit, December 6, 2026
+
+Nexus UI `f36823d4c9d3` and OpenCode `f13f2b0d2f06` were compared with Cybros `48eb319ee249`. Its Rho WebUI and SDK trees match the reference pin `432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reviewed UI behavior aligned. Queue editing and reordering are native additions to the Rho workbench. The [runtime audit](../../nexus-runtime/PARITY.md#swarm-parity-audit-december-6-2026) covers the other twelve assignments, SDK comparison and live cleanup.
+
+| Surface | Observed contract |
+| --- | --- |
+| Queue and authority | The composer queue in `src/session/composer/queue-panel.tsx` sends the reviewed order through `server/middleware.ts` and `server/nexus.ts`. The Nexus service's `Conversations::Inputs::Reorder#locked_reorder` validates the candidate set, including eligible bound steers. The bridge and Chromium fixtures cover retained IDs, a changed order, a pick-up during a drag and an intervening loss of write access. The draft survives a refused edit. Losing access prevents a pending edit or drop from sending a mutation. |
+| Workbench and conversation | Chromium coverage exercised Personal Desk, Inbox, Routines, Channels & Peers and Knowledge, plus history, composer, decisions, output/review, schedules, memory, and terminal recovery. Management coverage included Bots, Presets, packages/plugins, providers and deployment. Provider and deployment actions ran through fixtures. |
+
+From the UI Git root, `bun run test` passed 490 tests. `bun run typecheck` and `bun run build` passed with a Vite chunk-size advisory during the build. On a fresh fixture port from this checkout, `PLAYWRIGHT_PORT="$ui_port" bun run test:components --workers=2` passed all 157 Chromium cases. Focused coverage included 17 server tests and 56 Chromium cases. The six queue cases passed at both 390 px and 1360 px. Revoking access during editing or pickup was also repeated three times at each width.
+
+On the development Nexus, a disposable Human scheduled two inputs in a private conversation. The UI bridge edited one and reordered both, retaining their original IDs. Submitting the previous order returned HTTP 409. On reload, the production viewer displayed “Second scheduled review” before “Edited scheduled review” in Chromium at both 390 px and 1380 px.
 
 ## Management and bridge contracts, December 6, 2026
 
