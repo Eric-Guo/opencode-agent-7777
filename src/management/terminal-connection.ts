@@ -2,12 +2,20 @@ import { Schema } from "effect"
 import type { TaskRealtime } from "@cybros/agent"
 import { TerminalStream } from "./terminal-stream"
 
+const IceServer = Schema.decodeUnknownOption(
+  Schema.Struct({
+    urls: Schema.Union([Schema.NonEmptyString, Schema.NonEmptyArray(Schema.NonEmptyString)]),
+    username: Schema.optional(Schema.String),
+    credential: Schema.optional(Schema.String),
+  }),
+)
+
 type Call = <T>(action: "realtime" | "answer", input?: { connection_id: string; sdp: string }) => Promise<T>
 
 export function terminalConnection(options: {
   call: Call
   signal: AbortSignal
-  iceServers?: RTCIceServer[]
+  iceServers(): Promise<RTCIceServer[]>
   output(data: Uint8Array): Promise<void>
   gap(bytes: number): void
   status(value: string): void
@@ -76,7 +84,23 @@ export function terminalConnection(options: {
 
   async function attach(projection: TaskRealtime) {
     detach()
-    const current = (peer = new RTCPeerConnection({ iceServers: options.iceServers ?? [] }))
+    const hostServers = await options.iceServers()
+
+    if (closed || options.signal.aborted) return
+    const iceServers = hostServers.length
+      ? hostServers
+      : (projection.ice_servers ?? []).flatMap((entry) => {
+          const decoded = IceServer(entry)
+          if (decoded._tag === "None") return []
+
+          return [
+            {
+              ...decoded.value,
+              urls: typeof decoded.value.urls === "string" ? decoded.value.urls : [...decoded.value.urls],
+            },
+          ]
+        })
+    const current = (peer = new RTCPeerConnection({ iceServers }))
     connectionID = projection.connection_id
     const terminal = (data = current.createDataChannel("terminal", { negotiated: true, id: 0, ordered: true }))
     terminal.binaryType = "arraybuffer"
@@ -232,6 +256,7 @@ export function terminalConnection(options: {
           await attach(projection)
         }
       } catch (error) {
+        if (closed || options.signal.aborted) return
         detach()
         options.status(error instanceof Error ? error.message : String(error))
       } finally {
@@ -240,7 +265,7 @@ export function terminalConnection(options: {
       }
     }
 
-    schedule(() => void tick(), 250)
+    if (!closed && !options.signal.aborted) schedule(() => void tick(), 250)
   }
 
   options.status("Connecting")
