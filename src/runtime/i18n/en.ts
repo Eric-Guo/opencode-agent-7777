@@ -176,6 +176,13 @@ export const dict = {
   "session.queue.editUnavailable": "This queued prompt is unavailable for editing",
   "session.queue.editReverted": "Resolve the staged revert before editing a queued prompt",
   "session.queue.editChanged": "The queue changed while saving this edit",
+  "session.queue.reorder": "Reorder queued prompt {{prompt}}",
+  "session.queue.reorderInstructions": "Press Space or Enter to pick up or drop. Use the Up and Down arrow keys to move. Press Escape to cancel.",
+  "session.queue.reorderPosition": "Position {{position}} of {{count}}",
+  "session.queue.reorderCanceled": "Reordering canceled",
+  "session.queue.reorderChanged": "The queue changed while reordering",
+  "session.queue.reorderFailed": "Could not reorder queued prompts",
+  "session.queue.reorderUncertain": "Could not confirm the final queue order",
   "session.queue.attachments.one": "{{count}} attachment",
   "session.queue.attachments.other": "{{count}} attachments",
 

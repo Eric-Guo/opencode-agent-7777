@@ -170,6 +170,13 @@ export const dict = {
   "session.queue.remove": "移除",
   "session.queue.undo": "撤销",
   "session.queue.undoUnavailable": "此待发送消息包含无法还原到输入框的上下文",
+  "session.queue.reorder": "调整待发送消息“{{prompt}}”的顺序",
+  "session.queue.reorderInstructions": "按空格键或回车键拿起或放下。按上、下方向键移动。按 Esc 键取消。",
+  "session.queue.reorderPosition": "第 {{position}} 项，共 {{count}} 项",
+  "session.queue.reorderCanceled": "已取消调整顺序",
+  "session.queue.reorderChanged": "调整顺序时，待发送队列发生了变化",
+  "session.queue.reorderFailed": "无法调整待发送消息的顺序",
+  "session.queue.reorderUncertain": "无法确认待发送消息的最终顺序",
   "session.queue.attachments.one": "{{count}} 个附件",
   "session.queue.attachments.other": "{{count}} 个附件",
 
