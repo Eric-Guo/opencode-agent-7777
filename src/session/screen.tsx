@@ -32,6 +32,7 @@ import { createSessionTimelineInteraction } from "./timeline/interaction"
 import { createSessionExporter } from "./commands/export-session"
 import { useMessagePicker } from "./commands/message-picker"
 import { BrowserPane, createSessionBrowser } from "./browser/pane"
+import { SessionQueuePanel } from "./composer/queue-panel"
 import { createQueueEdit } from "./composer/queue-edit"
 
 export default function SessionPage() {
@@ -302,6 +303,7 @@ export default function SessionPage() {
             }}
           </Show>
           <Show when={queue.error()}>{(message) => <ErrorBanner error={message()} />}</Show>
+          <SessionQueuePanel chat={chat} editing={!!queue.edit()} edit={queue.start} />
           <ComposerEditor
             controller={editor}
             disabled={
