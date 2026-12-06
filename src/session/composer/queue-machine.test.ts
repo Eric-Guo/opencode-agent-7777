@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test"
-import { createQueueState, queuedPromptRows, transitionQueue, type QueueEdit, type QueuedPrompt } from "./queue-machine"
+import {
+  createQueueState,
+  isQueueReorder,
+  projectQueueRows,
+  queuedPromptRows,
+  selectQueueBusy,
+  selectQueueUndoing,
+  transitionQueue,
+  type QueueEdit,
+  type QueuedPrompt,
+} from "./queue-machine"
 
 test("queue previews count files and presentation cards and retain legacy display text", () => {
   const queued = (id: string, payload: QueuedPrompt["payload"]): QueuedPrompt => ({
@@ -30,9 +40,9 @@ test("queue previews count files and presentation cards and retain legacy displa
     queued("empty", { text: "Full prompt", metadata: { displayText: "", comments: [] } }),
   ])
   expect(rows).toEqual([
-    { id: "mixed", text: "Review these", attachments: 5 },
-    { id: "legacy", text: "Older preview", attachments: 0 },
-    { id: "empty", text: "Full prompt", attachments: 0 },
+    { id: "mixed", key: "mixed", text: "Review these", attachments: 5 },
+    { id: "legacy", key: "legacy", text: "Older preview", attachments: 0 },
+    { id: "empty", key: "empty", text: "Full prompt", attachments: 0 },
   ])
 })
 
@@ -61,6 +71,81 @@ test("a retired attempt cannot settle a new operation, and disposal rejects requ
   expect(transitionQueue(second, { type: "succeeded", attempt: 1 }).state).toBe(second)
   const disposed = transitionQueue(second, { type: "disposed" }).state
   expect(transitionQueue(disposed, event)).toEqual({ state: { status: "disposed" }, effects: [] })
+})
+
+test("reorder claims the idle machine and settles only on its own result", () => {
+  const initial = createQueueState()
+  const request = { type: "reorder.requested" } as const
+  const running = transitionQueue(initial, request).state
+  expect(running).toEqual({ status: "reordering", attempt: 1 })
+  expect(selectQueueBusy(running)).toBe(true)
+  expect(selectQueueUndoing(running)).toBe(false)
+  expect(transitionQueue(running, request).state).toBe(running)
+  expect(transitionQueue(running, { type: "cancelled", attempt: 1 }).state).toBe(running)
+  expect(transitionQueue(running, { type: "succeeded", attempt: 1 }).state).toBe(running)
+  expect(transitionQueue(running, { type: "reorder.failed", attempt: 0, error: "old" }).state).toBe(running)
+  const failure = { type: "reorder.failed", attempt: 1, error: "conflict" } as const
+  expect(transitionQueue(running, failure)).toEqual({
+    state: { status: "idle", attempt: 1 },
+    effects: [{ type: "failed", error: "conflict" }, { type: "refresh" }],
+  })
+  const reset = transitionQueue(running, { type: "reset" }).state
+  const next = transitionQueue(reset, request).state
+  expect(transitionQueue(next, failure).state).toBe(next)
+  expect(transitionQueue(next, { type: "reorder.succeeded", attempt: 2 })).toEqual({
+    state: { status: "idle", attempt: 2 },
+    effects: [{ type: "refresh" }],
+  })
+  expect(transitionQueue(running, { type: "disposed" })).toEqual({ state: { status: "disposed" }, effects: [] })
+  expect(initial).toEqual({ status: "idle", attempt: 0 })
+})
+
+test("reorder requires a different, exact permutation", () => {
+  expect(isQueueReorder(["a", "b", "c"], ["a", "c", "b"])).toBe(true)
+  for (const after of [
+    ["a", "b", "c"],
+    ["a", "c"],
+    ["a", "c", "c"],
+    ["a", "c", "new"],
+    ["a", "b", "c", "d"],
+  ]) {
+    expect(isQueueReorder(["a", "b", "c"], after)).toBe(false)
+  }
+})
+
+test("reorder keeps one logical row per pair and includes unrelated arrivals and observed terminal changes", () => {
+  const row = (id: string) => ({ id, key: id, text: id, attachments: 0 })
+  const after = ["a", "d", "b", "c"]
+  const moved = new Map([
+    ["d", "D"],
+    ["b", "B"],
+    ["c", "C"],
+  ])
+  const entries = [row("a"), row("b"), row("d"), row("B"), row("D"), row("new")]
+  expect(projectQueueRows(entries, new Map(), { after, moved, confirmed: false })).toEqual([
+    row("a"),
+    row("d"),
+    row("b"),
+    row("new"),
+  ])
+  const retired = entries.filter((row) => row.id !== "d")
+  expect(projectQueueRows(retired, new Map(), { after, moved, confirmed: false })).toEqual([
+    row("a"),
+    { ...row("D"), key: "d" },
+    row("b"),
+    row("new"),
+  ])
+  expect(
+    projectQueueRows(
+      entries,
+      new Map([
+        ["B", "b"],
+        ["D", "d"],
+      ]),
+      { after, moved, confirmed: true },
+    ),
+  ).toEqual([row("a"), { ...row("D"), key: "d" }, { ...row("B"), key: "b" }, row("new")])
+  expect(projectQueueRows(entries, new Map())).toEqual([row("a"), row("b"), row("d"), row("B"), row("D"), row("new")])
 })
 
 test("only an uncommitted edit can return to the editor after a failed save", () => {

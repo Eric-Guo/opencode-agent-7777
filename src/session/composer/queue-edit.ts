@@ -11,7 +11,7 @@ import { copyQueuedPrompt } from "@/composer/queued-prompt"
 import { translateSync } from "@/runtime/i18n/language"
 import { bounded } from "@/runtime/server/operation"
 import type { captureSessionOwnership } from "@/session/session-ownership"
-import type { QueuedPrompt } from "./queue-machine"
+import { isQueueReorder, type QueuedPrompt } from "./queue-machine"
 
 type Owner = NonNullable<ReturnType<typeof captureSessionOwnership>>
 type Request = Pick<SessionPromptInput, "text" | "files" | "agents" | "skills" | "metadata">
@@ -269,16 +269,8 @@ export async function reorderQueuedPrompts(input: {
   onMapped: (moved: ReadonlyMap<string, string>) => void
 }): Promise<void> {
   const { owner, before, after, check, onMapped } = input
+  if (!isQueueReorder(before, after)) throw new QueueReorderError("changed")
   const prefix = before.findIndex((id, index) => after[index] !== id)
-  const ids = new Set(before)
-  if (
-    prefix < 0 ||
-    ids.size !== before.length ||
-    new Set(after).size !== ids.size ||
-    after.length !== ids.size ||
-    after.some((id) => !ids.has(id))
-  )
-    throw new QueueReorderError("changed")
 
   const {
     pending,

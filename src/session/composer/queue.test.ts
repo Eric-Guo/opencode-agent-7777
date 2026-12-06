@@ -4,6 +4,7 @@ import { createComputed, createRoot } from "solid-js"
 import { Skill } from "@opencode/schema/skill"
 import { Schema } from "effect"
 import { currentRuntime, setSessionClient, setState, state } from "@/runtime/server/session-store-compact"
+import { readRetry } from "@/runtime/server/read-errors"
 import { createPromptState, type PromptDraft } from "@/composer/state"
 import { buildPromptRequest } from "@/composer/request"
 import { SessionMessage } from "@opencode/schema/session-message"
@@ -66,7 +67,7 @@ browserSuite(import.meta.path, () => {
     working = true
     expect(queue.alternate()).toBe("queue")
     expect(queue.count()).toBe(1)
-    expect(queue.rows()).toEqual([{ id: "queued", text: "later", attachments: 0 }])
+    expect(queue.rows()).toEqual([{ id: "queued", key: "queued", text: "later", attachments: 0 }])
     setState("session", { id: "other", location: { directory: "/repo" } } as SessionInfo)
     expect(queue.rows()).toEqual([])
   })
@@ -138,12 +139,16 @@ browserSuite(import.meta.path, () => {
 
   const target = { sessionID: "session", messageID: "queued" }
   const steer = (): QueuedPrompt => ({ ...item(), delivery: "steer" })
-  function inboxEvent(type: "delivered" | "cancelled" | "delivery.changed", delivery?: "queue" | "steer") {
+  function inboxEvent(
+    type: "delivered" | "cancelled" | "delivery.changed",
+    delivery?: "queue" | "steer",
+    inboxID = target.messageID,
+  ) {
     currentRuntime()!.apply({
       id: "evt_inbox",
       created: 2,
       type: `session.inbox.${type}`,
-      data: { sessionID: target.sessionID, inboxID: target.messageID, delivery },
+      data: { sessionID: target.sessionID, inboxID, delivery },
       location: { directory: "/repo" },
       durable: { aggregateID: target.sessionID, seq: 1, version: 1 },
     } as OpenCodeEvent)
@@ -702,10 +707,17 @@ browserSuite(import.meta.path, () => {
   const prefix = () => ({ ...item(), id: "msg_prefix", time: { created: 0 }, payload: { text: "prefix" } })
 
   function editServer(options?: {
-    beforePost?: (item: QueuedPrompt, inbox: QueuedPrompt[], delivered: Map<string, QueuedPrompt>) => Response | void
-    beforeCancel?: (id: string) => Response | void
+    beforePost?: (
+      item: QueuedPrompt,
+      inbox: QueuedPrompt[],
+      delivered: Map<string, QueuedPrompt>,
+    ) => Response | void | Promise<Response | void>
+    beforeCancel?: (id: string) => Response | void | Promise<Response | void>
+    beforeList?: (count: number, inbox: QueuedPrompt[]) => Response | void | Promise<Response | void>
+    initial?: QueuedPrompt[]
   }) {
-    let inbox = [prefix(), item(), neighbor()]
+    let inbox = options?.initial ?? [prefix(), item(), neighbor()]
+    let lists = 0
     const delivered = new Map<string, QueuedPrompt>()
     const posts: { id: string; text: string; delivery: string; resume?: boolean }[] = []
     const cancellations: string[] = []
@@ -721,14 +733,14 @@ browserSuite(import.meta.path, () => {
             const { id, delivery, resume, ...payload } = await request.json()
             posts.push({ id, delivery, resume, text: payload.text })
             const copy = { ...item(), id, delivery, payload }
-            const result = options?.beforePost?.(copy, inbox, delivered)
+            const result = await options?.beforePost?.(copy, inbox, delivered)
             if (result) return result
             if (!delivered.has(id)) inbox.push(copy)
             return Response.json({ data: copy })
           }
           if (request.method === "DELETE") {
             cancellations.push(id)
-            const result = options?.beforeCancel?.(id)
+            const result = await options?.beforeCancel?.(id)
             if (result) return result
             inbox = inbox.filter((item) => item.id !== id)
             return new Response(null, { status: 204 })
@@ -738,7 +750,10 @@ browserSuite(import.meta.path, () => {
             inbox = inbox.map((item) => (item.id === id ? { ...item, delivery: "steer" } : item))
             return new Response(null, { status: 204 })
           }
-          if (path.endsWith("/inbox")) return Response.json({ data: inbox })
+          if (path.endsWith("/inbox")) {
+            lists++
+            return (await options?.beforeList?.(lists, inbox)) ?? Response.json({ data: inbox })
+          }
           if (path.endsWith("/message")) return Response.json({ data: [], cursor: {} })
           if (delivered.has(id)) return Response.json({ data: delivered.get(id)!.payload })
           return Response.json({ _tag: "MessageNotFoundError", message: "Missing" }, { status: 404 })
@@ -748,6 +763,204 @@ browserSuite(import.meta.path, () => {
     currentRuntime()!.updatePending(() => inbox)
     return { posts, cancellations, steered, inbox: () => inbox }
   }
+
+  test("invalid, stale and disabled reorder gestures issue no writes", async () => {
+    const server = editServer()
+    const draft = createPromptState({
+      prompt: "prior",
+      attachments: [],
+      retry: { id: SessionMessage.ID.make("msg_retry"), fingerprint: "prior" },
+    })
+    const focus: number[] = []
+    let disabled = false
+    draft.store[1]("cursor", 2)
+    const queue = makeQueue({ draft, disabled: () => disabled, restoreFocus: (cursor) => focus.push(cursor) })
+    const target = ["msg_prefix", "msg_next", "queued"]
+    for (const ids of [
+      ["msg_prefix", "queued", "msg_next"],
+      ["msg_prefix", "queued", "queued"],
+      ["queued"],
+      ["msg_prefix", "queued", "unknown"],
+    ])
+      await queue.beginReorder()!.reorder(ids)
+
+    const disabledDrop = queue.beginReorder()!
+    disabled = true
+    expect(queue.beginReorder()).toBeUndefined()
+    await disabledDrop.reorder(target)
+    disabled = false
+
+    const revertedDrop = queue.beginReorder()!
+    setState("session", "revert", { messageID: "msg_revert" })
+    expect(queue.canReorder()).toBe(false)
+    await revertedDrop.reorder(target)
+    setState("session", "revert", undefined)
+
+    const editDrop = queue.beginReorder()!
+    queue.edit("queued")
+    draft.set("unsaved edit")
+    expect(queue.beginReorder()).toBeUndefined()
+    await editDrop.reorder(target)
+    expect(draft.current()).toBe("unsaved edit")
+    expect(queue.editing()).toBe("queued")
+    queue.cancelEdit()
+    expect(draft.current()).toBe("prior")
+    expect(draft.store[0].cursor).toBe(2)
+    expect(draft.store[0].retry).toEqual({ id: SessionMessage.ID.make("msg_retry"), fingerprint: "prior" })
+    expect(focus).toEqual([5, 2])
+
+    const runtime = currentRuntime()!
+    runtime.updatePending((items) => [
+      ...items,
+      { ...item(), id: SessionMessage.ID.make("msg_compact"), type: "compaction", payload: {} },
+    ])
+    expect(queue.canReorder()).toBe(false)
+    runtime.updatePending((items) => items.filter((item) => item.type !== "compaction"))
+
+    const old = queue.beginReorder()!
+    setState("session", "id", "other")
+    setState("session", "id", "session")
+    await old.reorder(target)
+    expect(server.posts).toEqual([])
+
+    const previousActivation = queue.beginReorder()!
+    setSessionClient(runtime.api)
+    await currentRuntime()!.refreshMessages()
+    await previousActivation.reorder(target)
+    expect(server.posts).toEqual([])
+
+    const stale = queue.beginReorder()!
+    currentRuntime()!.updatePending((items) => [...items, { ...item(), id: SessionMessage.ID.make("msg_new") }])
+    await stale.reorder(target)
+    expect(state.error).toContain("queue changed")
+    expect(server.posts).toEqual([])
+    expect(server.cancellations).toEqual([])
+  })
+
+  test.each([true, false])("keeps logical controls through mixed receipts (refresh succeeds: %s)", async (succeeds) => {
+    const admission = Promise.withResolvers<void>()
+    const echoed = Promise.withResolvers<void>()
+    const cancellation = Promise.withResolvers<void>()
+    const refreshed = Promise.withResolvers<void>()
+    const last = { ...item(), id: "msg_last", payload: { text: "last" } }
+    const extra = { ...item(), id: "msg_extra", payload: { text: "extra" } }
+    const server = editServer({
+      initial: [prefix(), item(), neighbor(), last],
+      async beforePost(copy) {
+        if (copy.payload.text !== "later") return
+        currentRuntime()!.apply({
+          id: "evt_reordered_copy",
+          created: copy.time.created,
+          type: "session.inbox.enqueued",
+          data: { sessionID: copy.sessionID, inboxID: copy.id, item: copy },
+          location: { directory: "/repo" },
+          durable: { aggregateID: copy.sessionID, seq: 1, version: 1 },
+        } as OpenCodeEvent)
+        echoed.resolve()
+        await admission.promise
+      },
+      beforeCancel(id) {
+        if (id !== last.id) return
+        inboxEvent("cancelled", undefined, last.id)
+        cancellation.resolve()
+      },
+      async beforeList(count, inbox) {
+        if (count !== 4) return
+        await refreshed.promise
+        return succeeds
+          ? Response.json({ data: [...inbox, extra] })
+          : new Response("Inbox unavailable", { status: 503 })
+      },
+    })
+    await currentRuntime()!.refreshMessages()
+    const queue = makeQueue()
+    const original = queue.rows().find((row) => row.id === "queued")!
+    const originalLast = queue.rows().find((row) => row.id === last.id)!
+    const pending = queue.beginReorder()!.reorder(["msg_prefix", "msg_last", "queued", "msg_next"])
+    expect(queue.busy()).toBe(true)
+    expect(queue.saving()).toBe(false)
+    expect(queue.undoing()).toBe(false)
+    expect(queue.beginReorder()).toBeUndefined()
+    await Promise.race([
+      echoed.promise,
+      pending.then(() => {
+        throw new Error(state.error || "Reorder settled before admission")
+      }),
+    ])
+    expect(queue.rows().map((row) => row.text)).toEqual(["prefix", "last", "later", "next"])
+    expect(queue.rows()[2]).toBe(original)
+    await queue.remove("queued")
+    expect(server.cancellations).toEqual([])
+    admission.resolve()
+    await Promise.race([
+      cancellation.promise,
+      pending.then(() => {
+        throw new Error(state.error || "Reorder settled before cancellation")
+      }),
+    ])
+    // The original cancellation can precede its copy's SSE event.
+    expect(queue.rows()[1]).toBe(originalLast)
+    expect(originalLast.id).toBe(server.posts[0]!.id)
+    expect(state.sessionPending.some((row) => row.id === last.id)).toBe(false)
+    await pending
+    const copies = server.posts.map(({ id }) => id)
+    expect(server.cancellations).toEqual(["msg_last", "msg_next", "queued"])
+    expect(server.inbox().map((row) => row.id)).toEqual(["msg_prefix", ...copies])
+    expect(state.sessionPending.map((row) => row.id)).toEqual(["msg_prefix", copies[1], copies[0], copies[2]])
+    expect(queue.rows().map((row) => row.id)).toEqual(["msg_prefix", ...copies])
+    expect(queue.rows()[2]).toBe(original)
+    expect(queue.busy()).toBe(false)
+    refreshed.resolve()
+    await Bun.sleep(0)
+    const authoritative = succeeds
+      ? ["msg_prefix", ...copies, "msg_extra"]
+      : ["msg_prefix", copies[1], copies[0], copies[2]]
+    expect(state.sessionPending.map((row) => row.id)).toEqual(authoritative)
+    expect(queue.rows().map((row) => row.id)).toEqual(authoritative)
+    expect(queue.rows().find((row) => row.id === copies[1])).toBe(original)
+    expect(state.error).toBe(succeeds ? "" : "UnexpectedStatus: 503")
+    expect(!!readRetry()).toBe(!succeeds)
+    await queue.steer(original.id)
+    expect(server.steered).toEqual([copies[1]])
+  })
+
+  test.each(["admission", "commit"] as const)(
+    "retires the view during reorder %s and lets origin cleanup settle",
+    async (phase) => {
+      const reached = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const server = editServer({
+        async beforePost(copy) {
+          if (phase !== "admission" || copy.payload.text !== "next") return
+          reached.resolve()
+          await resume.promise
+        },
+        async beforeCancel(id) {
+          if (phase !== "commit" || id !== "msg_next") return
+          reached.resolve()
+          await resume.promise
+        },
+      })
+      await currentRuntime()!.refreshMessages()
+      const queue = makeQueue()
+      const pending = queue.beginReorder()!.reorder(["msg_prefix", "msg_next", "queued"])
+      await reached.promise
+      disposers.at(-1)!()
+      setState("error", "current error")
+      resume.resolve()
+      await pending
+      expect(queue.busy()).toBe(false)
+      expect(state.error).toBe("current error")
+      await currentRuntime()!.refreshMessages()
+      expect(state.sessionPending.map((row) => row.id)).toEqual(server.inbox().map((row) => row.id))
+      expect(server.inbox().map((row) => row.id)).toEqual(
+        phase === "admission" ? ["msg_prefix", "queued", "msg_next"] : ["msg_prefix", "queued", server.posts[0]!.id],
+      )
+      expect(server.cancellations).toEqual(
+        phase === "admission" ? [server.posts[0]!.id] : ["msg_next", server.posts[1]!.id],
+      )
+    },
+  )
 
   test("switching edit rows preserves the original attachment, reference, card, retry, and cursor", () => {
     editServer()

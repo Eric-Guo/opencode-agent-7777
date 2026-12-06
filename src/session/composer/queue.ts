@@ -13,7 +13,10 @@ import { captureSessionOwnership } from "@/session/session-ownership"
 import { readableError } from "@/shell/errors/readable"
 import {
   createQueueState,
+  isQueueReorder,
+  projectQueueRows,
   queuedPromptRows,
+  sameQueueOrder,
   selectQueueBusy,
   selectQueueEditing,
   selectQueueUndoing,
@@ -21,9 +24,10 @@ import {
   type QueuedPrompt,
   type QueueEvent,
   type QueueOperation,
+  type QueueProjection,
   type QueueRow,
 } from "./queue-machine"
-import { replaceQueuedPrompt } from "./queue-edit"
+import { QueueReorderError, reorderQueuedPrompts, replaceQueuedPrompt } from "./queue-edit"
 
 export { queuedPromptRows, queuedPromptText, type QueuedPrompt } from "./queue-machine"
 export { queuedPromptUndoDraft }
@@ -36,6 +40,9 @@ export function createSessionQueue(input: {
   behavior?: Accessor<ComposerDelivery>
 }) {
   const [mutation, setMutation] = createSignal(createQueueState())
+  const [projection, setProjection] = createSignal<QueueProjection>()
+  const [keys, setKeys] = createSignal<ReadonlyMap<string, string>>(new Map())
+  let activation = 0
   let finish: VoidFunction | undefined
   const dispatch = (event: QueueEvent, active?: NonNullable<ReturnType<typeof captureSessionOwnership>>) => {
     if (active && !active.current()) return false
@@ -53,8 +60,12 @@ export function createSessionQueue(input: {
       if (!active?.current()) return
       if (untrack(mutation) !== next.state) return
       for (const effect of next.effects) {
-        if (effect.type === "failed") setState("error", readableError(effect.error))
-        if (effect.type === "refresh") active.runtime.schedule(0)
+        if (effect.type === "failed")
+          setState(
+            "error",
+            effect.error instanceof QueueReorderError ? effect.error.message : readableError(effect.error),
+          )
+        if (effect.type === "refresh" && previous.status !== "reordering") active.runtime.schedule(0)
         if (effect.type === "draft.load") {
           input.draft.restore(effect.draft, { temporary: true })
           focus = effect.draft.prompt.length
@@ -97,20 +108,144 @@ export function createSessionQueue(input: {
     if (focus !== undefined && active?.current() && untrack(mutation) === next.state) input.restoreFocus(focus)
     return true
   }
-  createComputed(on([currentRuntime, () => state.session?.id], () => dispatch({ type: "reset" }), { defer: true }))
-  onCleanup(() => dispatch({ type: "disposed" }, captureSessionOwnership()))
-  const [rows, setRows] = createStore<QueueRow[]>([])
-  const queued = createMemo(() =>
-    state.sessionPending.filter(
-      (item): item is QueuedPrompt =>
-        item.sessionID === state.session?.id && item.type === "user" && item.delivery === "queue",
+  const retireProjection = () => {
+    activation++
+    setProjection(undefined)
+    setKeys(new Map())
+  }
+  createComputed(
+    on(
+      [currentRuntime, () => state.session?.id],
+      () => {
+        retireProjection()
+        dispatch({ type: "reset" })
+      },
+      { defer: true },
     ),
   )
+  onCleanup(() => {
+    retireProjection()
+    dispatch({ type: "disposed" }, captureSessionOwnership())
+  })
+  const [rows, setRows] = createStore<QueueRow[]>([])
+  const pendingQueue = createMemo(() =>
+    state.sessionPending.filter((item) => item.sessionID === state.session?.id && item.delivery === "queue"),
+  )
+  const queued = createMemo(() => pendingQueue().filter((item): item is QueuedPrompt => item.type === "user"))
   createComputed(() => {
+    const optimistic = projection()
+    const mapping = keys()
+    const projected = projectQueueRows(queuedPromptRows(queued()), mapping, optimistic)
     // Keep each surviving row's proxy so Solid's For retains its focused controls across inbox reads.
-    setRows(reconcile(queuedPromptRows(queued()), { key: "id" }))
+    setRows(reconcile(projected, { key: "key" }))
+    if (!optimistic && mapping.size) {
+      const live = new Set(projected.map((row) => row.id))
+      const retained = new Map([...mapping].filter(([id]) => live.has(id)))
+      if (retained.size !== mapping.size) setKeys(retained)
+    }
   })
   const busy = () => input.disabled() || selectQueueBusy(mutation())
+  const reorderEnabled = () => !input.disabled() && !state.session?.revert
+  const canReorder = () => {
+    const items = pendingQueue()
+    return (
+      reorderEnabled() &&
+      mutation().status === "idle" &&
+      rows.length >= 2 &&
+      items.every((item) => item.type === "user")
+    )
+  }
+  const beginReorder = () => {
+    if (!canReorder()) return
+    const owner = captureSessionOwnership()
+    if (!owner) return
+    const origin = activation
+    const gestureState = untrack(mutation)
+    const before = Object.freeze(rows.map((row) => row.id))
+    const ownsView = () => origin === activation && owner.current()
+    let dropped = false
+    return {
+      before,
+      async reorder(after: readonly string[]) {
+        if (dropped) return
+        dropped = true
+        if (!isQueueReorder(before, after) || !ownsView() || gestureState !== untrack(mutation) || !canReorder()) return
+        if (
+          !sameQueueOrder(
+            before,
+            rows.map((row) => row.id),
+          )
+        ) {
+          setState("error", translateSync("session.queue.reorderChanged"))
+          owner.runtime.schedule(0)
+          return
+        }
+        const next = { after: [...after], moved: new Map<string, string>(), confirmed: false }
+        if (!dispatch({ type: "reorder.requested" }, owner)) return
+        const current = untrack(mutation)
+        if (current.status !== "reordering") return
+        const { attempt } = current
+        const ownsAttempt = () => ownsView() && current === untrack(mutation)
+        const check = () => {
+          if (!ownsAttempt() || !reorderEnabled()) throw new QueueReorderError("changed")
+        }
+        let projected: QueueProjection = next
+        batch(() => {
+          setProjection(projected)
+          setState("error", "")
+        })
+        try {
+          await reorderQueuedPrompts({
+            owner: { ...owner, current: ownsAttempt },
+            before,
+            after: next.after,
+            check,
+            onMapped(moved) {
+              if (!ownsAttempt()) return
+              projected = { ...projected, moved }
+              setProjection(projected)
+            },
+          })
+          if (!ownsAttempt()) return
+          batch(() => {
+            const mapping = new Map(untrack(keys))
+            for (const [original, copy] of projected.moved) {
+              mapping.set(copy, mapping.get(original) ?? original)
+              mapping.delete(original)
+            }
+            setKeys(mapping)
+            projected = { ...projected, confirmed: true }
+            setProjection(projected)
+            dispatch({ type: "reorder.succeeded", attempt }, owner)
+          })
+        } catch (error) {
+          if (!ownsAttempt()) return
+          batch(() => {
+            setProjection(undefined)
+            dispatch(
+              {
+                type: "reorder.failed",
+                attempt,
+                error: error instanceof QueueReorderError ? error : new QueueReorderError("failed", error),
+              },
+              owner,
+            )
+          })
+        } finally {
+          if (!ownsView() && owner.current()) owner.runtime.schedule(0)
+        }
+        // Mixed SSE and HTTP receipts can temporarily leave the pending cache in
+        // insertion order. Hold our confirmed order until the runtime acknowledges a fresh read.
+        if (!ownsView()) return
+        void owner.runtime
+          .refreshMessages()
+          .catch(() => {})
+          .finally(() => {
+            if (ownsView() && untrack(projection) === projected) setProjection(undefined)
+          })
+      },
+    }
+  }
   const timelineOwner = (runtime: SessionRuntime) =>
     runtime.alive() &&
     currentRuntime() === runtime &&
@@ -298,6 +433,8 @@ export function createSessionQueue(input: {
     rows: () => rows,
     editing,
     edit,
+    canReorder,
+    beginReorder,
     working: input.working,
     busy,
     saving: () => mutation().status === "saving",
@@ -311,5 +448,5 @@ export function createSessionQueue(input: {
 export type SessionQueue = ReturnType<typeof createSessionQueue>
 export type SessionQueueView = Pick<
   SessionQueue,
-  "rows" | "working" | "busy" | "editing" | "edit" | "steer" | "remove" | "undo"
+  "rows" | "working" | "busy" | "editing" | "edit" | "steer" | "remove" | "undo" | "canReorder" | "beginReorder"
 >

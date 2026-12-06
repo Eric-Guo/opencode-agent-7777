@@ -5,7 +5,7 @@ import type { extractQueuedPromptEdit } from "@/composer/prompt"
 import type { PromptDraft } from "@/composer/state"
 
 export type QueuedPrompt = Extract<SessionInboxInfo, { type: "user" }>
-export type QueueRow = { id: string; text: string; attachments: number }
+export type QueueRow = { id: string; key: string; text: string; attachments: number }
 
 export function queuedPromptRows(items: readonly QueuedPrompt[]): QueueRow[] {
   return items.map((item) => {
@@ -15,6 +15,7 @@ export function queuedPromptRows(items: readonly QueuedPrompt[]): QueueRow[] {
     const reviews = readCards(item.payload.metadata?.comments).filter((card) => card.type === "file" && card.side)
     return {
       id: item.id,
+      key: item.id,
       text: queuedPromptText(item),
       attachments:
         (item.payload.files?.length ?? 0) +
@@ -47,6 +48,7 @@ export type QueueState =
   | { readonly status: "editing"; readonly attempt: number; readonly edit: QueueEdit }
   | { readonly status: "running"; readonly attempt: number; readonly operation: QueueOperation }
   | { readonly status: "saving"; readonly attempt: number; readonly edit: QueueEdit; readonly committed: boolean }
+  | { readonly status: "reordering"; readonly attempt: number }
   | { readonly status: "disposed" }
 
 export type QueueEvent =
@@ -58,6 +60,9 @@ export type QueueEvent =
   | { readonly type: "edit.cancel" }
   | { readonly type: "edit.confirm"; readonly kind: "blank" | "unchanged" | "changed" }
   | { readonly type: "edit.committed"; readonly attempt: number }
+  | { readonly type: "reorder.requested" }
+  | { readonly type: "reorder.succeeded"; readonly attempt: number }
+  | { readonly type: "reorder.failed"; readonly attempt: number; readonly error: unknown }
   | { readonly type: "reset" }
   | { readonly type: "disposed" }
 
@@ -83,6 +88,21 @@ export function transitionQueue(state: QueueState, event: QueueEvent): { state: 
       effects: state.status === "editing" || state.status === "saving" ? [restore(state.edit, false)] : [],
     }
   if (event.type === "reset") return state.status === "idle" ? unchanged : { state: idle, effects: [] }
+  if (event.type === "reorder.requested")
+    return state.status === "idle"
+      ? { state: { status: "reordering", attempt: state.attempt + 1 }, effects: [] }
+      : unchanged
+  if (event.type === "reorder.succeeded" || event.type === "reorder.failed") {
+    if (state.status !== "reordering" || state.attempt !== event.attempt) return unchanged
+    return {
+      state: idle,
+      effects:
+        event.type === "reorder.failed"
+          ? [{ type: "failed", error: event.error }, { type: "refresh" }]
+          : [{ type: "refresh" }],
+    }
+  }
+  if (state.status === "reordering") return unchanged
   if (event.type === "edit.open") {
     if (selectQueueBusy(state) || (state.status === "editing" && state.edit.item.id === event.edit.item.id))
       return unchanged
@@ -140,7 +160,45 @@ export function transitionQueue(state: QueueState, event: QueueEvent): { state: 
   }
 }
 
-export const selectQueueBusy = (state: QueueState) => state.status === "running" || state.status === "saving"
+export const selectQueueBusy = (state: QueueState) =>
+  state.status === "running" || state.status === "saving" || state.status === "reordering"
 export const selectQueueUndoing = (state: QueueState) => state.status === "running" && state.operation.action === "undo"
 export const selectQueueEditing = (state: QueueState) =>
   state.status === "editing" || state.status === "saving" ? state.edit.item.id : undefined
+
+export function sameQueueOrder(before: readonly string[], after: readonly string[]) {
+  return before.length === after.length && before.every((id, index) => id === after[index])
+}
+
+export function isQueueReorder(before: readonly string[], after: readonly string[]) {
+  const ids = new Set(before)
+  return (
+    ids.size === before.length &&
+    after.length === before.length &&
+    new Set(after).size === ids.size &&
+    after.every((id) => ids.has(id)) &&
+    !sameQueueOrder(before, after)
+  )
+}
+
+export type QueueProjection = {
+  readonly after: readonly string[]
+  readonly moved: ReadonlyMap<string, string>
+  readonly confirmed: boolean
+}
+
+export function projectQueueRows(rows: QueueRow[], keys: ReadonlyMap<string, string>, projection?: QueueProjection) {
+  const keyed = (row: QueueRow, original = row.id) => ({ ...row, key: keys.get(original) ?? original })
+  if (!projection) return rows.map((row) => keyed(row))
+
+  const byID = new Map(rows.map((row) => [row.id, row]))
+  const included = new Set<string>()
+  const projected = projection.after.flatMap((id) => {
+    const copy = projection.moved.get(id) ?? id
+    included.add(id)
+    included.add(copy)
+    const row = projection.confirmed ? byID.get(copy) : (byID.get(id) ?? byID.get(copy))
+    return row ? [keyed(row, projection.confirmed ? copy : id)] : []
+  })
+  return [...projected, ...rows.filter((row) => !included.has(row.id)).map((row) => keyed(row))]
+}
