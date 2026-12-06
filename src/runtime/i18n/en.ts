@@ -292,6 +292,12 @@ export const dict = {
   "session.queue.edit": "Edit queued prompt {{prompt}}",
   "session.queue.editing": "Editing queued message",
   "session.queue.keepDelivery": "Press Enter to save. Nexus keeps this message queued.",
+  "session.queue.reorder": "Reorder queued prompt {{prompt}}",
+  "session.queue.reorderInstructions":
+    "Press Space or Enter to pick up or drop. Use the Up and Down arrow keys to move. Press Escape to cancel.",
+  "session.queue.reorderPosition": "Position {{position}} of {{count}}",
+  "session.queue.reorderCanceled": "Reordering canceled",
+  "session.queue.reorderChanged": "The queue changed while reordering",
   "session.queue.undoUnavailable": "This queued prompt contains context that cannot be restored to the composer",
   "session.queue.attachments.one": "{{count}} attachment",
   "session.queue.attachments.other": "{{count}} attachments",

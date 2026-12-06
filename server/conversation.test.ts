@@ -430,6 +430,54 @@ test("queued text updates use the reviewed Nexus input and leave its other field
   }
 })
 
+test("reordering uses the complete reviewed principal queue and preserves input IDs", async () => {
+  let access = "full"
+  const items = [
+    { public_id: "receipt", origin: "task_result", state: "pending", text: "Result" },
+    { public_id: "child", origin: "child", state: "pending", text: "Reply" },
+    { public_id: "file", origin: "person", state: "blocked", text: null, attachments: [{ filename: "image.png" }] },
+    { public_id: "steer", origin: "agent", state: "steering", text: "Correction" },
+  ]
+  const orders: string[][] = []
+  const chat = {
+    fetch: async () => ({
+      public_id: "a", workspace_public_id: "w", answering_user_public_id: "agent",
+      metadata: {}, access: { default: access },
+    }),
+    turns: { list: async () => ({ items: [], before_position: null }) },
+    inputs: {
+      list: async () => ({ items }),
+      reorder: async (ids: string[]) => orders.push(ids),
+    },
+  }
+  const { send, close } = await bridge({
+    workspaceID: "w", workspaceActive: true, agentID: "agent", connection: { scope: "scope" },
+    client: { work: { attention: async () => ({ items: [] }) } },
+    workspace: { conversation: () => chat },
+  } as unknown as Backend)
+  const reorder = (before: string[], after: unknown[]) => send("/chats/a/reorder-inputs", { before, after })
+  const before = ["file", "steer"]
+  const after = ["steer", "file"]
+  try {
+    const snapshot = await (await send("/chats/a")).json()
+    expect(snapshot.pending).toMatchObject([
+      { id: "file", text: "image.png", attachments: 1, editable: false },
+      { id: "steer", editable: false },
+    ])
+    access = "read"
+    expect((await reorder(before, after)).status).toBe(403)
+    access = "full"
+    expect((await reorder(before, ["file", "file"])).status).toBe(400)
+    expect((await reorder(before, ["steer", 0])).status).toBe(400)
+    expect((await reorder(after, before)).status).toBe(409)
+    expect((await reorder(["child", "file"], ["file", "child"])).status).toBe(409)
+    expect((await reorder(before, after)).status).toBe(200)
+    expect(orders).toEqual([["steer", "file"]])
+  } finally {
+    await close()
+  }
+})
+
 test("run inspection offers cost-limit recovery only for the conversation's unresolved model refusal", async () => {
   const failure = {
     status: "failed",

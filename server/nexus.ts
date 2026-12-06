@@ -140,6 +140,11 @@ export async function conversationOptions(b: Backend, info: Conversation): Promi
   }
 }
 
+// Nexus reorders the complete set of principal-authored inputs, including bound steers.
+export function principalInput(input: Input) {
+  return input.origin === "person" || input.origin === "agent"
+}
+
 export function editableInput(input: Input) {
   return (
     input.origin === "person" &&
@@ -259,10 +264,11 @@ export async function snapshot(
     ...history,
     detail,
     pending: pending
-      .filter((item) => item.origin !== "child" && item.origin !== "task_result" && item.text !== null)
+      .filter(principalInput)
       .map((item) => ({
         id: item.public_id,
-        text: item.text!,
+        text: item.text ?? item.attachments?.map((file) => file.filename).join(", ") ?? "",
+        attachments: item.attachments?.length ?? 0,
         created: Date.parse(item.created_at),
         delivery: item.delivery_mode,
         state: item.state,
