@@ -232,7 +232,17 @@ export function createSessionQueue(input: {
             )
           })
         } finally {
-          if (!ownsView() && owner.current()) owner.runtime.schedule(0)
+          if (!ownsView()) {
+            // A new activation may have read temporary copies while the retired rewrite was cleaning up.
+            const runtime = currentRuntime()
+            if (
+              runtime?.alive() &&
+              runtime.api === owner.client &&
+              runtime.id === owner.sessionID &&
+              state.session?.id === owner.sessionID
+            )
+              runtime.schedule(0)
+          }
         }
         // Mixed SSE and HTTP receipts can temporarily leave the pending cache in
         // insertion order. Hold our confirmed order until the runtime acknowledges a fresh read.

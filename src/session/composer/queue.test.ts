@@ -962,6 +962,73 @@ browserSuite(import.meta.path, () => {
     },
   )
 
+  test.each(["same client and session", "different client", "different session"] as const)(
+    "refreshes temporary copies after retired reorder only for the same client and session (%s)",
+    async (target) => {
+      const admitted = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const server = editServer({
+        async beforePost(copy, inbox) {
+          inbox.push(copy)
+          admitted.resolve()
+          await release.promise
+          return Response.json({ data: copy })
+        },
+      })
+      const origin = currentRuntime()!
+      const session = state.session!
+      await origin.refreshMessages()
+      const draft = createPromptState({ prompt: "keep", attachments: [] })
+      const queue = makeQueue({ draft })
+      const result = queue.beginReorder()!.reorder(["msg_prefix", "msg_next", "queued"])
+      await Promise.race([
+        admitted.promise,
+        result.then(() => {
+          throw new Error(state.error || "Reorder settled before admission")
+        }),
+      ])
+      setSessionClient(origin.api, { ...session, id: "away" })
+      setSessionClient(
+        target === "different client" ? OpenCode.make({ baseUrl: "http://other.local" }) : origin.api,
+        target === "different session" ? { ...session, id: "other" } : session,
+      )
+      const active = currentRuntime()!
+      const schedules: (number | undefined)[] = []
+      const schedule = active.schedule
+      active.schedule = (delay) => {
+        schedules.push(delay)
+        schedule(delay)
+      }
+      const sameTarget = target === "same client and session"
+      if (sameTarget) {
+        await active.refreshMessages()
+        expect(queue.rows().map((row) => row.text)).toEqual(["prefix", "later", "next", "next"])
+      }
+      const refreshed = Promise.withResolvers<void>()
+      const stop = createRoot((dispose) => {
+        createComputed(() => {
+          if (queue.rows().length === 3) refreshed.resolve()
+        })
+        return dispose
+      })
+      try {
+        setState("error", "new activation")
+        release.resolve()
+        await result
+        expect(server.cancellations).toEqual([server.posts[0]!.id])
+        expect(schedules).toEqual(sameTarget ? [0] : [])
+        expect(state.error).toBe("new activation")
+        expect(draft.current()).toBe("keep")
+        if (sameTarget) {
+          await refreshed.promise
+          expect(queue.rows().map((row) => row.text)).toEqual(["prefix", "later", "next"])
+        }
+      } finally {
+        stop()
+      }
+    },
+  )
+
   test("switching edit rows preserves the original attachment, reference, card, retry, and cursor", () => {
     editServer()
     const initial: PromptDraft = {
