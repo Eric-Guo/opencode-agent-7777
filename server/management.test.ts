@@ -10,6 +10,7 @@ import type { Backend } from "./nexus"
 test("management binds Human platform calls and workspace reads without exposing credentials", async () => {
   const calls: unknown[] = []
   const reads: string[] = []
+  const terminalWrites: string[] = []
   const terminalTask = {
     key: "terminal",
     kind: "tool_call",
@@ -63,27 +64,32 @@ test("management binds Human platform calls and workspace reads without exposing
         if (url.pathname.endsWith("/runs/terminal-run/stop")) {
           expect(request.method).toBe("POST")
           expect(await request.json()).toEqual({ force: true })
+          terminalWrites.push("force-stop")
 
           return Response.json({ run: { public_id: "terminal-run", status: "stopped", turn: { status: "stopped" } } })
         }
 
-        if (url.pathname.endsWith("/runs/conversation-run") || url.pathname.endsWith("/runs/read-only-run"))
+        const conversation = /\/runs\/(conversation|read-only|writable|revoked)-run$/.exec(url.pathname)?.[1]
+
+        if (conversation)
           return Response.json({
             run: {
               public_id: url.pathname.split("/").at(-1),
               status: "running",
               turn: {
                 status: "running",
-                conversation_public_id: url.pathname.endsWith("/read-only-run") ? "read-only" : "conversation",
+                conversation_public_id: conversation,
               },
               tasks: [terminalTask],
             },
           })
 
-        if (url.pathname.endsWith("/tasks/terminal/cancel")) {
+        if (url.pathname.endsWith("/tasks/terminal/cancel") || url.pathname.endsWith("/tasks/terminal/approve")) {
           expect(request.method).toBe("POST")
+          const action = url.pathname.split("/").at(-1)!
+          terminalWrites.push(action)
 
-          return Response.json({ task: { ...terminalTask, status: "canceled" } })
+          return Response.json({ task: { ...terminalTask, status: action === "cancel" ? "canceled" : "running" } })
         }
 
         if (url.pathname.endsWith("/runs/foreign"))
@@ -94,7 +100,7 @@ test("management binds Human platform calls and workspace reads without exposing
         if (url.pathname.endsWith("/tasks/terminal")) return Response.json({ task: terminalTask })
 
         if (
-          ["conversation", "read-only", "writable", "desk"].some((id) => url.pathname.endsWith("/conversations/" + id))
+          ["conversation", "read-only", "writable", "revoked", "desk"].some((id) => url.pathname.endsWith("/conversations/" + id))
         )
           return Response.json({
             conversation: {
@@ -111,9 +117,9 @@ test("management binds Human platform calls and workspace reads without exposing
                 ? { "opencode.surface": "personal_desk" }
                 : url.pathname.endsWith("/writable")
                   ? { "opencode.initial_model": "provider/opening" }
-                  : url.pathname.endsWith("/read-only")
-                    ? {}
-                    : { "opencode.bot": "private" },
+                  : url.pathname.endsWith("/conversation")
+                    ? { "opencode.bot": "private" }
+                    : {},
               input_queue: { limit: 100, held: 0 },
               usage_summary: {
                 request_count: 0,
@@ -127,7 +133,12 @@ test("management binds Human platform calls and workspace reads without exposing
                 cost_amount: "0",
                 cost_complete: true,
               },
-              access: { default: url.pathname.endsWith("/writable") ? "full" : "read", entries: [] },
+              access: {
+                default: url.pathname.endsWith("/read-only") || url.pathname.endsWith("/desk") ? "read" : "full",
+                entries: url.pathname.endsWith("/revoked")
+                  ? [{ user_public_id: "human", handle: "@human", kind: "human", level: "none" }]
+                  : [],
+              },
               effective_memory_context: {},
               agent_configuration_present: false,
               cost_limit_reached: false,
@@ -461,6 +472,9 @@ test("management binds Human platform calls and workspace reads without exposing
   })
   const signals = calls.length
 
+  await expect(terminal(b, { action: "realtime", run: "revoked-run", task: "terminal" })).rejects.toMatchObject({
+    status: 403,
+  })
   expect(await terminal(b, { action: "read", run: "conversation-run", task: "terminal" })).toMatchObject({
     writable: false,
   })
@@ -486,6 +500,18 @@ test("management binds Human platform calls and workspace reads without exposing
     terminal({ ...b, workspaceActive: false }, { action: "realtime", run: "terminal-run", task: "terminal" }),
   ).rejects.toThrow("Write access")
   expect(calls).toHaveLength(signals)
+  for (const run of ["read-only-run", "revoked-run", "terminal-run", "writable-run"]) {
+    const actor = ["terminal-run", "writable-run"].includes(run) ? { ...b, workspaceActive: false } : b
+    for (const action of ["approve", "stop"])
+      await expect(terminal(actor, { action, run, task: "terminal" })).rejects.toMatchObject({ status: 403 })
+  }
+  await expect(terminal(b, { action: "approve", run: "conversation-run", task: "terminal" })).rejects.toMatchObject({
+    status: 403,
+  })
+  expect(terminalWrites).toEqual([])
+  expect(await terminal(b, { action: "approve", run: "writable-run", task: "terminal" })).toMatchObject({
+    key: "terminal",
+  })
   expect(await terminal(b, { action: "stop", run: "terminal-run", task: "terminal" })).toMatchObject({
     public_id: "terminal-run",
     status: "stopped",
@@ -496,6 +522,7 @@ test("management binds Human platform calls and workspace reads without exposing
     status: "canceled",
   })
   expect(reads.at(-1)).toBe("/agent_api/v1/workspaces/workspace/runs/conversation-run/tasks/terminal/cancel")
+  expect(terminalWrites).toEqual(["approve", "force-stop", "cancel"])
   await expect(
     manage(b, config, {
       action: "extension.call",

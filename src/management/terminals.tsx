@@ -223,13 +223,6 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
       if (detail.writable !== false && ["running", "dispatched"].includes(detail.task.status) && !connection) {
         const { Terminal } = await import("@xterm/xterm")
 
-        const settings = await request<{ iceServers: RTCIceServer[] }>(
-          "/terminals/config",
-          scope,
-          undefined,
-          abort.signal,
-        )
-
         if (abort.signal.aborted) return
         screen = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 13, rows: 24, cols: 80 })
         screen.open(element)
@@ -242,7 +235,9 @@ function TerminalSession(props: { client: ManagementClient; target: Target }) {
         connection = terminalConnection({
           call,
           signal: abort.signal,
-          iceServers: settings.iceServers,
+          iceServers: async () =>
+            (await request<{ iceServers: RTCIceServer[] }>("/terminals/config", scope, undefined, abort.signal))
+              .iceServers,
           status: (status) => set("status", status),
           ended: () => program?.finish(),
           output: (bytes) => new Promise((resolve) => screen!.write(bytes, resolve)),

@@ -1,5 +1,5 @@
 import { For, Show, onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore, reconcile } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Schema } from "effect"
@@ -21,6 +21,9 @@ export function Providers(props: { client: ManagementClient }) {
   const [s, set] = createStore({
     rows: [] as ModelProvider[],
     selected: "",
+    adding: false,
+    newId: "",
+    newDefinition: {} as Schema.JsonObject,
     configuration: null as PlatformModelProviderConfiguration | null,
     definition: {} as Schema.JsonObject,
     modelDefinition: {} as Schema.JsonObject,
@@ -42,6 +45,7 @@ export function Providers(props: { client: ManagementClient }) {
 
     set({
       selected: id,
+      adding: false,
       configuration,
       definition: configuration.definition ?? {},
       model: "",
@@ -67,7 +71,17 @@ export function Providers(props: { client: ManagementClient }) {
     <section>
       <h2>Nexus model providers</h2>
       <p>Provider administration requires a Nexus Human account with administrator access.</p>
-      <Button onClick={() => void c.perform(refresh)}>Refresh providers</Button>
+      <div class="nexus-actions">
+        <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          Refresh providers
+        </Button>
+        <Button
+          disabled={c.state.busy || s.adding}
+          onClick={() => set({ adding: true, configuration: null, newId: "", newDefinition: {} })}
+        >
+          Add provider
+        </Button>
+      </div>
       <div class="nexus-columns">
         <For each={s.rows}>
           {(row) => (
@@ -78,11 +92,51 @@ export function Providers(props: { client: ManagementClient }) {
                 {row.models} models
               </p>
               <p>{row.reauthorization_required ? "Reauthorization required" : row.credentials}</p>
-              <Button onClick={() => void c.perform(() => select(row.id))}>Configure provider</Button>
+              <Button disabled={c.state.busy} onClick={() => void c.perform(() => select(row.id))}>
+                Configure provider
+              </Button>
             </div>
           )}
         </For>
       </div>
+      <Show when={s.adding}>
+        <form
+          class="nexus-card"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const id = s.newId.trim()
+            if (!id || c.state.busy) return
+
+            void c.perform(async () => {
+              await c.platform({
+                action: "provider.definition.set",
+                id,
+                definition: s.newDefinition,
+                expected_lock_version: null,
+              })
+              set("adding", false)
+              await refresh()
+            })
+          }}
+        >
+          <FieldRow label="Provider ID">
+            <input required value={s.newId} onInput={(event) => set("newId", event.currentTarget.value)} />
+          </FieldRow>
+          <JsonInput
+            label="Provider definition"
+            value={s.newDefinition}
+            change={(value) => set("newDefinition", reconcile(Schema.decodeUnknownSync(Definition)(value)))}
+          />
+          <div class="nexus-actions">
+            <Button type="submit" disabled={c.state.busy || !s.newId.trim()}>
+              Save definition
+            </Button>
+            <Button type="button" disabled={c.state.busy} onClick={() => set("adding", false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </Show>
       <Show when={s.configuration}>
         {(configuration) => (
           <div class="nexus-card">
@@ -100,8 +154,11 @@ export function Providers(props: { client: ManagementClient }) {
             <form
               onSubmit={(event) => {
                 event.preventDefault()
+                const key = s.key.trim()
+                if (!key || c.state.busy) return
+
                 void c.perform(async () => {
-                  await c.platform({ action: "provider.key.install", id: s.selected, api_key: s.key })
+                  await c.platform({ action: "provider.key.install", id: s.selected, api_key: key })
                   set("key", "")
                   await refresh()
                   set("configuration", await configurationFor(s.selected))
@@ -118,7 +175,7 @@ export function Providers(props: { client: ManagementClient }) {
                 />
               </FieldRow>
               <div class="nexus-actions">
-                <Button type="submit" disabled={c.state.busy}>
+                <Button type="submit" disabled={c.state.busy || !s.key.trim()}>
                   Save API key
                 </Button>
                 <Button
@@ -208,7 +265,7 @@ export function Providers(props: { client: ManagementClient }) {
               <JsonInput
                 label="Provider definition"
                 value={s.definition}
-                change={(value) => set("definition", Schema.decodeUnknownSync(Definition)(value))}
+                change={(value) => set("definition", reconcile(Schema.decodeUnknownSync(Definition)(value)))}
               />
               <div class="nexus-actions">
                 <Button type="submit" disabled={c.state.busy}>

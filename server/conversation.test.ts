@@ -6,9 +6,10 @@ import { gzipSync } from "node:zlib"
 import { middleware } from "./middleware"
 import type { Backend } from "./nexus"
 
-async function bridge(b: Backend) {
+async function bridge(b: Backend, policy: { allowBypass?: boolean } = {}) {
   const handle = middleware(
     () => ({
+      ...policy,
       token: "test",
       native: {
         origin: "https://nexus.example",
@@ -173,7 +174,8 @@ test("scoped bridge treats Personal Desks as ordinary conversations and preserve
     approvals = 0,
     executionReads = 0
   const pages: string[] = [],
-    promoted: string[] = []
+    promoted: string[] = [],
+    mutations: string[] = []
   const info = () => ({
     public_id: "a",
     workspace_public_id: "w",
@@ -192,10 +194,18 @@ test("scoped bridge treats Personal Desks as ordinary conversations and preserve
     fetch: async () => info(),
     memory: () => ({ bindings: async () => ({ bindings: [] }) }),
     archive: async () => {
+      mutations.push("archive")
       archived = true
     },
     unarchive: async () => {
+      mutations.push("restore")
       archived = false
+    },
+    update: async () => {
+      mutations.push("rename")
+    },
+    cancel: async () => {
+      mutations.push("stop")
     },
     delete: async () => {
       deletes++
@@ -237,6 +247,9 @@ test("scoped bridge treats Personal Desks as ordinary conversations and preserve
           workspace_public_id: null,
           turn: { conversation_public_id: rid === "mine" ? "a" : "other" },
         }),
+        pause: async () => {
+          mutations.push("pause:" + rid)
+        },
         transcript: async () => {
           executionReads++
           return { rounds: [] }
@@ -288,10 +301,38 @@ test("scoped bridge treats Personal Desks as ordinary conversations and preserve
     expect(await (await send("/chats/a/memory")).json()).toMatchObject({ writable: true })
     full = false
     expect((await send("/chats/a/memory", { selection: { bindings: [] } })).status).toBe(403)
+    const writes = {
+      rename: { version: 2, title: "Changed" },
+      archive: {},
+      stop: {},
+      execution: { action: "pause", run: "mine" },
+      promote: { id: "new", version: 4 },
+      decisions: { run: "mine", key: "k", response: { action: "approve" } },
+    }
+    for (const [action, body] of Object.entries(writes))
+      expect((await send("/chats/a/" + action, body)).status, action).toBe(403)
+    archived = true
+    expect((await send("/chats/a/restore", {})).status).toBe(403)
+    expect(mutations).toEqual([])
+    expect(promoted).toEqual([])
+    expect(approvals).toBe(0)
+
     full = true
-    expect((await send("/chats/a/archive", {})).status).toBe(200)
+    desk = false
+    bound = true
+    expect((await send("/chats/a/rename", writes.rename)).status).toBe(403)
+    expect((await send("/chats/a/restore", {})).status).toBe(403)
+    expect((await send("/chats/a/stop", {})).status).toBe(200)
+    desk = true
+    expect((await send("/chats/a/rename", writes.rename)).status).toBe(200)
+    expect((await send("/chats/a/archive", {})).status).toBe(409)
     expect((await send("/chats/a/prepare", { text: "hello" })).status).toBe(409)
     expect((await send("/chats/a/restore", {})).status).toBe(200)
+    expect((await send("/chats/a/archive", {})).status).toBe(200)
+    expect((await send("/chats/a/restore", {})).status).toBe(200)
+    expect((await send("/chats/a/execution", { ...writes.execution, run: "other" })).status).toBe(404)
+    expect((await send("/chats/a/execution", writes.execution)).status).toBe(200)
+    expect(mutations).toEqual(["stop", "rename", "restore", "archive", "restore", "pause:mine"])
     for (const rid of ["other", "mine"]) {
       const status = rid === "mine" ? 200 : 404
       expect((await send("/chats/a/rounds?run=" + rid)).status).toBe(status)
@@ -527,7 +568,7 @@ test("the bridge prepares and submits through runtime admission with Human autho
   const info = (id: string) => ({
     public_id: id,
     workspace_public_id: "w",
-    metadata: { "opencode.surface": owned ? "channel" : "desktop" },
+    metadata: { "opencode.surface": owned ? "channel" : "personal_desk" },
     answering_user_public_id: "agent",
     access: { default: "full", entries: [{ user_public_id: "human", level: access }] },
     default_runner: { executor_public_id: "runner" },
@@ -556,12 +597,20 @@ test("the bridge prepares and submits through runtime admission with Human autho
       },
     },
   } as unknown as Backend
-  const { send, close } = await bridge(backend)
+  const policy = { allowBypass: true }
+  const { send, close } = await bridge(backend, policy)
   try {
     const body = { key: "one", text: "hello", model: null, speaker_public_id: "spoof", tool_names: ["forged"] }
     const r = await send("/chats/a/prepare", body)
     expect(r.status).toBe(200)
     const { ticket } = await r.json()
+
+    for (const level of ["read", "none"]) {
+      access = level
+      expect((await send("/chats/a/inputs", { ...body, ticket })).status).toBe(403)
+      expect(commands).toHaveLength(1)
+    }
+    access = "full"
     expect((await send("/chats/a/modes", { subagent: true })).status).toBe(200)
     expect(patches).toEqual([{ conversation: "a", workspace: "w", patch: { subagent: true } }])
     for (let i = 0; i < 2; i++) expect((await send("/chats/a/inputs", { ...body, ticket })).status).toBe(202)
@@ -612,6 +661,15 @@ test("the bridge prepares and submits through runtime admission with Human autho
     expect(patches).toHaveLength(1)
     expect(commands).toHaveLength(5)
     expect(commands.slice(-2)).toMatchObject([{ payload: { model: null } }, { payload: { model: null } }])
+
+    owned = false
+    const bypass = { ...body, key: "three", approval: "bypass" }
+    const prepared = await send("/chats/a/prepare", bypass)
+    expect(prepared.status).toBe(200)
+    const receipt = await prepared.json()
+    policy.allowBypass = false
+    expect((await send("/chats/a/inputs", { ...bypass, ...receipt })).status).toBe(403)
+    expect(commands).toHaveLength(6)
   } finally {
     await close()
   }
