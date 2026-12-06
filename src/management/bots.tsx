@@ -1,4 +1,4 @@
-import { For, Show, onMount, createEffect, untrack } from "solid-js"
+import { For, Show, onMount, onCleanup, createEffect, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
@@ -23,12 +23,17 @@ export function Bots(props: {
   open(workspace: string, conversation: string): void
 }) {
   const c = props.client
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
 
   const [s, set] = createStore({
     rows: [] as Bot[],
     presets: [] as NexusPreset.Entry[],
     workspaces: [] as WorkspaceSummary[],
     id: "",
+    duplicateSource: "",
     name: "",
     display: "",
     description: "",
@@ -98,6 +103,7 @@ export function Bots(props: {
   const edit = (bot: Bot) => {
     set({
       id: bot.public_id,
+      duplicateSource: "",
       name: bot.name.replace(/^bot-/, ""),
       display: bot.display_name ?? "",
       description: bot.description,
@@ -118,6 +124,7 @@ export function Bots(props: {
   const fresh = (navigate = true) => {
     set({
       id: "",
+      duplicateSource: "",
       name: "",
       display: "",
       description: "",
@@ -136,6 +143,30 @@ export function Bots(props: {
     })
 
     if (navigate) props.select?.("new")
+  }
+
+  let nameInput!: HTMLInputElement
+
+  const duplicate = (bot: Bot) => {
+    const base = bot.name.replace(/^bot-/, "")
+    const names = new Set(s.rows.map((row) => row.name))
+    let name = base.slice(0, 23) + "-copy"
+
+    for (let copy = 2; names.has("bot-" + name); copy++) {
+      const suffix = `-copy-${copy}`
+      name = base.slice(0, 28 - suffix.length) + suffix
+    }
+
+    set({
+      id: "",
+      duplicateSource: bot.public_id,
+      name,
+      display: bot.display_name ?? "",
+      audience: bot.settings.audience,
+      historyVisible: false,
+      fork: null,
+    })
+    nameInput.focus()
   }
 
   const selection = { id: undefined as string | undefined }
@@ -201,20 +232,8 @@ export function Bots(props: {
               >
                 History
               </Button>
-              <Button
-                onClick={() =>
-                  void c.perform(async () => {
-                    await c.command({
-                      action: "bot.duplicate",
-                      id: bot.public_id,
-                      name: bot.name.replace(/^bot-/, "").slice(0, 23) + "-copy",
-                      audience: "owner",
-                    })
-                    await refresh()
-                  })
-                }
-              >
-                Duplicate as personal Bot
+              <Button disabled={c.state.busy} onClick={() => duplicate(bot)}>
+                Duplicate Bot
               </Button>
             </div>
           </div>
@@ -330,6 +349,29 @@ export function Bots(props: {
         class="nexus-card"
         onSubmit={(event) => {
           event.preventDefault()
+          if (c.state.busy) return
+
+          if (s.duplicateSource) {
+            const source = s.duplicateSource
+            const name = s.name.trim()
+            if (!/^[a-z0-9][a-z0-9_-]{0,27}$/.test(name)) return
+
+            void c.perform(async () => {
+              const row = await c.command<Omit<Bot, "current">>({
+                action: "bot.duplicate",
+                id: source,
+                name,
+                display_name: s.display.trim() || null,
+                audience: s.audience,
+              })
+
+              if (disposed) return
+              if (s.duplicateSource === source) edit({ ...row, current: null })
+              await refresh()
+            })
+            return
+          }
+
           if (!validPreset()) return
           void c.perform(async () => {
             const settings = {
@@ -353,7 +395,7 @@ export function Bots(props: {
           })
         }}
       >
-        <h3>{s.id ? "Edit Bot" : "Create Bot"}</h3>
+        <h3>{s.duplicateSource ? "Duplicate Bot" : s.id ? "Edit Bot" : "Create Bot"}</h3>
         <fieldset
           disabled={
             c.state.busy ||
@@ -362,10 +404,11 @@ export function Bots(props: {
         >
           <FieldRow label="Stable name">
             <input
+              ref={nameInput}
               required
               disabled={!!s.id}
               value={s.name}
-              pattern="[a-z0-9][a-z0-9_-]*"
+              pattern="[a-z0-9][a-z0-9_\-]{0,27}"
               maxLength={28}
               onInput={(e) => set("name", e.currentTarget.value)}
             />
@@ -373,9 +416,11 @@ export function Bots(props: {
           <FieldRow label="Display name">
             <input value={s.display} onInput={(e) => set("display", e.currentTarget.value)} />
           </FieldRow>
-          <FieldRow label="Description">
-            <textarea required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
-          </FieldRow>
+          <Show when={!s.duplicateSource}>
+            <FieldRow label="Description">
+              <textarea required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
+            </FieldRow>
+          </Show>
           <FieldRow label="Audience">
             <select
               disabled={s.rows.find((row) => row.public_id === s.id)?.settings.audience === "external"}
@@ -386,64 +431,82 @@ export function Bots(props: {
               <option value="external">External</option>
             </select>
           </FieldRow>
-          <FieldRow label="Preset">
-            <select value={s.preset} onChange={(e) => set("preset", e.currentTarget.value)}>
-              <Show when={!s.preset}>
-                <option value="" disabled selected>
-                  Choose a Preset
-                </option>
-              </Show>
-              <Show when={s.preset && !validPreset()}>
-                <option value={s.preset} disabled selected>
-                  {s.preset} (unavailable)
-                </option>
-              </Show>
-              <For each={s.presets}>
-                {(preset) => (
-                  <option value={preset.public_id} selected={s.preset === preset.public_id}>
-                    {preset.name}
+          <Show when={!s.duplicateSource}>
+            <FieldRow label="Preset">
+              <select value={s.preset} onChange={(e) => set("preset", e.currentTarget.value)}>
+                <Show when={!s.preset}>
+                  <option value="" disabled selected>
+                    Choose a Preset
                   </option>
-                )}
-              </For>
-            </select>
-          </FieldRow>
-          <FieldRow label="Home Workspace">
-            <select value={s.home} onChange={(e) => set("home", e.currentTarget.value)}>
-              <option value="">No home; disable new conversations</option>
-              <Show when={s.home && !s.workspaces.some((row) => row.public_id === s.home)}>
-                <option value={s.home} selected>
-                  {s.home} (unavailable)
-                </option>
-              </Show>
-              <For each={s.workspaces}>
-                {(space) => (
-                  <option value={space.public_id} selected={s.home === space.public_id}>
-                    {space.name}
+                </Show>
+                <Show when={s.preset && !validPreset()}>
+                  <option value={s.preset} disabled selected>
+                    {s.preset} (unavailable)
                   </option>
-                )}
-              </For>
-            </select>
-          </FieldRow>
-          <FieldRow label="Subagent">
-            <input type="checkbox" checked={s.subagent} onChange={(e) => set("subagent", e.currentTarget.checked)} />
-          </FieldRow>
-          <FieldRow label="Introduction">
-            <select value={s.welcome} onChange={(e) => set("welcome", e.currentTarget.value)}>
-              <option value="default">Default introduction</option>
-              <option value="custom">Custom introduction</option>
-              <option value="none">No introduction</option>
-            </select>
-          </FieldRow>
-          <Show when={s.welcome === "custom"}>
-            <textarea
-              aria-label="Welcome message"
-              value={s.message}
-              onInput={(e) => set("message", e.currentTarget.value)}
-            />
+                </Show>
+                <For each={s.presets}>
+                  {(preset) => (
+                    <option value={preset.public_id} selected={s.preset === preset.public_id}>
+                      {preset.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </FieldRow>
+            <FieldRow label="Home Workspace">
+              <select value={s.home} onChange={(e) => set("home", e.currentTarget.value)}>
+                <option value="">No home; disable new conversations</option>
+                <Show when={s.home && !s.workspaces.some((row) => row.public_id === s.home)}>
+                  <option value={s.home} selected>
+                    {s.home} (unavailable)
+                  </option>
+                </Show>
+                <For each={s.workspaces}>
+                  {(space) => (
+                    <option value={space.public_id} selected={s.home === space.public_id}>
+                      {space.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </FieldRow>
+            <FieldRow label="Subagent">
+              <input type="checkbox" checked={s.subagent} onChange={(e) => set("subagent", e.currentTarget.checked)} />
+            </FieldRow>
+            <FieldRow label="Introduction">
+              <select value={s.welcome} onChange={(e) => set("welcome", e.currentTarget.value)}>
+                <option value="default">Default introduction</option>
+                <option value="custom">Custom introduction</option>
+                <option value="none">No introduction</option>
+              </select>
+            </FieldRow>
+            <Show when={s.welcome === "custom"}>
+              <textarea
+                aria-label="Welcome message"
+                value={s.message}
+                onInput={(e) => set("message", e.currentTarget.value)}
+              />
+            </Show>
+            <Button type="submit" disabled={!validPreset()}>
+              Save Bot
+            </Button>
           </Show>
-          <Button type="submit" disabled={!validPreset()}>
-            Save Bot
-          </Button>
+          <Show when={s.duplicateSource}>
+            <div class="nexus-actions">
+              <Button type="submit">Create duplicate</Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const selected = s.rows.find((row) => row.public_id === props.selected)
+
+                  if (selected) edit(selected)
+                  else fresh(false)
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </Show>
         </fieldset>
       </form>
       <Show when={s.id}>

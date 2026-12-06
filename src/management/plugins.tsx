@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createUniqueId, on, onMount, type Accessor } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore, reconcile } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
@@ -9,6 +9,7 @@ import { SettingsList } from "../settings/list"
 import { SettingsRow } from "../settings/row"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
+import { RequestError } from "../nexus/controller"
 import { SlotView } from "./slot"
 import { ConfigurationForm, JsonInput } from "./fields"
 import "./plugins.css"
@@ -26,6 +27,7 @@ export function Plugins(props: {
   const [s, set] = createStore({
     rows: [] as Nexus.Extension[],
     packages: [] as Package[],
+    packageInventory: "loading" as "loading" | "ready" | "uncertain",
     path: "",
     selected: props.select ?? "",
     package: "",
@@ -47,14 +49,47 @@ export function Plugins(props: {
     props.navigate?.(id)
   }
 
-  const refresh = async () => {
+  const refreshPlugins = async () => {
     const scope = c.scope()
     const rows = await c.command<Nexus.Extension[]>({ action: "extension.list" })
 
     if (scope !== c.scope()) return
     set("rows", rows)
     await props.host.sync(rows)
-    set("packages", (await c.extension<{ packages: Package[] }>("packages", { action: "package.list" })).packages)
+  }
+
+  const refreshPackages = async () => {
+    const inventory = await c.extension<{ packages: Package[] }>("packages", { action: "package.list" })
+
+    set({ packages: inventory.packages, packageInventory: "ready" })
+  }
+
+  const refresh = async () => {
+    await refreshPlugins()
+    await refreshPackages()
+  }
+
+  const packageActionsDisabled = () => c.state.busy || s.packageInventory !== "ready"
+  let draftRevision = 0
+
+  const packageAction = (input: { action: string; [key: string]: Schema.Json }, accepted?: () => void) => {
+    if (packageActionsDisabled()) return
+    const writes = input.action !== "package.check"
+
+    void c.perform(async () => {
+      const output = await c.extension("packages", input).catch((error: unknown) => {
+        if (writes && !(error instanceof RequestError && error.status >= 400 && error.status < 500))
+          set("packageInventory", "uncertain")
+
+        throw error
+      })
+
+      if (writes) set("packageInventory", "uncertain")
+      accepted?.()
+      set("output", JSON.stringify(output, null, 2))
+      await refreshPackages()
+      if (writes) await refreshPlugins()
+    })
   }
 
   const configure = async (id: string, operations: Nexus.FieldOperation[]) =>
@@ -71,7 +106,7 @@ export function Plugins(props: {
             ? "Saved and applied."
             : "Saved. Activation is in progress; refresh to read its status.",
       )
-      await refresh()
+      await refreshPlugins()
     })
 
   // Keep editors mounted by plugin ID while the inventory is refreshed.
@@ -139,7 +174,7 @@ export function Plugins(props: {
             onChange={(enabled) =>
               void c.perform(async () => {
                 await c.command({ action: "extension.configure", change: { id, enabled } })
-                await refresh()
+                await refreshPlugins()
               })
             }
           >
@@ -206,18 +241,15 @@ export function Plugins(props: {
         <header class="nexus-plugin-section-header">
           <h3 id="nexus-managed-packages">Managed packages</h3>
         </header>
+        <Show when={s.packageInventory === "uncertain"}>
+          <p role="status">Refresh the package inventory before taking another package action.</p>
+        </Show>
         <SettingsList>
           <form
             class="nexus-package-row"
             onSubmit={(event) => {
               event.preventDefault()
-              void c.perform(async () => {
-                set(
-                  "output",
-                  JSON.stringify(await c.extension("packages", { action: "package.install", path: s.path }), null, 2),
-                )
-                await refresh()
-              })
+              packageAction({ action: "package.install", path: s.path })
             }}
           >
             <SettingsRow
@@ -231,7 +263,7 @@ export function Plugins(props: {
                   value={s.path}
                   onInput={(event) => set("path", event.currentTarget.value)}
                 />
-                <Button disabled={c.state.busy} type="submit">
+                <Button disabled={packageActionsDisabled()} type="submit">
                   Install candidate
                 </Button>
               </div>
@@ -244,13 +276,17 @@ export function Plugins(props: {
                 value={s.package + "/" + s.version}
                 onChange={(e) => {
                   const [name, version] = e.currentTarget.value.split("/")
+                  draftRevision++
                   set({ package: name, version, configuration: undefined, valid: true })
                 }}
               >
                 <option value="/">Choose a package version</option>
                 <For each={s.packages}>
                   {(row) => (
-                    <option value={row.name + "/" + row.version} selected={s.package === row.name && s.version === row.version}>
+                    <option
+                      value={row.name + "/" + row.version}
+                      selected={s.package === row.name && s.version === row.version}
+                    >
                       {row.name} · {row.version.slice(0, 12)}
                       {row.selected ? " · selected" : ""}
                     </option>
@@ -260,39 +296,48 @@ export function Plugins(props: {
             </SettingsRow>
           </div>
           <div class="nexus-package-activation">
-            <JsonInput
-              label="Activation configuration"
-              valid={(value) => set("valid", value)}
-              value={s.configuration ?? {}}
-              change={(value) =>
-                set("configuration", Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(value))
-              }
-            />
+            <Show when={s.package + "/" + s.version} keyed>
+              {(_version) => (
+                <JsonInput
+                  label="Activation configuration"
+                  valid={(value) => {
+                    draftRevision++
+                    set("valid", value)
+                  }}
+                  value={s.configuration ?? {}}
+                  change={(value) =>
+                    set(
+                      "configuration",
+                      reconcile(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(value)),
+                    )
+                  }
+                />
+              )}
+            </Show>
             <div class="nexus-actions nexus-package-actions">
               <For each={["check", "activate", "rollback", "disable"] as const}>
                 {(action) => (
                   <Button
-                    disabled={c.state.busy || !s.package || !s.valid}
-                    onClick={() =>
-                      void c.perform(async () => {
-                        set(
-                          "output",
-                          JSON.stringify(
-                            await c.extension("packages", {
-                              action: `package.${action}`,
-                              name: s.package,
-                              version: s.version,
-                              ...(action === "activate" && s.configuration !== undefined
-                                ? { configuration: s.configuration }
-                                : {}),
-                            }),
-                            null,
-                            2,
-                          ),
-                        )
-                        await refresh()
-                      })
-                    }
+                    disabled={packageActionsDisabled() || !s.package || !s.valid}
+                    onClick={() => {
+                      const revision = draftRevision
+
+                      packageAction(
+                        {
+                          action: `package.${action}`,
+                          name: s.package,
+                          version: s.version,
+                          ...(action === "activate" && s.configuration !== undefined
+                            ? { configuration: s.configuration }
+                            : {}),
+                        },
+                        action === "activate"
+                          ? () => {
+                              if (draftRevision === revision) set("configuration", undefined)
+                            }
+                          : undefined,
+                      )
+                    }}
                   >
                     {
                       {

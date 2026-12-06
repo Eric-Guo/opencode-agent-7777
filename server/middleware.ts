@@ -395,10 +395,10 @@ export function middleware(
         await restoreReview(b, info, turn, field(body.task, "task"), field(body.receipt, "receipt"))
         return json(res, 200, {})
       }
-      if (action === "modes" || action === "prepare") {
-        if (!canWrite(b, info)) throw new BridgeError(403, "This Human needs write access to the conversation.")
-        if (action === "modes") return json(res, 200, await updateModes(b, id!, body))
-      }
+      if (["modes", "prepare", "inputs", "execution", "promote", "decisions"].includes(action!) && !canWrite(b, info))
+        throw new BridgeError(403, "This Human needs write access to the conversation.")
+
+      if (action === "modes") return json(res, 200, await updateModes(b, id!, body))
       if (action === "inputs" || action === "prepare") {
         if (typeof body.text !== "string" || !body.text.trim()) throw new BridgeError(400, "Enter a message.")
         if (!body.key || typeof body.key !== "string" || (body.model !== null && typeof body.model !== "string"))
@@ -433,9 +433,9 @@ export function middleware(
           "x-nexus-origin": config.native!.origin,
           "x-nexus-member-token": (b.memberToken ?? config.token)!,
         }
+        if (submission.approval === "bypass" && config.allowBypass === false)
+          throw new BridgeError(403, "This installation requires approval.")
         if (action === "prepare") {
-          if (submission.approval === "bypass" && config.allowBypass === false)
-            throw new BridgeError(403, "This installation requires approval.")
           await b.native.manage({ payload: { action: "application.prepare", ...command }, ...headers })
           return json(res, 200, {
             ticket: sealReply((b.memberToken ?? config.token)!, b.connection.scope, info, submission),
@@ -448,6 +448,9 @@ export function middleware(
         )
         return json(res, 202, { id: result.input.public_id })
       }
+      if (["stop", "rename", "archive", "restore"].includes(action!) && !canManage(b, info))
+        throw new BridgeError(403, "This Human needs write access to the conversation.")
+
       if (action === "stop") await chat.cancel()
       else if (action === "delete") {
         if (!canManage(b, info)) throw new BridgeError(403, "Write access is required to delete this conversation.")
@@ -488,8 +491,7 @@ export function middleware(
         const { run } = await ownedRun(b, id!, body.run)
         if (body.response.action === "site") {
           const detail = await run.task(body.key).fetch()
-          if (!canWrite(b, info) || !grantSite(detail, b.localRunner))
-            throw new BridgeError(403, "This site grant is unavailable.")
+          if (!grantSite(detail, b.localRunner)) throw new BridgeError(403, "This site grant is unavailable.")
           await run.task(body.key).approve()
           const retained = await b.native
             .grant({ workspace: b.workspaceID, conversation: id!, run: body.run, task: body.key })

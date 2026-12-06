@@ -123,7 +123,7 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
     list: "allowed_users",
     value: "",
     output: "",
-    deliveries: [] as { id: string; status: string; kind: string; chat: string }[],
+    deliveries: [] as { id: string; status: string; kind: string; chat: string; retryable?: boolean }[],
   })
 
   const invoke = <T,>(action: string, input: Record<string, Schema.Json> = {}) =>
@@ -367,7 +367,7 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
             {(row) => (
               <p>
                 {row.kind} · {row.chat} · {row.status}
-                <Show when={["uncertain", "refused"].includes(row.status)}>
+                <Show when={row.retryable ?? ["uncertain", "refused"].includes(row.status)}>
                   <Button
                     disabled={c.state.busy}
                     onClick={() =>

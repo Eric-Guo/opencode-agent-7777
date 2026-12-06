@@ -111,6 +111,237 @@ async function fixture(
   await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
 
+test("empty provider catalogs accept a new definition and trim API keys", async ({ page }) => {
+  const writes: Command[] = []
+  let version = 0
+  const provider = () => ({ id: "example", display_name: "Example", models: 0, lock_version: version })
+
+  await fixture(page, (input) => {
+    if (input.action !== "platform.command") return {}
+    const operation = input.operation as Command
+
+    if (operation.action === "provider.list") return version ? [provider()] : []
+    if (operation.action === "provider.configuration") return { provider: provider(), models: [] }
+    writes.push(operation)
+    if (operation.action === "provider.definition.set") {
+      if (writes.length === 1) return new Error("Definition refused")
+      version++
+    }
+    return {}
+  })
+  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  await page.getByRole("button", { name: "Add provider", exact: true }).click()
+  const id = page.getByRole("textbox", { name: "Provider ID" })
+  const definition = page.getByRole("textbox", { name: "Provider definition" })
+  const save = page.getByRole("button", { name: "Save definition" })
+  await id.fill("example")
+  await definition.fill('{"name":"Example"}')
+  await save.click()
+  await expect(page.getByText("Definition refused")).toBeVisible()
+  await expect(id).toHaveValue("example")
+  await expect(definition).toHaveValue(/"Example"/)
+  await save.click()
+  await page.getByRole("button", { name: "Configure provider" }).click()
+  await definition.fill('{"name":"Edited"}')
+  await save.click()
+  const key = page.getByLabel("API key", { exact: true })
+  const saveKey = page.getByRole("button", { name: "Save API key" })
+  await key.fill("   ")
+  await expect(saveKey).toBeDisabled()
+  await key.fill("  fixture-key  ")
+  await saveKey.click()
+  await expect(key).toHaveValue("")
+  expect(writes).toEqual([
+    { action: "provider.definition.set", id: "example", definition: { name: "Example" }, expected_lock_version: null },
+    { action: "provider.definition.set", id: "example", definition: { name: "Example" }, expected_lock_version: null },
+    { action: "provider.definition.set", id: "example", definition: { name: "Edited" }, expected_lock_version: 1 },
+    { action: "provider.key.install", id: "example", api_key: "fixture-key" },
+  ])
+})
+
+test("uncertain package writes lock the inventory until a fresh read succeeds", async ({ page }) => {
+  let listFailure = false
+  let accepted = false
+  let pluginEnabled = true
+
+  await fixture(page, (command) => {
+    if (command.action === "extension.list")
+      return [
+        {
+          id: "package-fixture",
+          name: "Fixture plugin",
+          enabled: pluginEnabled,
+          ready: true,
+          diagnostics: [],
+          configuration_schema: {},
+          configuration: {},
+          configuration_version: 0,
+          tools: [],
+        },
+      ]
+    if (command.action === "extension.configure") {
+      pluginEnabled = Boolean((command.change as Command).enabled)
+      return { applied: true }
+    }
+    const input = command.input as Command | undefined
+
+    if (command.name !== "packages") return {}
+    if (input?.action === "package.list") {
+      if (listFailure) return new Error("Inventory unavailable")
+      return {
+        packages: [
+          { name: "first", version: "1" },
+          { name: "second", version: "2" },
+        ],
+      }
+    }
+    if (input?.action === "package.check") return new Error("Check unavailable")
+    if (input?.action === "package.activate") {
+      listFailure = true
+      return accepted ? { applied: true } : new Error("Activation response lost")
+    }
+    return {}
+  })
+
+  await page.route("**/api/7777/manage", async (route) => {
+    const command = route.request().postDataJSON() as Command
+    const input = command.input as Command | undefined
+
+    if (command.name === "packages" && input?.action === "package.rollback")
+      return route.fulfill({ status: 409, json: { error: "Rollback refused" } })
+    return route.fallback()
+  })
+
+  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
+  const version = plugins.getByLabel("Installed version")
+  const activate = plugins.getByRole("button", { name: "Activate version" })
+  const refresh = plugins.getByRole("button", { name: "Refresh", exact: true })
+  const check = plugins.getByRole("button", { name: "Check version" })
+  const rollback = plugins.getByRole("button", { name: "Roll back" })
+  const disable = plugins.getByRole("button", { name: "Disable package" })
+  const install = plugins.getByRole("button", { name: "Install candidate" })
+
+  await version.selectOption("first/1")
+  await check.click()
+  await expect(page.getByText("Check unavailable")).toBeVisible()
+  await rollback.click()
+  await expect(page.getByText("Rollback refused")).toBeVisible()
+  await activate.click()
+  await expect(page.getByText("Activation response lost")).toBeVisible()
+  await version.selectOption("second/2")
+  for (const action of [activate, check, rollback, disable, install]) await expect(action).toBeDisabled()
+  const plugin = plugins.getByRole("switch", { name: "Enable Fixture plugin" })
+  await expect(plugin).toBeEnabled()
+  await plugin.press("Space")
+  await expect(plugin).not.toBeChecked()
+  expect(pluginEnabled).toBe(false)
+  await expect(activate).toBeDisabled()
+  await refresh.click()
+  await expect(page.getByText("Inventory unavailable")).toBeVisible()
+  await expect(activate).toBeDisabled()
+  listFailure = false
+  await refresh.click()
+  await expect(activate).toBeEnabled()
+  await expect(install).toBeEnabled()
+
+  accepted = true
+  await activate.click()
+  await expect(page.getByText("Inventory unavailable")).toBeVisible()
+  await expect(activate).toBeDisabled()
+  await expect(install).toBeDisabled()
+})
+
+test("package activation clears its accepted override and preserves later edits", async ({ page }) => {
+  const writes: Command[] = []
+  let accept: (() => void) | undefined
+
+  await fixture(page, async (command) => {
+    if (command.action === "extension.list") return []
+    const input = command.input as Command | undefined
+    if (command.name !== "packages") return {}
+    if (input?.action === "package.list")
+      return { packages: [{ name: "demo", version: "1" }, { name: "other", version: "1" }] }
+    if (input?.action !== "package.activate") return {}
+
+    writes.push(input)
+    if (writes.length === 3)
+      await new Promise<void>((resolve) => {
+        accept = resolve
+      })
+    return { applied: true }
+  })
+
+  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await page.getByLabel("Installed version").selectOption("demo/1")
+  const config = page.getByLabel("Activation configuration")
+  const activate = page.getByRole("button", { name: "Activate version" })
+  await config.fill("{")
+  await expect(activate).toBeDisabled()
+  await page.getByLabel("Installed version").selectOption("other/1")
+  await expect(config).toHaveValue("{}")
+  await page.getByLabel("Installed version").selectOption("demo/1")
+  await config.fill('{"initial":true}')
+  await activate.click()
+  await activate.click()
+  await config.fill("{ }")
+  await activate.click()
+  await expect.poll(() => writes.length).toBe(3)
+  await config.fill('{"later":true}')
+  accept!()
+  await activate.click()
+  await expect.poll(() => writes.length).toBe(4)
+  expect(writes.map((write) => write.configuration)).toEqual([{ initial: true }, undefined, {}, { later: true }])
+  expect(writes[1]).not.toHaveProperty("configuration")
+})
+
+test("an unconfirmed upgrade polls after reload until the matching receipt arrives", async ({ page }) => {
+  const writes: Command[] = []
+  let operation: Record<string, unknown> | null = null
+  const receipt = (id: string, key: unknown, release: string) => ({
+    id,
+    idempotency_key: key,
+    target: { release },
+    status: "succeeded",
+    phase: "complete",
+    completed_at: "2030-01-01T00:00:00Z",
+  })
+  await fixture(page, (input) => {
+    if (input.action !== "platform.command") return {}
+    const command = input.operation as Command
+
+    if (command.action === "deployment.upgrade") {
+      writes.push(command)
+      operation = receipt("other", "other-key", "v1")
+      return new Error("Lost upgrade response")
+    }
+    if (command.action === "deployment.log") return { entries: [], next_cursor: null, operation }
+    return {
+      supported: true,
+      sources: [],
+      installed: null,
+      candidate: { release: "v2", images: [] },
+      preflight: { ready: true, backup: true, checks: [] },
+      active_operation: null,
+      last_operation: operation,
+    }
+  })
+
+  await page.getByRole("button", { name: "Updates", exact: true }).click()
+  await page.getByRole("button", { name: "Check release and requirements" }).click()
+  await page.getByText("Install checked release", { exact: true }).click()
+  await page.getByRole("button", { name: "Confirm installation" }).click()
+  await expect(page.getByText("Lost upgrade response")).toBeVisible()
+  await page.reload()
+  const retry = page.getByRole("button", { name: "Retry checked installation" })
+  await expect(page.getByRole("heading", { name: "v1 · succeeded" })).toBeVisible()
+  await expect(retry).toBeVisible()
+  operation = receipt("upgrade", writes[0].key, "v2")
+  await expect(page.getByRole("heading", { name: "v2 · succeeded" })).toBeVisible()
+  await expect(retry).toBeHidden()
+  expect(writes).toHaveLength(1)
+})
+
 test("collapsing a provider's models keeps the model draft and provider actions available", async ({ page }) => {
   const provider = { id: "example", display_name: "Example", models: 1, configured: true, enabled: true }
   await fixture(page, (input) => {
@@ -1335,40 +1566,119 @@ test("Bot and plugin item links restore the selected editor and New Bot restores
   await expect(page.getByRole("spinbutton", { name: "count", exact: true })).toHaveValue("2")
 })
 
-test("Bot creation and duplicate names fit Nexus handles", async ({ page }) => {
+test("Bot duplication preserves its draft and supports external and personal copies", async ({ page }) => {
   const writes: Command[] = []
+  const delayed = Promise.withResolvers<void>()
+  const source = {
+    public_id: "existing",
+    name: "bot-abcdefghijklmnopqrstuvwxyz12",
+    display_name: "Long named Bot",
+    description: "Saved Bot",
+    current: null,
+    settings: {
+      audience: "external",
+      preset_public_id: "default",
+      home_workspace_public_id: null,
+      subagent: false,
+      welcome_message: "Copied welcome",
+    },
+  }
+  const bots = [source]
   await fixture(
     page,
-    (input) => {
-      if (input.action === "bot.list")
-        return [
-          {
-            public_id: "existing",
-            name: "bot-abcdefghijklmnopqrstuvwxyz12",
-            display_name: "Long named Bot",
-            description: "Saved Bot",
-            current: null,
-            settings: { audience: "owner", preset_public_id: "default", subagent: true, welcome_message: null },
-          },
-        ]
+    async (input) => {
+      if (input.action === "bot.list") return bots
+      if (input.action === "platform.command") return []
       if (input.action === "preset.list")
         return {
           presets: [{ public_id: "default", name: "Default", description: "", configuration: {} }],
           default_bot_preset_public_id: "default",
         }
-      writes.push(input)
+      if (input.action === "bot.duplicate") {
+        writes.push(input)
+        if (writes.length === 1) return new Error("Duplicate refused")
+
+        if (writes.length === 4) await delayed.promise
+
+        const bot = {
+          ...source,
+          public_id: "duplicate-" + writes.length,
+          name: "bot-" + input.name,
+          display_name: String(input.display_name ?? input.name),
+          settings: { ...source.settings, audience: String(input.audience) },
+        }
+        bots.push(bot)
+        return bot
+      }
       return {}
     },
-    "/component-tests/nexus-chat.html#/workspaces/one/panels/bots",
+    "/component-tests/nexus-chat.html#/workspaces/one/panels/bots/existing",
   )
-  await page.getByRole("button", { name: "Duplicate as personal Bot", exact: true }).click()
-  await expect
-    .poll(() => writes.find((input) => input.action === "bot.duplicate")?.name)
-    .toBe("abcdefghijklmnopqrstuvw-copy")
-  await page.getByRole("button", { name: "New Bot", exact: true }).click()
+
   const name = page.getByRole("textbox", { name: "Stable name", exact: true })
+  const display = page.getByRole("textbox", { name: "Display name", exact: true })
+  const audience = page.getByRole("combobox", { name: "Audience", exact: true })
+  const duplicate = page.getByRole("button", { name: "Duplicate Bot", exact: true })
+  const submit = page.getByRole("button", { name: "Create duplicate", exact: true })
+  await expect(duplicate).toBeVisible()
+  await expect(audience).toBeDisabled()
+  await duplicate.click()
+  await expect(name).toHaveValue("abcdefghijklmnopqrstuvw-copy")
+  await expect(display).toHaveValue("Long named Bot")
+  await expect(audience).toHaveValue("external")
+  await expect(audience).toBeEnabled()
+  await expect(name).toHaveAttribute("maxlength", "28")
+  expect(writes).toEqual([])
+  await name.fill("external-copy")
+  await display.fill("Renamed duplicate")
+  await submit.click()
+  await expect(page.getByText("Duplicate refused")).toBeVisible()
+  await expect(name).toHaveValue("external-copy")
+  await expect(display).toHaveValue("Renamed duplicate")
+  await expect(audience).toHaveValue("external")
+  await submit.click()
+  await expect(page.getByRole("heading", { name: "Renamed duplicate" })).toBeVisible()
+  await expect(name).toHaveValue("external-copy")
+  await expect(name).toBeDisabled()
+  await expect(page.getByLabel("Subagent")).not.toBeChecked()
+  await expect(page.getByLabel("Welcome message")).toHaveValue("Copied welcome")
+  await expect(page.getByRole("combobox", { name: "Preset", exact: true })).toHaveValue("default")
+
+  await duplicate.first().click()
+  await name.fill("personal-copy")
+  await display.fill("  ")
+  await audience.selectOption("owner")
+  await submit.click()
+  await expect(page.getByRole("heading", { name: "personal-copy" })).toBeVisible()
+  await expect(name).toHaveValue("personal-copy")
+  expect(writes).toEqual([
+    {
+      action: "bot.duplicate",
+      id: "existing",
+      name: "external-copy",
+      display_name: "Renamed duplicate",
+      audience: "external",
+    },
+    {
+      action: "bot.duplicate",
+      id: "existing",
+      name: "external-copy",
+      display_name: "Renamed duplicate",
+      audience: "external",
+    },
+    { action: "bot.duplicate", id: "existing", name: "personal-copy", display_name: null, audience: "owner" },
+  ])
+  await page.getByRole("button", { name: "New Bot", exact: true }).click()
   await name.pressSequentially("abcdefghijklmnopqrstuvwxyz123")
   await expect(name).toHaveValue("abcdefghijklmnopqrstuvwxyz12")
+
+  await page.getByRole("button", { name: "Duplicate Bot", exact: true }).first().click()
+  await submit.click()
+  await expect.poll(() => writes.length).toBe(4)
+  await page.getByRole("button", { name: "Back to conversation", exact: true }).click()
+  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  delayed.resolve()
+  await expect(page.getByRole("button", { name: "Refresh providers" })).toBeEnabled()
 })
 
 test("new chat mode controls follow runtime defaults and availability", async ({ page }) => {
@@ -1762,6 +2072,18 @@ test("terminal creation retries the selected runner and key after reload", async
 
 test("terminal screen survives peer replacement and resets only for a new output gap", async ({ page }) => {
   await fixture(page, (input) => (input.name === "runners" ? { runners: [] } : []))
+  const settings = await page.evaluateHandle(() => {
+    const seen: RTCIceServer[][] = []
+    const Peer = RTCPeerConnection
+    window.RTCPeerConnection = class extends Peer {
+      constructor(configuration?: RTCConfiguration) {
+        if (configuration?.iceServers?.length) seen.push(configuration.iceServers)
+        // Keep the actual WebRTC transport on the loopback fixture.
+        super({ ...configuration, iceServers: [] })
+      }
+    }
+    return seen
+  })
   const runner = () =>
     page.evaluateHandle(async () => {
       const peer = new RTCPeerConnection({ iceServers: [] })
@@ -1801,8 +2123,14 @@ test("terminal screen survives peer replacement and resets only for a new output
   let current = await runner()
   let generation = 1
   let taskStatus = "running"
+  const configReads: number[] = []
+  const host = { urls: "stun:host.fixture.invalid" }
+  const projected = { urls: "stun:projection.fixture.invalid" }
   await page.route("**/api/7777/terminals**", async (route) => {
-    if (route.request().url().endsWith("/config")) return route.fulfill({ json: { iceServers: [] } })
+    if (route.request().url().endsWith("/config")) {
+      configReads.push(generation)
+      return route.fulfill({ json: { iceServers: generation === 1 ? [host] : [] } })
+    }
     if (route.request().method() === "GET")
       return route.fulfill({ json: { items: [{ run: "run", task: "terminal", status: "running" }], next: null } })
     const input = route.request().postDataJSON()
@@ -1812,7 +2140,12 @@ test("terminal screen survives peer replacement and resets only for a new output
       return route.fulfill({ json: {} })
     }
     return route.fulfill({
-      json: { status: "active", connection_id: String(generation), offer_sdp: await current.evaluate((r) => r.offer) },
+      json: {
+        status: "active",
+        connection_id: String(generation),
+        offer_sdp: await current.evaluate((r) => r.offer),
+        ice_servers: [projected],
+      },
     })
   })
   await page.getByRole("button", { name: "Terminals", exact: true }).click()
@@ -1862,6 +2195,8 @@ test("terminal screen survives peer replacement and resets only for a new output
   generation++
   await previous.evaluate((r) => r.peer.close())
   await expect.poll(() => current.evaluate((r, value) => r.offsets.includes(value), offset)).toBe(true)
+  expect(configReads).toEqual([1, 2])
+  expect(await settings.jsonValue()).toEqual([[host], [projected]])
   await expect(program).toContainText("working")
   await output(" second\x1b]133;A\x07")
   await expect(program).toHaveCount(0)
@@ -1884,6 +2219,60 @@ test("terminal screen survives peer replacement and resets only for a new output
   await expect(program).toHaveCount(0)
   await expect(screen).toContainText("third fourth")
   await current.evaluate((r) => r.peer.close())
+})
+
+test("terminal attach leaves failed and late ICE configuration without a peer", async ({ page }) => {
+  await fixture(page, (input) => (input.name === "runners" ? { runners: [] } : []))
+  const state = await page.evaluateHandle(() => {
+    const state = { peers: 0 }
+    const Peer = RTCPeerConnection
+    window.RTCPeerConnection = class extends Peer {
+      constructor() {
+        super({ iceServers: [] })
+        state.peers++
+      }
+    }
+    return state
+  })
+  const release = Promise.withResolvers<void>()
+  let configReads = 0
+  let taskStatus = "running"
+
+  await page.route("**/api/7777/terminals**", async (route) => {
+    if (route.request().url().endsWith("/config")) {
+      configReads++
+
+      if (configReads === 1) return route.fulfill({ status: 503, json: { error: "ICE configuration unavailable" } })
+      await release.promise
+      return route.fulfill({ json: { iceServers: [] } })
+    }
+
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: [{ run: "run", task: "terminal", status: "running" }], next: null } })
+    const input = route.request().postDataJSON()
+
+    if (input.action === "read") return route.fulfill({ json: { task: { status: taskStatus }, writable: true } })
+    return route.fulfill({ json: { status: "active", connection_id: "connection", offer_sdp: "offer" } })
+  })
+
+  await page.getByRole("button", { name: "Terminals", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Terminals", exact: true })
+  await dialog.getByRole("button", { name: "Attach", exact: true }).click()
+  try {
+    await expect(dialog.getByText("ICE configuration unavailable")).toBeVisible()
+    await expect.poll(() => configReads).toBe(2)
+    expect((await state.jsonValue()).peers).toBe(0)
+    taskStatus = "completed"
+    await expect(dialog.getByRole("status").filter({ hasText: /^completed$/ })).toBeVisible()
+    const read = page.waitForResponse((response) => response.url().endsWith("/terminals/config") && response.ok())
+    release.resolve()
+    await (await read).finished()
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    expect((await state.jsonValue()).peers).toBe(0)
+    await expect(dialog.getByRole("status").filter({ hasText: /^completed$/ })).toBeVisible()
+  } finally {
+    release.resolve()
+  }
 })
 
 test("terminal viewers follow write access and disable controls when access is revoked", async ({ page }) => {

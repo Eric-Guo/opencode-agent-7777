@@ -33,25 +33,45 @@ export function Updates(props: { client: ManagementClient }) {
     log: "",
     cursor: null as string | null,
     progressError: "",
+    accessDenied: false,
     pending: readPending(storageKey),
   })
 
-  const refresh = async () => {
-    const deployment = await c.platform<PlatformDeploymentState>({ action: "deployment.get" })
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
 
-    if ((deployment.active_operation ?? deployment.last_operation)?.id !== s.operation?.id)
-      set({ log: "", cursor: null })
-    set("deployment", deployment)
-    adopt(deployment.active_operation ?? deployment.last_operation)
+  const refused = (error: unknown): never => {
+    if (!disposed && error instanceof RequestError && (error.status === 401 || error.status === 403))
+      set({ accessDenied: true, progressError: error.message })
+
+    throw error
   }
 
-  const adopt = (operation: PlatformDeploymentUpgrade | null | undefined) => {
-    set("operation", operation ?? null)
-
+  const confirm = (operation: PlatformDeploymentUpgrade | null | undefined) => {
     if (operation && operation.idempotency_key === s.pending?.key) {
       savePending(storageKey, null)
       set("pending", null)
     }
+  }
+
+  const adopt = (operation: PlatformDeploymentUpgrade | null | undefined) => {
+    set("operation", operation ?? null)
+    confirm(operation)
+  }
+
+  const refresh = async () => {
+    const key = s.pending?.key
+    const deployment = await c.platform<PlatformDeploymentState>({ action: "deployment.get" }).catch(refused)
+
+    if (disposed || key !== s.pending?.key) return
+    const operation = deployment.active_operation ?? deployment.last_operation
+
+    if (operation?.id !== s.operation?.id) set({ log: "", cursor: null })
+    set({ deployment, accessDenied: false, progressError: "" })
+    confirm(deployment.last_operation)
+    adopt(operation)
   }
 
   const install = async (pending: Pending) => {
@@ -66,7 +86,7 @@ export function Updates(props: { client: ManagementClient }) {
           set("pending", null)
         }
 
-        throw error
+        return refused(error)
       })
 
     adopt(result)
@@ -83,13 +103,15 @@ export function Updates(props: { client: ManagementClient }) {
     reading = true
 
     try {
-      const log = await c.platform<PlatformDeploymentLog>({
-        action: "deployment.log",
-        id,
-        cursor: s.cursor ?? undefined,
-      })
+      const log = await c
+        .platform<PlatformDeploymentLog>({
+          action: "deployment.log",
+          id,
+          cursor: s.cursor ?? undefined,
+        })
+        .catch(refused)
 
-      if (s.operation?.id !== id) return
+      if (disposed || s.operation?.id !== id) return
       adopt(log.operation)
       set({
         log: (s.log + log.entries.map((row) => row.text ?? "").join("\n")).slice(-131072),
@@ -103,29 +125,36 @@ export function Updates(props: { client: ManagementClient }) {
 
   onMount(() => void c.perform(refresh))
   createEffect(
-    on(
-      () => s.operation?.id,
-      (id) => {
-        if (!id) return
-        let active = true
-        let timer: ReturnType<typeof setTimeout> | undefined
+    on([() => s.pending?.key, () => s.operation?.id, () => s.accessDenied], ([key, id, denied]) => {
+      if (denied || (!key && !id)) return
+      let active = true
+      let timer: ReturnType<typeof setTimeout> | undefined
 
-        const poll = async () => {
-          if (!active || s.operation?.completed_at) return
-          await progress().catch((error: unknown) => {
-            if (active) set("progressError", error instanceof Error ? error.message : String(error))
-          })
+      const poll = async () => {
+        if (!active || (!s.pending && s.operation?.completed_at)) return
 
-          if (active && !s.operation?.completed_at) timer = setTimeout(() => void poll(), 2000)
+        if (!c.state.busy) {
+          const state = s.pending ? refresh() : Promise.resolve()
+
+          await state
+            .then(() => {
+              if (active && s.operation && !s.operation.completed_at) return progress()
+            })
+            .catch((error: unknown) => {
+              if (active) set("progressError", error instanceof Error ? error.message : String(error))
+            })
         }
 
-        timer = setTimeout(() => void poll(), 1000)
-        onCleanup(() => {
-          active = false
-          clearTimeout(timer)
-        })
-      },
-    ),
+        if (active && (s.pending || (s.operation && !s.operation.completed_at)))
+          timer = setTimeout(() => void poll(), 2000)
+      }
+
+      timer = setTimeout(() => void poll(), 1000)
+      onCleanup(() => {
+        active = false
+        clearTimeout(timer)
+      })
+    }),
   )
 
   return (
@@ -147,10 +176,13 @@ export function Updates(props: { client: ManagementClient }) {
           {(pending) => (
             <div role="status">
               <p>
-                The installation request is unconfirmed. Refresh to recover its receipt, or retry the same checked
+                The installation request is unconfirmed. Waiting for its receipt. You can also retry the same checked
                 request.
               </p>
-              <Button disabled={c.state.busy} onClick={() => void c.perform(() => install(pending()))}>
+              <Button
+                disabled={c.state.busy || s.accessDenied}
+                onClick={() => void c.perform(() => install(pending()))}
+              >
                 Retry checked installation
               </Button>
             </div>
@@ -170,11 +202,13 @@ export function Updates(props: { client: ManagementClient }) {
                     void c.perform(async () => {
                       set(
                         "deployment",
-                        await c.platform<PlatformDeploymentState>({
-                          action: "deployment.release.check",
-                          tag: s.tag || undefined,
-                          backup: s.backup,
-                        }),
+                        await c
+                          .platform<PlatformDeploymentState>({
+                            action: "deployment.release.check",
+                            tag: s.tag || undefined,
+                            backup: s.backup,
+                          })
+                          .catch(refused),
                       )
                       set("key", crypto.randomUUID())
                     })
@@ -195,7 +229,10 @@ export function Updates(props: { client: ManagementClient }) {
                       onChange={(e) => set("backup", e.currentTarget.checked)}
                     />
                   </FieldRow>
-                  <Button type="submit" disabled={c.state.busy || !!s.pending || !!deployment().active_operation}>
+                  <Button
+                    type="submit"
+                    disabled={c.state.busy || s.accessDenied || !!s.pending || !!deployment().active_operation}
+                  >
                     Check release and requirements
                   </Button>
                 </form>
@@ -226,7 +263,7 @@ export function Updates(props: { client: ManagementClient }) {
                       image references will be submitted once with a reusable operation key.
                     </p>
                     <Button
-                      disabled={c.state.busy}
+                      disabled={c.state.busy || s.accessDenied}
                       onClick={() =>
                         void c.perform(async () => {
                           const candidate = deployment().candidate!
@@ -255,6 +292,9 @@ export function Updates(props: { client: ManagementClient }) {
             </>
           )}
         </Show>
+        <Show when={s.progressError}>
+          <p role="alert">{s.progressError}</p>
+        </Show>
         <Show when={s.operation}>
           {(operation) => (
             <div>
@@ -262,16 +302,13 @@ export function Updates(props: { client: ManagementClient }) {
                 {operation().target.release} · {operation().status}
               </h3>
               <p>{operation().phase}</p>
-              <Show when={s.progressError}>
-                <p role="alert">{s.progressError}</p>
-              </Show>
               <Show when={operation().error}>
                 <p class="nexus-error">{operation().error?.message}</p>
               </Show>
               <Show when={operation().recovery}>
                 <p>{operation().recovery}</p>
               </Show>
-              <Button disabled={c.state.busy} onClick={() => void c.perform(progress)}>
+              <Button disabled={c.state.busy || s.accessDenied} onClick={() => void c.perform(progress)}>
                 Read progress
               </Button>
               <pre>{s.log}</pre>
