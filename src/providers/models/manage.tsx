@@ -1,8 +1,10 @@
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
+import { Button } from "@opencode/ui/button"
+import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup, type DialogProps } from "@opencode/ui/dialog"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { useFilteredList } from "@opencode/ui/hooks"
-import { createMemo, For, Show, type Component } from "solid-js"
+import { createEffect, createMemo, For, onCleanup, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import "@/settings/settings.css"
 import type { ModelSelectorState } from "@/providers/models/selection"
@@ -10,14 +12,91 @@ import { compareProviders } from "@/providers/catalog/order"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
+import type { ConnectionOwner } from "@/providers/connect/owner"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 
 type ModelItem = ReturnType<ModelSelectorState["list"]>[number]
 type ManagedModels = Pick<ModelSelectorState, "list" | "visible" | "setVisibility" | "setProviderVisibility">
 
-export const DialogManageModels: Component<{ model: ManagedModels }> = (props) => {
+export const DialogManageModels: Component<{
+  model: ManagedModels
+  connection?: ConnectionOwner
+  onCloseAutoFocus?: DialogProps["onCloseAutoFocus"]
+}> = (props) => {
   const language = useLanguage()
-  const [store, setStore] = createStore({ collapsed: {} as Record<string, boolean> })
+  const [store, setStore] = createStore({ collapsed: {} as Record<string, boolean>, opening: false, openFailed: false })
+  const dialog = useDialog()
+  const layer = useDialogLayer()
+  const connection = props.connection
+  let childAttempt = 0
+  let child: { id: string; lifetime: AbortController } | undefined
+
+  const closeChild = () => {
+    child?.lifetime.abort()
+    if (child) dialog.close(child.id)
+  }
+  if (connection && layer) {
+    const retire = () => {
+      closeChild()
+      dialog.close(layer.id)
+    }
+    const abort = () => retire()
+    connection.signal.addEventListener("abort", abort, { once: true })
+    createEffect(() => {
+      if (layer.closing()) closeChild()
+      else if (connection.signal.aborted || !connection.current()) retire()
+    })
+    onCleanup(() => {
+      connection.signal.removeEventListener("abort", abort)
+      closeChild()
+    })
+  }
+
+  const openConnect = async (opener: HTMLButtonElement) => {
+    if (!connection || !layer || !connection.current() || connection.signal.aborted || layer.closing() || child) return
+    if (dialog.active?.id !== layer.id) return
+    const pending = { id: `${layer.id}:connect:${++childAttempt}`, lifetime: new AbortController() }
+    child = pending
+    const current = () =>
+      !pending.lifetime.signal.aborted &&
+      !layer.closing() &&
+      dialog.active?.id === layer.id &&
+      connection.current() &&
+      !connection.signal.aborted
+    setStore({ opening: true, openFailed: false })
+    try {
+      const { DialogConnectProvider } = await import("@/providers/connect/dialog")
+      if (!current() || !opener.isConnected) {
+        if (child === pending) child = undefined
+        return
+      }
+      opener.focus({ preventScroll: true })
+      await dialog.push(
+        () => (
+          <DialogConnectProvider
+            owner={connection}
+            done={() => dialog.dismiss(pending.id)}
+            selected={() => {
+              if (dialog.active?.id !== pending.id) return
+              dialog.close(pending.id)
+              dialog.close(layer.id)
+            }}
+          />
+        ),
+        () => {
+          pending.lifetime.abort()
+          if (child === pending) child = undefined
+        },
+        pending.id,
+        pending.lifetime.signal,
+      )
+    } catch {
+      if (current()) setStore("openFailed", true)
+      if (child === pending) child = undefined
+    } finally {
+      if (!layer.closing() && connection.current() && !connection.signal.aborted) setStore("opening", false)
+    }
+  }
 
   const providerList = (providerID: string) => props.model.list().filter((x) => x.provider.id === providerID)
   const providerVisible = (providerID: string) =>
@@ -66,6 +145,7 @@ export const DialogManageModels: Component<{ model: ManagedModels }> = (props) =
     <Dialog
       size="large"
       variant="settings"
+      onCloseAutoFocus={props.onCloseAutoFocus}
       class="oc-agent-models-dialog settings-manage-models-dialog"
       containerClass="max-w-[calc(100vw-32px)] max-h-[calc(100dvh-48px)]"
     >
@@ -76,11 +156,11 @@ export const DialogManageModels: Component<{ model: ManagedModels }> = (props) =
         />
       </DialogHeader>
       <DialogBody class="flex min-h-0 flex-1 flex-col">
-        <div class="px-4 pt-px pb-3">
+        <div class="flex flex-wrap items-center gap-2 px-4 pt-px pb-3">
           <TextInput
             type="search"
             appearance="base"
-            class="!w-full self-stretch"
+            class="min-w-32 flex-1 self-stretch"
             value={list.filter()}
             onInput={(event) => list.onInput(event.currentTarget.value)}
             placeholder={language.t("dialog.model.search.placeholder")}
@@ -94,6 +174,23 @@ export const DialogManageModels: Component<{ model: ManagedModels }> = (props) =
             clearIcon="circle-xmark"
             onClearClick={() => list.clear()}
           />
+          <Show when={connection && !connection.signal.aborted && connection.current()}>
+            <Button
+              variant="neutral"
+              aria-disabled={store.opening}
+              aria-busy={store.opening}
+              onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+                void openConnect(event.currentTarget)
+              }
+            >
+              {language.t("provider.connect.title")}
+            </Button>
+          </Show>
+          <Show when={store.openFailed}>
+            <p role="alert" class="w-full text-[13px] text-v2-state-fg-danger">
+              {language.t("provider.connect.loadFailed")}
+            </p>
+          </Show>
         </div>
         <div data-slot="manage-models-scroll" class="relative min-h-0 flex-1">
           <div class="settings-panel settings-models h-full px-4 pt-1 pb-4">
