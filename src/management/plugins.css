@@ -4,27 +4,12 @@
   font-size: 13px;
   line-height: var(--line-height-base);
 
-  > header {
-    padding: 12px max(16px, calc((100% - var(--nexus-plugins-width)) / 2));
-    border-color: var(--v2-border-border-muted);
-  }
-
-  > header h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 640;
-  }
-
-  > .nexus-management-body {
-    padding: 24px 16px 48px;
-  }
-
-  > .nexus-management-body > :is(.nexus-plugin-settings, [role="alert"], [role="status"]) {
+  .nexus-management-body > :is(h2, .nexus-plugin-settings, [role="alert"], [role="status"]) {
     max-width: var(--nexus-plugins-width);
     margin-inline: auto;
   }
 
-  > .nexus-management-body > :is([role="alert"], [role="status"]) {
+  .nexus-management-body > :is([role="alert"], [role="status"]) {
     margin-block-end: 16px;
     overflow-wrap: anywhere;
   }

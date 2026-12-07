@@ -1,3 +1,4 @@
+import { openSettingsSection } from "./session.fixture"
 import { expect, test, type Page } from "@playwright/test"
 
 type Command = { action: string; [key: string]: unknown }
@@ -177,7 +178,7 @@ test("channel source cards upsert the gate mode and list workspace peers read-on
     }
     return {}
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const panel = page.getByRole("dialog", { name: "Channels", exact: true })
   await expect(panel.getByRole("heading", { name: "GitHub Notifications" })).toBeVisible()
   await expect(panel.getByText("webhook:github", { exact: true })).toBeVisible()
@@ -243,7 +244,7 @@ test("adding and removing a channel source validates input and refreshes the ove
     }
     return {}
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const panel = page.getByRole("dialog", { name: "Channels", exact: true })
   await expect(panel.getByRole("heading", { name: "GitHub Notifications" })).toBeVisible()
 
@@ -311,7 +312,7 @@ test("a simulated event posts channels.ingest and shows the gate outcome", async
       }
     return {}
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const panel = page.getByRole("dialog", { name: "Channels", exact: true })
   await expect(panel.getByRole("heading", { name: "GitHub Notifications" })).toBeVisible()
   await panel.getByRole("button", { name: "Simulate event", exact: true }).click()
@@ -358,7 +359,7 @@ test("the outbox lists pending replies, drains with settlements and shows gate o
     }
     return {}
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const panel = page.getByRole("dialog", { name: "Channels", exact: true })
   await expect(panel.getByRole("heading", { name: "Durable outbox" })).toBeVisible()
   await expect(panel.getByText("telegram:bot · thread-9")).toBeVisible()
@@ -449,7 +450,7 @@ function memoryFixture(initial: string[] = ["speaker/profile.md", "workspace/not
 test("the memory wiki groups documents, reads a page and saves edits with CAS fields", async ({ page }) => {
   const { state, command } = memoryFixture()
   await fixture(page, command)
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await panel.getByRole("combobox", { name: "Collection" }).selectOption("col-1")
   await expect(panel.getByRole("heading", { name: "speaker/", exact: true })).toBeVisible()
@@ -488,7 +489,7 @@ test("the memory wiki groups documents, reads a page and saves edits with CAS fi
 test("a stale memory write surfaces the conflict and keeps the draft", async ({ page }) => {
   const { state, command } = memoryFixture(["speaker/profile.md"])
   await fixture(page, command)
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await panel.getByRole("button", { name: "Edit", exact: true }).click()
   const editor = panel.getByRole("textbox", { name: "Document content", exact: true })
@@ -504,7 +505,7 @@ test("a stale memory write surfaces the conflict and keeps the draft", async ({ 
 test("new memory pages validate their path before writing with null CAS fields", async ({ page }) => {
   const { state, command } = memoryFixture(["speaker/profile.md"])
   await fixture(page, command)
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await expect(panel.getByRole("heading", { name: "speaker/profile.md", exact: true })).toBeVisible()
   await panel.getByRole("button", { name: "New page", exact: true }).click()
@@ -537,7 +538,7 @@ test("new memory pages validate their path before writing with null CAS fields",
 test("deleting a memory page sends its CAS fields and clears the reader", async ({ page }) => {
   const { state, command } = memoryFixture(["speaker/profile.md"])
   await fixture(page, command)
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await expect(panel.getByRole("heading", { name: "speaker/profile.md", exact: true })).toBeVisible()
   await panel.getByRole("button", { name: "Delete", exact: true }).click()
@@ -618,7 +619,7 @@ test("skill drafts filter by selected workspace and approve only the reviewed re
     if (op.action === "skill.show") return published.find((row) => row.name === op.name) ?? null
     return {}
   })
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await panel.getByRole("button", { name: "Skills", exact: true }).click()
   await expect(page).toHaveURL(/\/panels\/Knowledge\/skills$/)
@@ -685,7 +686,7 @@ test("skill drafts can be dismissed and published skills show, push and remove",
     }
     return {}
   })
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await panel.getByRole("button", { name: "Skills", exact: true }).click()
 
@@ -741,7 +742,7 @@ test("the knowledge panel points at Settings for the Personal Soul", async ({ pa
     if (input.action === "memory.collections") return { items: [] }
     return {}
   })
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const panel = page.getByRole("dialog", { name: "Knowledge", exact: true })
   await expect(panel.getByRole("heading", { name: "Personal Soul", exact: true })).toBeVisible()
   await expect(panel.getByText(/edited in Settings under Persona/)).toBeVisible()
@@ -768,7 +769,7 @@ test("channel tabs are addressable and restore from the page item", async ({ pag
     if (op.action === "bot.list") return []
     return {}
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const panel = page.getByRole("dialog", { name: "Channels", exact: true })
   await panel.getByRole("button", { name: "Telegram", exact: true }).click()
   await expect(page).toHaveURL(/\/panels\/Channels\/telegram$/)
