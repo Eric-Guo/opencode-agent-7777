@@ -113,6 +113,37 @@ async function fixture(
   else await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
 
+test("settings panels share the Plugins column and stack form fields on narrow screens", async ({ page }) => {
+  await fixture(page, (input) => input.action === "extension.list" ? [] : { packages: [] })
+  await openSettingsSection(page, "Plugins")
+  const panel = page.getByRole("dialog")
+  const header = panel.locator(".nexus-panel-header")
+  const reference = await header.boundingBox()
+  expect(reference).not.toBeNull()
+  await openSettingsSection(page, "Workspaces")
+  const workspaceHeader = await header.boundingBox()
+  expect(workspaceHeader?.x).toBe(reference?.x)
+  expect(workspaceHeader?.width).toBe(reference?.width)
+
+  const field = panel.getByLabel("New dedicated workspace")
+  const label = panel.getByText("New dedicated workspace", { exact: true })
+  const fieldBounds = async () => {
+    const [text, input] = await Promise.all([label.boundingBox(), field.boundingBox()])
+    if (!text || !input) throw new Error("Workspace field is missing")
+    return { text, input }
+  }
+  const wide = await fieldBounds()
+  expect(wide.input.x).toBeGreaterThanOrEqual(wide.text.x + wide.text.width)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(panel.getByRole("combobox", { name: "Settings sections" })).toBeVisible()
+  const narrow = await fieldBounds()
+  expect(narrow.input.x).toBe(narrow.text.x)
+  expect(narrow.input.y).toBeGreaterThanOrEqual(narrow.text.y + narrow.text.height)
+  const body = panel.locator(".nexus-management-body")
+  expect(await body.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+})
+
 test("opens account setup from the gear when unpaired", async ({ page }) => {
   await page.route("**/api/7777/connection*", (route) =>
     route.fulfill({ status: 503, json: { error: "Pair this agent" } }),
@@ -505,7 +536,7 @@ test.describe("Electron header", () => {
     await expect(workspace).toHaveCSS("app-region", "no-drag")
     await gear.click()
     const panel = page.getByRole("dialog", { name: "Conversation preferences", exact: true })
-    await expect(panel.locator("header")).toHaveCSS("app-region", "drag")
+    await expect(panel.locator(".nexus-settings-top")).toHaveCSS("app-region", "drag")
     await expect(panel.getByRole("button", { name: "Back to conversation" })).toHaveCSS("app-region", "no-drag")
     await expect(header).toHaveCSS("app-region", "none")
     await page.keyboard.press("Escape")

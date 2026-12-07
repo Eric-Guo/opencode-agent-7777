@@ -4,6 +4,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { SettingsList } from "../list"
 import { useSettings } from "../model"
+import { SettingsPanelHeader, SettingsSection } from "../section"
 import { SettingsRow } from "../row"
 
 export function SettingsGeneral(props: { children?: JSX.Element }) {
@@ -32,8 +33,8 @@ export function SettingsGeneral(props: { children?: JSX.Element }) {
     },
   ] as const
   return (
-    <section class="nexus-preferences">
-      <h2>{language.t("settings.general.title")}</h2>
+    <section>
+      <SettingsPanelHeader title={language.t("settings.general.title")} />
       <SettingsList>
         <SettingsRow
           title={language.t("settings.general.row.followUpBehavior.title")}
@@ -54,8 +55,7 @@ export function SettingsGeneral(props: { children?: JSX.Element }) {
           </select>
         </SettingsRow>
       </SettingsList>
-      <h3>{language.t("settings.timeline.title")}</h3>
-      <SettingsList>
+      <SettingsSection title={language.t("settings.timeline.title")}>
         <For each={timelines}>
           {(item) => (
             <SettingsRow title={language.t(item.label)}>
@@ -65,7 +65,7 @@ export function SettingsGeneral(props: { children?: JSX.Element }) {
             </SettingsRow>
           )}
         </For>
-      </SettingsList>
+      </SettingsSection>
       {props.children}
     </section>
   )

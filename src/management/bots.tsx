@@ -8,6 +8,8 @@ import { NexusPreset } from "@opencode/schema/nexus-preset"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
 import { SlotView } from "./slot"
+import { SettingsList } from "@/settings/list"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import { FieldRow } from "./fields"
 
 type Bot = NamedAgent & {
@@ -181,67 +183,69 @@ export function Bots(props: {
 
   return (
     <section>
-      <h2>Bots</h2>
-      <div class="nexus-actions">
-        <Button onClick={() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()]))}>Refresh</Button>
-        <Button onClick={() => fresh()}>New Bot</Button>
-      </div>
-      <For each={s.rows}>
-        {(bot) => (
-          <div class="nexus-card">
-            <h3>{bot.display_name || bot.name}</h3>
-            <p>{bot.description}</p>
-            <small>
-              {s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name ??
-                (bot.settings.preset_public_id ? bot.settings.preset_public_id + " (unavailable)" : "")}
-            </small>
-            <div class="nexus-actions">
-              <Button onClick={() => edit(bot)}>Edit</Button>
-              <Show when={bot.current}>
-                <Button onClick={() => props.open(bot.current!.workspace_public_id, bot.current!.public_id)}>
-                  Open current conversation
-                </Button>
-              </Show>
-              <Button
-                disabled={
-                  c.state.busy || !s.workspaces.some((row) => row.public_id === bot.settings.home_workspace_public_id)
-                }
-                onClick={() =>
-                  void c.perform(async () => {
-                    const result = await c.command<{ selected: { public_id: string; workspace_public_id: string } }>({
-                      action: "bot.new",
-                      id: bot.public_id,
-                      key: s.key,
-                    })
+      <SettingsPanelHeader title="Bots">
+        <div class="nexus-actions">
+          <Button onClick={() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()]))}>Refresh</Button>
+          <Button onClick={() => fresh()}>New Bot</Button>
+        </div>
+      </SettingsPanelHeader>
+      <SettingsList>
+        <For each={s.rows}>
+          {(bot) => (
+            <div class="nexus-card">
+              <h3>{bot.display_name || bot.name}</h3>
+              <p>{bot.description}</p>
+              <small>
+                {s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name ??
+                  (bot.settings.preset_public_id ? bot.settings.preset_public_id + " (unavailable)" : "")}
+              </small>
+              <div class="nexus-actions">
+                <Button onClick={() => edit(bot)}>Edit</Button>
+                <Show when={bot.current}>
+                  <Button onClick={() => props.open(bot.current!.workspace_public_id, bot.current!.public_id)}>
+                    Open current conversation
+                  </Button>
+                </Show>
+                <Button
+                  disabled={
+                    c.state.busy || !s.workspaces.some((row) => row.public_id === bot.settings.home_workspace_public_id)
+                  }
+                  onClick={() =>
+                    void c.perform(async () => {
+                      const result = await c.command<{ selected: { public_id: string; workspace_public_id: string } }>({
+                        action: "bot.new",
+                        id: bot.public_id,
+                        key: s.key,
+                      })
 
-                    set("key", crypto.randomUUID())
-                    await refresh()
-                    props.open(result.selected.workspace_public_id, result.selected.public_id)
-                  })
-                }
-              >
-                New conversation
-              </Button>
-              <Button
-                onClick={() =>
-                  void c.perform(async () => {
-                    edit(bot)
-                    await history()
-                  })
-                }
-              >
-                History
-              </Button>
-              <Button disabled={c.state.busy} onClick={() => duplicate(bot)}>
-                Duplicate Bot
-              </Button>
+                      set("key", crypto.randomUUID())
+                      await refresh()
+                      props.open(result.selected.workspace_public_id, result.selected.public_id)
+                    })
+                  }
+                >
+                  New conversation
+                </Button>
+                <Button
+                  onClick={() =>
+                    void c.perform(async () => {
+                      edit(bot)
+                      await history()
+                    })
+                  }
+                >
+                  History
+                </Button>
+                <Button disabled={c.state.busy} onClick={() => duplicate(bot)}>
+                  Duplicate Bot
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </For>
+          )}
+        </For>
+      </SettingsList>
       <Show when={s.historyVisible}>
-        <div class="nexus-card">
-          <h3>Conversation history</h3>
+        <SettingsSection title="Conversation history">
           <FieldRow label="Conversation history filter">
             <select
               disabled={c.state.busy}
@@ -298,12 +302,11 @@ export function Bots(props: {
           <Show when={s.historyNext}>
             <Button onClick={() => void c.perform(() => history(s.historyNext!))}>Load older conversations</Button>
           </Show>
-        </div>
+        </SettingsSection>
       </Show>
       <Show when={s.fork}>
         {(row) => (
-          <div class="nexus-card">
-            <h3>Fork from a reply</h3>
+          <SettingsSection title="Fork from a reply">
             <For each={s.turns.filter((turn) => turn.active_variant && turn.role === "assistant" && !turn.reference)}>
               {(turn) => (
                 <div class="nexus-actions">
@@ -342,173 +345,183 @@ export function Bots(props: {
             <Show when={s.before}>
               <Button onClick={() => void c.perform(() => turns(row(), s.before!))}>Earlier replies</Button>
             </Show>
-          </div>
+          </SettingsSection>
         )}
       </Show>
-      <form
-        class="nexus-card"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (c.state.busy) return
+      <SettingsSection title={s.duplicateSource ? "Duplicate Bot" : s.id ? "Edit Bot" : "Create Bot"}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (c.state.busy) return
 
-          if (s.duplicateSource) {
-            const source = s.duplicateSource
-            const name = s.name.trim()
-            if (!/^[a-z0-9][a-z0-9_-]{0,27}$/.test(name)) return
+            if (s.duplicateSource) {
+              const source = s.duplicateSource
+              const name = s.name.trim()
+              if (!/^[a-z0-9][a-z0-9_-]{0,27}$/.test(name)) return
 
-            void c.perform(async () => {
-              const row = await c.command<Omit<Bot, "current">>({
-                action: "bot.duplicate",
-                id: source,
-                name,
-                display_name: s.display.trim() || null,
-                audience: s.audience,
+              void c.perform(async () => {
+                const row = await c.command<Omit<Bot, "current">>({
+                  action: "bot.duplicate",
+                  id: source,
+                  name,
+                  display_name: s.display.trim() || null,
+                  audience: s.audience,
+                })
+
+                if (disposed) return
+                if (s.duplicateSource === source) edit({ ...row, current: null })
+                await refresh()
               })
-
-              if (disposed) return
-              if (s.duplicateSource === source) edit({ ...row, current: null })
-              await refresh()
-            })
-            return
-          }
-
-          if (!validPreset()) return
-          void c.perform(async () => {
-            const settings = {
-              audience: s.audience,
-              preset_public_id: s.preset,
-              home_workspace_public_id: s.home || null,
-              subagent: s.subagent,
-              welcome_message: s.welcome === "default" ? null : s.welcome === "none" ? "" : s.message,
+              return
             }
 
-            const row = await c.command<Bot>(
-              s.id
-                ? { action: "bot.configure", id: s.id, display_name: s.display, description: s.description, settings }
-                : { action: "bot.create", name: s.name, display_name: s.display, description: s.description, settings },
-            )
+            if (!validPreset()) return
+            void c.perform(async () => {
+              const settings = {
+                audience: s.audience,
+                preset_public_id: s.preset,
+                home_workspace_public_id: s.home || null,
+                subagent: s.subagent,
+                welcome_message: s.welcome === "default" ? null : s.welcome === "none" ? "" : s.message,
+              }
 
-            await refresh()
-            const saved = s.rows.find((item) => item.public_id === row.public_id)
+              const row = await c.command<Bot>(
+                s.id
+                  ? { action: "bot.configure", id: s.id, display_name: s.display, description: s.description, settings }
+                  : {
+                      action: "bot.create",
+                      name: s.name,
+                      display_name: s.display,
+                      description: s.description,
+                      settings,
+                    },
+              )
 
-            if (saved) edit(saved)
-          })
-        }}
-      >
-        <h3>{s.duplicateSource ? "Duplicate Bot" : s.id ? "Edit Bot" : "Create Bot"}</h3>
-        <fieldset
-          disabled={
-            c.state.busy ||
-            !!(props.selected && props.selected !== "new" && !s.rows.some((row) => row.public_id === props.selected))
-          }
+              await refresh()
+              const saved = s.rows.find((item) => item.public_id === row.public_id)
+
+              if (saved) edit(saved)
+            })
+          }}
         >
-          <FieldRow label="Stable name">
-            <input
-              ref={nameInput}
-              required
-              disabled={!!s.id}
-              value={s.name}
-              pattern="[a-z0-9][a-z0-9_\-]{0,27}"
-              maxLength={28}
-              onInput={(e) => set("name", e.currentTarget.value)}
-            />
-          </FieldRow>
-          <FieldRow label="Display name">
-            <input value={s.display} onInput={(e) => set("display", e.currentTarget.value)} />
-          </FieldRow>
-          <Show when={!s.duplicateSource}>
-            <FieldRow label="Description">
-              <textarea required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
-            </FieldRow>
-          </Show>
-          <FieldRow label="Audience">
-            <select
-              disabled={s.rows.find((row) => row.public_id === s.id)?.settings.audience === "external"}
-              value={s.audience}
-              onChange={(e) => set("audience", e.currentTarget.value as typeof s.audience)}
-            >
-              <option value="owner">Personal</option>
-              <option value="external">External</option>
-            </select>
-          </FieldRow>
-          <Show when={!s.duplicateSource}>
-            <FieldRow label="Preset">
-              <select value={s.preset} onChange={(e) => set("preset", e.currentTarget.value)}>
-                <Show when={!s.preset}>
-                  <option value="" disabled selected>
-                    Choose a Preset
-                  </option>
-                </Show>
-                <Show when={s.preset && !validPreset()}>
-                  <option value={s.preset} disabled selected>
-                    {s.preset} (unavailable)
-                  </option>
-                </Show>
-                <For each={s.presets}>
-                  {(preset) => (
-                    <option value={preset.public_id} selected={s.preset === preset.public_id}>
-                      {preset.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </FieldRow>
-            <FieldRow label="Home Workspace">
-              <select value={s.home} onChange={(e) => set("home", e.currentTarget.value)}>
-                <option value="">No home; disable new conversations</option>
-                <Show when={s.home && !s.workspaces.some((row) => row.public_id === s.home)}>
-                  <option value={s.home} selected>
-                    {s.home} (unavailable)
-                  </option>
-                </Show>
-                <For each={s.workspaces}>
-                  {(space) => (
-                    <option value={space.public_id} selected={s.home === space.public_id}>
-                      {space.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </FieldRow>
-            <FieldRow label="Subagent">
-              <input type="checkbox" checked={s.subagent} onChange={(e) => set("subagent", e.currentTarget.checked)} />
-            </FieldRow>
-            <FieldRow label="Introduction">
-              <select value={s.welcome} onChange={(e) => set("welcome", e.currentTarget.value)}>
-                <option value="default">Default introduction</option>
-                <option value="custom">Custom introduction</option>
-                <option value="none">No introduction</option>
-              </select>
-            </FieldRow>
-            <Show when={s.welcome === "custom"}>
-              <textarea
-                aria-label="Welcome message"
-                value={s.message}
-                onInput={(e) => set("message", e.currentTarget.value)}
+          <fieldset
+            disabled={
+              c.state.busy ||
+              !!(props.selected && props.selected !== "new" && !s.rows.some((row) => row.public_id === props.selected))
+            }
+          >
+            <FieldRow label="Stable name">
+              <input
+                ref={nameInput}
+                required
+                disabled={!!s.id}
+                value={s.name}
+                pattern="[a-z0-9][a-z0-9_\-]{0,27}"
+                maxLength={28}
+                onInput={(e) => set("name", e.currentTarget.value)}
               />
+            </FieldRow>
+            <FieldRow label="Display name">
+              <input value={s.display} onInput={(e) => set("display", e.currentTarget.value)} />
+            </FieldRow>
+            <Show when={!s.duplicateSource}>
+              <FieldRow label="Description">
+                <textarea required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
+              </FieldRow>
             </Show>
-            <Button type="submit" disabled={!validPreset()}>
-              Save Bot
-            </Button>
-          </Show>
-          <Show when={s.duplicateSource}>
-            <div class="nexus-actions">
-              <Button type="submit">Create duplicate</Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  const selected = s.rows.find((row) => row.public_id === props.selected)
-
-                  if (selected) edit(selected)
-                  else fresh(false)
-                }}
+            <FieldRow label="Audience">
+              <select
+                disabled={s.rows.find((row) => row.public_id === s.id)?.settings.audience === "external"}
+                value={s.audience}
+                onChange={(e) => set("audience", e.currentTarget.value as typeof s.audience)}
               >
-                Cancel
+                <option value="owner">Personal</option>
+                <option value="external">External</option>
+              </select>
+            </FieldRow>
+            <Show when={!s.duplicateSource}>
+              <FieldRow label="Preset">
+                <select value={s.preset} onChange={(e) => set("preset", e.currentTarget.value)}>
+                  <Show when={!s.preset}>
+                    <option value="" disabled selected>
+                      Choose a Preset
+                    </option>
+                  </Show>
+                  <Show when={s.preset && !validPreset()}>
+                    <option value={s.preset} disabled selected>
+                      {s.preset} (unavailable)
+                    </option>
+                  </Show>
+                  <For each={s.presets}>
+                    {(preset) => (
+                      <option value={preset.public_id} selected={s.preset === preset.public_id}>
+                        {preset.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </FieldRow>
+              <FieldRow label="Home Workspace">
+                <select value={s.home} onChange={(e) => set("home", e.currentTarget.value)}>
+                  <option value="">No home; disable new conversations</option>
+                  <Show when={s.home && !s.workspaces.some((row) => row.public_id === s.home)}>
+                    <option value={s.home} selected>
+                      {s.home} (unavailable)
+                    </option>
+                  </Show>
+                  <For each={s.workspaces}>
+                    {(space) => (
+                      <option value={space.public_id} selected={s.home === space.public_id}>
+                        {space.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </FieldRow>
+              <FieldRow label="Subagent">
+                <input
+                  type="checkbox"
+                  checked={s.subagent}
+                  onChange={(e) => set("subagent", e.currentTarget.checked)}
+                />
+              </FieldRow>
+              <FieldRow label="Introduction">
+                <select value={s.welcome} onChange={(e) => set("welcome", e.currentTarget.value)}>
+                  <option value="default">Default introduction</option>
+                  <option value="custom">Custom introduction</option>
+                  <option value="none">No introduction</option>
+                </select>
+              </FieldRow>
+              <Show when={s.welcome === "custom"}>
+                <textarea
+                  aria-label="Welcome message"
+                  value={s.message}
+                  onInput={(e) => set("message", e.currentTarget.value)}
+                />
+              </Show>
+              <Button type="submit" disabled={!validPreset()}>
+                Save Bot
               </Button>
-            </div>
-          </Show>
-        </fieldset>
-      </form>
+            </Show>
+            <Show when={s.duplicateSource}>
+              <div class="nexus-actions">
+                <Button type="submit">Create duplicate</Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const selected = s.rows.find((row) => row.public_id === props.selected)
+
+                    if (selected) edit(selected)
+                    else fresh(false)
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </Show>
+          </fieldset>
+        </form>
+      </SettingsSection>
       <Show when={s.id}>
         <SlotView
           host={props.host}

@@ -461,6 +461,7 @@ change or shutdown. Commands use the scoped bridge and cannot export host creden
 ## Code Layout Parity Review: management
 
 The local settings shell in `src/settings/shell.tsx` follows the main app’s sidebar and compact section menu.
+The built-in panels share the Plugins page’s content width, section headings, grouped rows and responsive form layout.
 Extension panel entries appear in its navigation, and conversation header utilities appear under **Conversation preferences**.
 Management pages and extension lifecycle are owned by `src/management`; their
 service bridge boundaries live in `server/management.ts`, `server/setup.ts` and

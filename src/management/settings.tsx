@@ -10,6 +10,7 @@ import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
 import { SlotView } from "./slot"
 import { FieldRow } from "./fields"
+import { SettingsSection } from "@/settings/section"
 import { request } from "../nexus/controller"
 
 type KernelTool = { canonical: string; name: string; description: string }
@@ -113,8 +114,7 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
 
   return (
     <section>
-      <div class="nexus-card">
-        <h3>Nexus account</h3>
+      <SettingsSection title="Nexus account">
         <p>
           {s.setup?.status.origin} · {s.setup?.status.state}
         </p>
@@ -197,9 +197,11 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
             <FieldRow label="Working directory on this machine">
               <input required value={s.directory} onInput={(e) => set("directory", e.currentTarget.value)} />
             </FieldRow>
-            <Button type="submit" disabled={c.state.busy}>
-              Pair agent
-            </Button>
+            <div class="nexus-actions">
+              <Button type="submit" disabled={c.state.busy}>
+                Pair agent
+              </Button>
+            </div>
           </form>
         </Show>
         <Show when={s.setup?.status.state === "ready"}>
@@ -211,123 +213,125 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
             </Button>
           </details>
         </Show>
-      </div>
+      </SettingsSection>
       <Show when={c.scope() && s.setup?.status.state === "ready"}>
         <InstallationDefaults client={c} />
       </Show>
       <Show when={values()}>
         {(current) => (
-          <form
-            class="nexus-card"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void c.perform(saveDefaults)
-            }}
-          >
-            <h3>New conversation defaults</h3>
-            <fieldset disabled={c.state.busy}>
-              <FieldRow label="Model">
-                <select
-                  value={current().default_model ?? ""}
-                  onChange={(e) => edit({ default_model: e.currentTarget.value || null })}
-                >
-                  <option value="">Installation default</option>
-                  <For each={modelOptions(models(), saved()?.default_model, current().default_model)}>
-                    {(model) => (
-                      <option value={model} selected={current().default_model === model}>
-                        {model}
-                        {models().includes(model) ? "" : " (unavailable)"}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </FieldRow>
-              <FieldRow label="Fallback models, in order">
-                <textarea
-                  value={current().fallback_models.join("\n")}
-                  onInput={(e) => edit({ fallback_models: lines(e.currentTarget.value) })}
-                />
-              </FieldRow>
-              <fieldset>
-                <legend>Kernel tools</legend>
-                <Show when={!catalog()}>
-                  <small>
-                    {catalog.loading ? "Loading kernel tools…" : "Catalog unavailable. Showing saved tools."}
-                  </small>
-                </Show>
-                <For each={groups()}>
-                  {(group) => (
-                    <fieldset>
-                      <legend>{group}</legend>
-                      <For each={toolGroups().get(group)}>
-                        {(name) => {
-                          const row = () => catalog()?.find((tool) => tool.canonical === name)
-                          return (
-                            <Checkbox
-                              checked={current().kernel_tools.includes(name)}
-                              description={
-                                row()?.description?.split(/(?<=[.!?])\s/)[0] ||
-                                row()?.name ||
-                                (catalog() ? "Currently unavailable" : undefined)
-                              }
-                              onChange={(checked) => {
-                                const selected = new Set(current().kernel_tools)
-                                if (checked) selected.add(name)
-                                else selected.delete(name)
-                                edit({ kernel_tools: orderedTools(saved()?.kernel_tools ?? [], catalog(), selected) })
-                              }}
-                            >
-                              {name}
-                            </Checkbox>
-                          )
-                        }}
-                      </For>
-                    </fieldset>
-                  )}
-                </For>
-              </fieldset>
-              <FieldRow label="Enable subagents by default">
-                <input
-                  type="checkbox"
-                  checked={current().subagent_default}
-                  onChange={(e) => edit({ subagent_default: e.currentTarget.checked })}
-                />
-              </FieldRow>
-              <FieldRow label="Adaptations">
-                <input value={current().adaptations} onInput={(e) => edit({ adaptations: e.currentTarget.value })} />
-              </FieldRow>
-              <FieldRow label="Custom adaptation directory">
-                <input
-                  value={current().adaptations_dir ?? ""}
-                  onInput={(e) => edit({ adaptations_dir: e.currentTarget.value || null })}
-                />
-              </FieldRow>
-              <FieldRow label="Automatic title model">
-                <select
-                  value={current().conversation_title_model ?? ""}
-                  onChange={(e) => edit({ conversation_title_model: e.currentTarget.value || null })}
-                >
-                  <option value="">None</option>
-                  <option value="follow_current">Follow conversation model</option>
-                  <For
-                    each={modelOptions(
-                      models(),
-                      saved()?.conversation_title_model,
-                      current().conversation_title_model,
-                    ).filter((model) => model !== "follow_current")}
+          <SettingsSection title="New conversation defaults">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void c.perform(saveDefaults)
+              }}
+            >
+              <fieldset disabled={c.state.busy}>
+                <FieldRow label="Model">
+                  <select
+                    value={current().default_model ?? ""}
+                    onChange={(e) => edit({ default_model: e.currentTarget.value || null })}
                   >
-                    {(model) => (
-                      <option value={model} selected={current().conversation_title_model === model}>
-                        {model}
-                        {models().includes(model) ? "" : " (unavailable)"}
-                      </option>
+                    <option value="">Installation default</option>
+                    <For each={modelOptions(models(), saved()?.default_model, current().default_model)}>
+                      {(model) => (
+                        <option value={model} selected={current().default_model === model}>
+                          {model}
+                          {models().includes(model) ? "" : " (unavailable)"}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </FieldRow>
+                <FieldRow label="Fallback models, in order">
+                  <textarea
+                    value={current().fallback_models.join("\n")}
+                    onInput={(e) => edit({ fallback_models: lines(e.currentTarget.value) })}
+                  />
+                </FieldRow>
+                <fieldset>
+                  <legend>Kernel tools</legend>
+                  <Show when={!catalog()}>
+                    <small>
+                      {catalog.loading ? "Loading kernel tools…" : "Catalog unavailable. Showing saved tools."}
+                    </small>
+                  </Show>
+                  <For each={groups()}>
+                    {(group) => (
+                      <fieldset>
+                        <legend>{group}</legend>
+                        <For each={toolGroups().get(group)}>
+                          {(name) => {
+                            const row = () => catalog()?.find((tool) => tool.canonical === name)
+                            return (
+                              <Checkbox
+                                checked={current().kernel_tools.includes(name)}
+                                description={
+                                  row()?.description?.split(/(?<=[.!?])\s/)[0] ||
+                                  row()?.name ||
+                                  (catalog() ? "Currently unavailable" : undefined)
+                                }
+                                onChange={(checked) => {
+                                  const selected = new Set(current().kernel_tools)
+                                  if (checked) selected.add(name)
+                                  else selected.delete(name)
+                                  edit({ kernel_tools: orderedTools(saved()?.kernel_tools ?? [], catalog(), selected) })
+                                }}
+                              >
+                                {name}
+                              </Checkbox>
+                            )
+                          }}
+                        </For>
+                      </fieldset>
                     )}
                   </For>
-                </select>
-              </FieldRow>
-              <Button type="submit">Save defaults</Button>
-            </fieldset>
-          </form>
+                </fieldset>
+                <FieldRow label="Enable subagents by default">
+                  <input
+                    type="checkbox"
+                    checked={current().subagent_default}
+                    onChange={(e) => edit({ subagent_default: e.currentTarget.checked })}
+                  />
+                </FieldRow>
+                <FieldRow label="Adaptations">
+                  <input value={current().adaptations} onInput={(e) => edit({ adaptations: e.currentTarget.value })} />
+                </FieldRow>
+                <FieldRow label="Custom adaptation directory">
+                  <input
+                    value={current().adaptations_dir ?? ""}
+                    onInput={(e) => edit({ adaptations_dir: e.currentTarget.value || null })}
+                  />
+                </FieldRow>
+                <FieldRow label="Automatic title model">
+                  <select
+                    value={current().conversation_title_model ?? ""}
+                    onChange={(e) => edit({ conversation_title_model: e.currentTarget.value || null })}
+                  >
+                    <option value="">None</option>
+                    <option value="follow_current">Follow conversation model</option>
+                    <For
+                      each={modelOptions(
+                        models(),
+                        saved()?.conversation_title_model,
+                        current().conversation_title_model,
+                      ).filter((model) => model !== "follow_current")}
+                    >
+                      {(model) => (
+                        <option value={model} selected={current().conversation_title_model === model}>
+                          {model}
+                          {models().includes(model) ? "" : " (unavailable)"}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </FieldRow>
+                <div class="nexus-actions">
+                  <Button type="submit">Save defaults</Button>
+                </div>
+              </fieldset>
+            </form>
+          </SettingsSection>
         )}
       </Show>
       <Show when={c.scope()}>
@@ -335,47 +339,46 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
           when={editablePersona()}
           fallback={<p>Sign in with the Human linked to this connection to edit persona.</p>}
         >
-          <form
-            class="nexus-card"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void c.perform(async () => {
-                await c.command({ action: "persona.write", content: s.persona })
-                c.notice("Persona saved.")
-              })
-            }}
-          >
-            <h3>Persona</h3>
-            <textarea
-              aria-label="Persona instructions"
-              rows={10}
-              value={s.persona}
-              onInput={(e) => set("persona", e.currentTarget.value)}
-            />
-            <div class="nexus-actions">
-              <Button type="submit" disabled={c.state.busy}>
-                Save persona
-              </Button>
-              <Button
-                disabled={c.state.busy}
-                onClick={() =>
-                  void c.perform(async () => {
-                    await c.command({ action: "persona.reset" })
-                    set(
-                      "persona",
-                      (await c.command<{ content: string } | null>({ action: "persona.read" }))?.content ?? "",
-                    )
-                  })
-                }
-              >
-                Reset persona
-              </Button>
-            </div>
-          </form>
+          <SettingsSection title="Persona">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void c.perform(async () => {
+                  await c.command({ action: "persona.write", content: s.persona })
+                  c.notice("Persona saved.")
+                })
+              }}
+            >
+              <textarea
+                aria-label="Persona instructions"
+                rows={10}
+                value={s.persona}
+                onInput={(e) => set("persona", e.currentTarget.value)}
+              />
+              <div class="nexus-actions">
+                <Button type="submit" disabled={c.state.busy}>
+                  Save persona
+                </Button>
+                <Button
+                  disabled={c.state.busy}
+                  onClick={() =>
+                    void c.perform(async () => {
+                      await c.command({ action: "persona.reset" })
+                      set(
+                        "persona",
+                        (await c.command<{ content: string } | null>({ action: "persona.read" }))?.content ?? "",
+                      )
+                    })
+                  }
+                >
+                  Reset persona
+                </Button>
+              </div>
+            </form>
+          </SettingsSection>
         </Show>
         <Show when={c.chat.s.id}>
-          <div class="nexus-card">
-            <h3>Memory review for this conversation</h3>
+          <SettingsSection title="Memory review for this conversation">
             <FieldRow label="Memory file path">
               <input value={s.path} onInput={(e) => set("path", e.currentTarget.value)} />
             </FieldRow>
@@ -421,7 +424,7 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
             <Show when={s.review}>
               <pre>{s.review}</pre>
             </Show>
-          </div>
+          </SettingsSection>
         </Show>
       </Show>
       <SlotView host={props.host} slot="settings.section" values={{ client: c }} />
@@ -471,8 +474,7 @@ function InstallationDefaults(props: { client: ManagementClient }) {
   onMount(() => void c.perform(load))
 
   return (
-    <div class="nexus-card">
-      <h3>Installation defaults</h3>
+    <SettingsSection title="Installation defaults">
       <Show when={s.runners?.runners}>
         {(runners) => (
           <form
@@ -507,9 +509,11 @@ function InstallationDefaults(props: { client: ManagementClient }) {
                 </For>
               </select>
             </FieldRow>
-            <Button type="submit" disabled={c.state.busy || s.runner === (s.runners?.selection ?? "")}>
-              Save default runner
-            </Button>
+            <div class="nexus-actions">
+              <Button type="submit" disabled={c.state.busy || s.runner === (s.runners?.selection ?? "")}>
+                Save default runner
+              </Button>
+            </div>
           </form>
         )}
       </Show>
@@ -542,9 +546,11 @@ function InstallationDefaults(props: { client: ManagementClient }) {
                 </For>
               </select>
             </FieldRow>
-            <Button type="submit" disabled={c.state.busy || !s.workspace || s.workspace === s.workspaces?.selected}>
-              Save default workspace
-            </Button>
+            <div class="nexus-actions">
+              <Button type="submit" disabled={c.state.busy || !s.workspace || s.workspace === s.workspaces?.selected}>
+                Save default workspace
+              </Button>
+            </div>
           </form>
         )}
       </Show>
@@ -576,7 +582,7 @@ function InstallationDefaults(props: { client: ManagementClient }) {
           </div>
         </form>
       </Show>
-    </div>
+    </SettingsSection>
   )
 }
 
