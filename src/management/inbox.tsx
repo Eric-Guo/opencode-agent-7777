@@ -7,6 +7,7 @@ import type { ManagementClient } from "./client"
 import { request } from "../nexus/controller"
 import { DecisionDock } from "../nexus/decision"
 import type { Resolution, Snapshot } from "../nexus/chat"
+import { SettingsPanelHeader } from "@/settings/section"
 import {
   inboxReason,
   inboxRows,
@@ -161,17 +162,21 @@ export function Inbox(props: {
 
   return (
     <section>
-      <h2>Inbox</h2>
-      <p>
-        Sorted by whose turn it is. Background tasks run silently until a decision or deliverable is ready.{" "}
-        <Show when={s.data} fallback={<small>Loading inbox…</small>}>
-          {(data) => (
-            <strong>
-              {data().counts.needs_you > 0 ? data().counts.needs_you + " awaiting you" : "Inbox zero"}
-            </strong>
-          )}
-        </Show>
-      </p>
+      <SettingsPanelHeader
+        title="Inbox"
+        description={
+          <>
+            Sorted by whose turn it is. Background tasks run silently until a decision or deliverable is ready.{" "}
+            <Show when={s.data} fallback={<small>Loading inbox…</small>}>
+              {(data) => (
+                <strong>
+                  {data().counts.needs_you > 0 ? data().counts.needs_you + " awaiting you" : "Inbox zero"}
+                </strong>
+              )}
+            </Show>
+          </>
+        }
+      />
       <Show when={s.data?.counts.skill_drafts}>
         {(count) => (
           <p class="nexus-card" role="status">

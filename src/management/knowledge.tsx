@@ -9,6 +9,7 @@ import type { MemoryCollection, MemoryDocument } from "@cybros/agent"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
 import { FieldRow } from "./fields"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import { filterMemory, groupMemory, memoryGroups, memoryPathError, skillNameError } from "./knowledge-model"
 
 type Operation = Extract<typeof NexusCommand.Type, { action: "application.operation" }>["operation"]
@@ -21,8 +22,10 @@ export function Knowledge(props: { client: ManagementClient; selected?: string; 
 
   return (
     <section>
-      <h2>Knowledge</h2>
-      <p>Byte-stable memory pages and human-governed reusable skills for this workspace.</p>
+      <SettingsPanelHeader
+        title="Knowledge"
+        description="Byte-stable memory pages and human-governed reusable skills for this workspace."
+      />
       <div class="nexus-actions">
         <SegmentedControl value={mode()} aria-label="Knowledge view" onChange={(value) => value && props.select(value)}>
           <SegmentedControlItem value="memory">Memory Wiki</SegmentedControlItem>
@@ -37,10 +40,9 @@ export function Knowledge(props: { client: ManagementClient; selected?: string; 
           <MemoryWiki client={props.client} />
         </Match>
       </Switch>
-      <div class="nexus-card">
-        <h3>Personal Soul</h3>
+      <SettingsSection title="Personal Soul">
         <p>Your account-wide standing instructions are edited in Settings under Persona.</p>
-      </div>
+      </SettingsSection>
     </section>
   )
 }
@@ -499,8 +501,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
         </Button>
       </div>
       <Show when={s.drafts.length}>
-        <div class="nexus-card">
-          <h3>Proposed skill drafts awaiting review ({s.drafts.length})</h3>
+        <SettingsSection title={<>Proposed skill drafts awaiting review ({s.drafts.length})</>}>
           <For each={s.drafts}>
             {(draft) => (
               <article class="nexus-card">
@@ -524,7 +525,7 @@ function SkillsPanel(props: { client: ManagementClient }) {
               </article>
             )}
           </For>
-        </div>
+        </SettingsSection>
       </Show>
       <h3>Published skills ({s.published.length})</h3>
       <Show when={!s.published.length}>

@@ -72,42 +72,6 @@
   min-width: 0;
   overflow: auto;
   padding: 32px clamp(20px, 4cqw, 56px) 48px;
-
-  > * {
-    max-width: 1000px;
-    margin-inline: auto;
-  }
-}
-
-#oc-agent .nexus-preferences {
-  max-width: 760px;
-
-  h3 {
-    margin-block: 28px 8px;
-    font-size: 14px;
-  }
-
-  [data-component="settings-list"] {
-    padding-inline: 16px;
-    border-radius: 8px;
-    background: var(--v2-background-bg-layer-01);
-    box-shadow: inset 0 0 0 1px var(--v2-border-border-muted);
-  }
-
-  [data-component="settings-row"] {
-    padding-block: 14px;
-    flex-wrap: nowrap;
-  }
-  [data-component="settings-row"] + [data-component="settings-row"] {
-    border-top: 1px solid var(--v2-border-border-muted);
-  }
-  [data-slot="settings-row-copy"] {
-    min-width: 0;
-  }
-  [data-slot="settings-row-description"] {
-    margin-top: 4px;
-    color: var(--v2-text-text-muted);
-  }
 }
 
 @container nexus-settings (max-width: 799px) {
