@@ -1,4 +1,4 @@
-import { Show, type JSX } from "solid-js"
+import { createMemo, Show, type JSX } from "solid-js"
 import { ConversationActions } from "./conversation-actions"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
@@ -27,15 +27,42 @@ export function SessionHeader(props: {
   const s = chat.s
   const language = useLanguage()
   const actions = createSessionActions(chat)
+  const target = createMemo(() => {
+    if (s.id && s.connection) return { id: s.id, scope: s.connection.scope }
+  })
   const title = () => s.snapshot.detail?.title || s.connection?.agent || "OpenCode"
+  function rename() {
+    const conversation = target()
+    const detail = s.snapshot.detail
+    if (conversation && detail) actions.show("rename", conversation, detail, title())
+  }
   return (
     <header
       data-slot="session-header"
       data-tauri-drag-region={props.windowDrag ? "" : undefined}
       class="flex flex-wrap items-center justify-between gap-4 px-11 pb-4 pt-5 max-[720px]:px-[18px]"
     >
-      <div class="min-w-0 max-w-full">
-        <div class="truncate text-xl font-[720]">{props.workspacePicker}</div>
+      <div class="min-w-0 max-w-full flex-[1_1_16rem]">
+        <div class="flex min-w-0 items-center gap-2 text-xl font-[720]">
+          {props.workspacePicker}
+          <Show when={s.snapshot.detail && target()}>
+            {(conversation) => (
+              <>
+                <span aria-hidden="true" class="text-base font-normal text-v2-text-text-faint">/</span>
+                <button
+                  type="button"
+                  class="nexus-conversation-title truncate rounded-sm text-start enabled:cursor-pointer enabled:hover:underline"
+                  title={language.t("command.session.rename")}
+                  aria-haspopup="dialog"
+                  disabled={!chat.manageable() || s.sending || actions.titles.busy(conversation())}
+                  onClick={rename}
+                >
+                  {title()}
+                </button>
+              </>
+            )}
+          </Show>
+        </div>
         <p class="text-xs text-v2-text-text-faint">
           <Show when={s.snapshot.detail?.runner}>
             {s.snapshot.detail?.runner}
@@ -83,10 +110,10 @@ export function SessionHeader(props: {
             {s.snapshot.expanded ? "" : "/" + HISTORY_DIALOG_LIMIT}
           </span>
         </Button>
-        <Show when={props.exporter.available() && s.connection}>
-          {(connection) => (
+        <Show when={props.exporter.available() && target()}>
+          {(conversation) => (
             <SessionOptions
-              target={{ id: s.id, scope: connection().scope }}
+              target={conversation()}
               title={title()}
               detail={s.snapshot.detail}
               busy={s.sending}
