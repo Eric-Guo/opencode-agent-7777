@@ -6,7 +6,18 @@ import { SearchList, type SearchListHandle } from "@opencode/ui/search-list"
 import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { batch, type ComponentProps, createEffect, createMemo, type JSX, on, onCleanup, Show } from "solid-js"
+import {
+  batch,
+  type ComponentProps,
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import { createEventListener } from "@solid-primitives/event-listener"
 import "./select-dialog.css"
@@ -16,6 +27,8 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { compareProviders } from "@/providers/catalog/order"
 import { consoleProviderLabels } from "@/providers/catalog/console"
 import { createIntegrationCatalog, openAIUsesOAuth, type IntegrationSource } from "@/providers/catalog/integrations"
+import { captureConnectionOwner } from "@/providers/catalog/loader-compact"
+import type { ConnectionOwner } from "@/providers/connect/owner"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { currentData, currentDirectory } from "@/runtime/server/session-store-compact"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
@@ -41,6 +54,57 @@ export function ModelSelectorPopover(props: {
   onClose?: () => void
 }) {
   const dialog = useDialog()
+  const [opening, setOpening] = createSignal<{ owner: ConnectionOwner; controller: AbortController }>()
+  createComputed(() => {
+    const pending = opening()
+    if (pending && !pending.owner.current()) pending.controller.abort()
+  })
+  onCleanup(() => opening()?.controller.abort())
+
+  const prepareManage = DEFAULT_MODEL_CONFIG.manageModels
+    ? () => {
+        const selection = props.model
+        const connection = captureConnectionOwner({
+          composer: () => props.owner?.(),
+          selection: () => props.model,
+          events: sessionEvents,
+        })
+        opening()?.controller.abort()
+        if (!connection) return () => {}
+        const controller = new AbortController()
+        const pending = { owner: connection, controller }
+        setOpening(pending)
+        return (current: () => boolean) => {
+          const owned = () => current() && connection.current() && !controller.signal.aborted
+          const release = () => setOpening((value) => (value === pending ? undefined : value))
+          if (!owned()) {
+            release()
+            return
+          }
+          void import("./manage")
+            .then(({ DialogManageModels }) => {
+              if (!owned()) return
+              return dialog.show(
+                () => (
+                  <DialogManageModels
+                    model={selection}
+                    connection={connection}
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault()
+                      if (connection.current() && !dialog.active) props.onClose?.()
+                    }}
+                  />
+                ),
+                undefined,
+                undefined,
+                AbortSignal.any([connection.signal, controller.signal]),
+              )
+            })
+            .finally(release)
+        }
+      }
+    : undefined
+
   const integrationSource = () => {
     const data = currentData()
     const directory = currentDirectory()
@@ -59,16 +123,7 @@ export function ModelSelectorPopover(props: {
         props.model.set({ modelID: item.id, providerID: item.provider.id }, { recent: true })
         props.onClose?.()
       }}
-      onManage={
-        DEFAULT_MODEL_CONFIG.manageModels
-          ? (current) => {
-              void import("./manage").then((module) => {
-                if (!current()) return
-                void dialog.show(() => <module.DialogManageModels model={props.model} />)
-              })
-            }
-          : undefined
-      }
+      prepareManage={prepareManage}
       onClose={() => props.onClose?.()}
     />
   )
@@ -84,6 +139,7 @@ export function ModelSelectorPopoverView(props: {
   integrationSource?: IntegrationSource
   select: (item: ModelItem) => void
   onManage?: (current: () => boolean) => void
+  prepareManage?: () => (current: () => boolean) => void
   onClose: () => void
 }) {
   const language = useLanguage()
@@ -278,20 +334,21 @@ export function ModelSelectorPopoverView(props: {
             </Tooltip>
           )}
         </SearchList>
-        <Show when={props.onManage}>
-          {(manage) => (
-            <div class="border-t border-v2-border-border-muted p-0.5">
-              <Button
-                variant="ghost"
-                size="normal"
-                icon="outline-sliders"
-                class="w-full !justify-start"
-                onClick={() => closeWith(manage())}
-              >
-                {language.t("dialog.model.manage")}
-              </Button>
-            </div>
-          )}
+        <Show when={props.prepareManage || props.onManage}>
+          <div class="border-t border-v2-border-border-muted p-0.5">
+            <Button
+              variant="ghost"
+              size="normal"
+              icon="outline-sliders"
+              class="w-full !justify-start"
+              onClick={() => {
+                const manage = props.prepareManage?.() ?? props.onManage
+                if (manage) closeWith(manage)
+              }}
+            >
+              {language.t("dialog.model.manage")}
+            </Button>
+          </div>
         </Show>
         <Show when={chatgptPlan()}>
           <div class="h-px bg-v2-border-border-muted" />

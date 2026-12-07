@@ -7,7 +7,7 @@ import {
 } from "./selection-machine"
 import { DEFAULT_MODEL_CONFIG } from "@/providers/models/default-config"
 import { resolveSelectedModel } from "./configured"
-import { createModelsController, modelOptions, type ModelKey, type ModelOption } from "./models"
+import { createModelsController, findModel, modelOptions, type ModelKey, type ModelOption } from "./models"
 import type { ProviderListResponse } from "@/runtime/server/types"
 import {
   readModelSelection,
@@ -92,21 +92,24 @@ export function reconcileModelSelection() {
   if (key && state.session?.agent === currentLocalAgent()) dispatch({ type: "reconciled", key, durable: durable() })
 }
 
-export function syncModelSelection(catalog: ProviderListResponse) {
-  const options = modelOptions(catalog)
+export function syncModelSelection(catalog: ProviderListResponse, options?: { preservePreferences?: boolean }) {
+  const available = modelOptions(catalog)
+  const current = options?.preservePreferences ? findModel(available, state.selectedModel) : undefined
   const selected = resolveSelectedModel(
-    options,
+    available,
     catalog.default,
-    readModelSelection(),
+    current ?? readModelSelection(),
     DEFAULT_MODEL_CONFIG.defaultSelection ?? undefined,
   )
   batch(() => {
-    setState("models", options)
+    setState("models", available)
     setState("selectedModel", selected)
-    models.compact()
+    if (!options?.preservePreferences) models.compact()
   })
-  if (selected) writeModelSelection(selected)
-  reconcileModelSelection()
+  if (!options?.preservePreferences) {
+    if (selected) writeModelSelection(selected)
+    reconcileModelSelection()
+  }
 }
 
 // Shared local choices outlive individual composers. The adapter owns preference writes and acknowledgements.
