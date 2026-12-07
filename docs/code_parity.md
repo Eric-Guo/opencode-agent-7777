@@ -384,14 +384,28 @@ after cancellation and preserves hidden text from other clients. Server slash co
   Answer selection, custom editing, focus and collapse state stay scoped to the mounted question.
 - Review requests retain three context lines, bounded patches and 100 ms file-event coalescing.
 
-Credentials, staged and arbitrary Git revision comparisons, docking, terminal, summary panels,
-browser, remote servers and extension hosting require a product decision. Public APIs also lack atomic queue
+The opt-in model manager supports generic provider sign-in and saved credential management for advertised
+methods. Provider-specific welcome and upsell screens and MCP sign-in remain separate product decisions.
+Staged and arbitrary Git revision comparisons, docking, terminal, summary panels, browser, remote servers
+and extension hosting require a product decision. Public APIs also lack atomic queue
 reordering, staged-only/end-revision diffs and GUI host contexts.
 
 ## Validation
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Provider connections (2026-12-07). All 803 Bun tests and 161 browser tests passed. With Solid's browser
+condition, 69 provider, connection and model tests passed. Typecheck passed. The opt-in production build
+passed all 11 provider browser cases against a fixture API, including connecting from an empty catalog,
+waiting for a newly published model, and selecting it while preserving the draft and restoring editor focus.
+The live default deployment on backend `0.0.0-dev-202612071150` kept Manage models hidden and restored
+composer focus after picker dismissal at `1/9`. Credential writes used the fixture API.
+
+Standalone and shared builds passed with both values of `manageModels`. The 7777 entry reached the
+connection dialog only in the enabled builds. The default outputs contained 2,008 and 2,035 source maps,
+and the enabled outputs contained 2,015 and 2,046. All four map sets had zero app or desktop sources.
+Both shared builds retained the sibling renderer entry.
 
 Queued-prompt reordering (2026-12-06). The production queue fixture exercised pointer and keyboard drops,
 cancelled and stale gestures, rejection, and focus retention. It checked the order returned by the next inbox

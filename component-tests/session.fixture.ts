@@ -6,7 +6,13 @@ type WriteEvent =
   | { type: "session.renamed"; data: { sessionID: string; title: string } }
   | { type: "session.revert.staged"; data: { sessionID: string; revert: { messageID: string } } }
 
-export async function setupSession(page: Page, beforeResponse?: WriteEvent[], history: SessionMessageInfo[] = []) {
+export async function setupSession(
+  page: Page,
+  beforeResponse?: WriteEvent[],
+  history: SessionMessageInfo[] = [],
+  options: { apiBasePath?: string; beforeOpen?: () => Promise<unknown> } = {},
+) {
+  const apiBasePath = options.apiBasePath ?? ""
   const location = { directory: "C:\\Work\\Agent" }
   const sessions = ["First", "Second"].map((title, index) => ({
     id: `ses_${index}`,
@@ -27,13 +33,13 @@ export async function setupSession(page: Page, beforeResponse?: WriteEvent[], hi
   const forkResponded = Promise.withResolvers<void>()
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.addInitScript(() => {
-    Object.assign(window, { api: { awaitInitialization: async () => ({ url: location.origin }) } })
+  await page.addInitScript((basePath) => {
+    Object.assign(window, { api: { awaitInitialization: async () => ({ url: window.location.origin + basePath }) } })
     localStorage.setItem("opencode.7777.session.id", "ses_0")
-  })
+  }, apiBasePath)
   await page.route("**/api/**", async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
+    const path = new URL(request.url()).pathname.slice(apiBasePath.length)
     const json = (value: unknown) => route.fulfill({ json: value })
     if (path === "/api/event") {
       if (!firstStream || !beforeResponse)
@@ -103,6 +109,7 @@ export async function setupSession(page: Page, beforeResponse?: WriteEvent[], hi
     if (request.method() === "GET") return json({ location, data: [] })
     throw new Error(`Unexpected ${request.method()} ${path}`)
   })
+  await options.beforeOpen?.()
   await page.goto("/")
   await expect(page.getByRole("button", { name: "Options for First" })).toBeVisible()
   return {

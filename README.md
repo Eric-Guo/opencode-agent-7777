@@ -200,6 +200,12 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 
 ## Code Layout Parity Review
 
+Enabled model managers open **Connect provider** from `providers/models/manage.tsx`.
+The compact `providers/connect/` dialog, form and attempt machines follow the main app's module boundaries.
+The dialog owns its search, account confirmations and browser authorization steps. The composer captures the
+active session or draft in `providers/catalog/loader-compact.ts` for catalog refresh and explicit model selection.
+Account actions in `settings/providers/` use the server's credential IDs. Closing the dialog retires its attempt.
+
 The full app offers session import through its project menu. 7777 owns the same action in
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
 The public client's `experimental.session.import` handles the transfer and older export formats.
@@ -657,7 +663,15 @@ its disclosure trigger. Switches affect the full catalog during search and retai
 for future models. The selector and manager share their existing ordering through the local `providers/catalog/order.ts`.
 The composer uses package-owned provider icons and restores editor focus after model selection or Escape. With
 `manageModels` enabled, the selector stays available even when every model is hidden. Portal styles remain scoped
-to the model dialog for embedded hosts. Provider connection flows remain unavailable.
+to the model dialog for embedded hosts.
+
+With `manageModels` enabled, **Connect provider** lists the integrations advertised for the active directory.
+It supports API keys, browser and code OAuth, server-run commands, external credential sources and
+provider-defined forms. Environment settings show the variable names and their status. Saved accounts can be
+added, activated, renamed or removed. Account changes affect the server and can apply to other directories.
+After a connection succeeds, choose an available model to use it in the current composer. **Refresh models**
+checks again when a workspace publishes its models later. Closing the dialog preserves the current draft and
+the user's visibility preferences.
 
 The model selector's open state in `providers/models/select-dialog.tsx` also controls its ChatGPT-plan footer.
 Opening the picker with an OpenAI model selected reads the public client's integration catalog for the current

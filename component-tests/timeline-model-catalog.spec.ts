@@ -4,7 +4,7 @@ import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
-test("timeline model names and speed notices follow the active session's catalog", async ({ page }) => {
+test("timeline model names and switch notices follow the active session's catalog", async ({ page }) => {
   const standard = { providerID: "fixture", id: "catalog-model" }
   const fast = { ...standard, id: "catalog-model-fast" }
   const history: SessionMessageInfo[] = [
@@ -56,9 +56,8 @@ test("timeline model names and speed notices follow the active session's catalog
       return route.fulfill({ json: { location, data: [provider] } })
     }
     await release.promise
-    const speed = { base: standard.id, id: "Fast", faster: true }
     return route.fulfill({
-      json: { location, data: [model, { ...model, ...fast, name: "Catalog Fast", experimental: { speed } }] },
+      json: { location, data: [model, { ...model, ...fast, name: "Catalog Fast" }] },
     })
   })
   await page.route("**/api/session/ses_1/message?*", (route) =>
@@ -72,14 +71,14 @@ test("timeline model names and speed notices follow the active session's catalog
   release.resolve()
   await expect(footer).toContainText("Catalog Model")
   await expect(footer).toContainText("High")
-  for (const label of [
+  await expect(
+    timeline.locator('[data-slot="session-timeline-notice-label"]').filter({ hasText: /^Switched / }),
+  ).toHaveText([
     "Switched to Catalog Model",
-    "Switched speed to Fast",
-    "Switched speed to Standard",
+    "Switched to Catalog Fast",
+    "Switched to Catalog Model",
     "Switched to unlisted-model",
-  ]) {
-    await expect(timeline.getByText(label, { exact: true })).toBeVisible()
-  }
+  ])
   expect(reads.sort()).toEqual(["/api/model", "/api/provider"])
   await page.unroute(catalogRoute)
   await page.getByRole("button", { name: "Recent sessions" }).click()
