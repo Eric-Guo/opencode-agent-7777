@@ -1,3 +1,4 @@
+import { openSettingsSection } from "./session.fixture"
 import { expect, test, type Page } from "@playwright/test"
 
 type Command = { action: string; [key: string]: unknown }
@@ -193,7 +194,7 @@ test("inbox tabs show counts, selection follows the queue and a wake refreshes t
     }
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   const detail = panel.locator(".nexus-inbox-heading strong")
 
@@ -231,7 +232,7 @@ test("an empty needs-you queue lands on the all tab once", async ({ page }) => {
     if (op.action === "inbox") return inboxPayload({ running: [inboxItem("gamma", { reason: "automation_enabled" })] })
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   await expect(panel.getByRole("button", { name: "All (1)", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(panel.locator(".nexus-inbox-heading strong")).toHaveText("Task gamma")
@@ -256,7 +257,7 @@ test("snooze presets post the computed until_at and mark done archives the task"
     }
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
 
   await panel.getByRole("button", { name: "Snooze", exact: true }).click()
@@ -296,7 +297,7 @@ test("open full thread marks the item read and navigates to the conversation", a
     if (op.action === "inbox") return inboxPayload({ needs_you: [inboxItem("alpha")] })
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   await panel.getByRole("button", { name: "Open full thread", exact: true }).click()
   await expect(page).toHaveURL(/#\/workspaces\/one\/conversations\/alpha$/)
@@ -326,7 +327,7 @@ test("quick reply seals a prepared input, clears the draft and refreshes the que
     sends.push({ path: "inputs", body: route.request().postDataJSON() as Command })
     return route.fulfill({ status: 202, json: { id: "input-1" } })
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   const reply = panel.getByRole("textbox", { name: "Reply to Task alpha", exact: true })
   const reads = () => operations.filter((op) => op.action === "inbox").length
@@ -410,7 +411,7 @@ test("the detail deck previews turns and answers a held approval inline", async 
     decisions.push(route.request().postDataJSON() as Command)
     return route.fulfill({ json: {} })
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
 
   await expect(panel.getByText("Check the deploy", { exact: true })).toBeVisible()
@@ -471,7 +472,7 @@ test("Inbox submits a structured answer to the selected conversation, run and ta
     posted.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() })
     return route.fulfill({ json: {} })
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   await panel.getByRole("button", { name: /Task beta/ }).click()
   await expect(panel.getByText("Awaiting your answer", { exact: true })).toBeVisible()
@@ -505,7 +506,7 @@ test("keyboard shortcuts move selection, mark done and open the thread", async (
     if (op.action === "inbox") return inboxPayload({ needs_you: [inboxItem("alpha"), inboxItem("beta")] })
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   const detail = panel.locator(".nexus-inbox-heading strong")
 
@@ -535,7 +536,7 @@ test("routine cards list both kinds with counts, filters and next runs", async (
     if (op.action === "routines") return routinesPayload([timeRoutine(), eventRoutine()])
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
 
   await expect(panel.getByText("2 active · 1 silent check-in", { exact: false })).toBeVisible()
@@ -569,7 +570,7 @@ test("a time routine's thread link opens its conversation", async ({ page }) => 
     if (op.action === "routines") return routinesPayload([timeRoutine(), eventRoutine()])
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   const cards = panel.locator(".nexus-card")
   await expect(cards).toHaveCount(2)
@@ -588,7 +589,7 @@ test("the skill-draft callout opens the Knowledge skills tab", async ({ page }) 
     if (op.action === "skills.drafts") return { skill_drafts: [] }
     return {}
   })
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
   await panel.getByRole("button", { name: "Review proposals", exact: true }).click()
   await expect(page).toHaveURL(/\/panels\/Knowledge\/skills$/)
@@ -609,7 +610,7 @@ test("creating time routines retries with a stable key and posts daily and inter
     if (op.action === "routines") return routinesPayload([])
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   await panel.getByRole("button", { name: "New routine", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "New routine", exact: true })
@@ -661,7 +662,7 @@ test("creating an event routine validates the source key and posts routines.crea
     if (op.action === "routines") return routinesPayload([])
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   await panel.getByRole("button", { name: "New routine", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "New routine", exact: true })
@@ -711,7 +712,7 @@ test("toggling and removing routines posts scoped operations and refreshes the c
     }
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   const time = panel.locator(".nexus-card").filter({ hasText: "Morning invoice check" })
   const event = panel.locator(".nexus-card").filter({ hasText: "GitHub invoice watch" })
@@ -749,7 +750,7 @@ test("event routines edit name, instructions, pattern and behavior", async ({ pa
     if (op.action === "routines.update") return {}
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   await panel.locator(".nexus-card").getByRole("button", { name: "Edit", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Edit event routine", exact: true })
@@ -795,7 +796,7 @@ test("a stale time-routine edit surfaces the conflict and keeps the draft", asyn
       json: { error: "This routine changed since you opened it. Refresh to review the saved routine." },
     })
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   await panel.locator(".nexus-card").getByRole("button", { name: "Edit", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Edit scheduled routine", exact: true })
@@ -837,7 +838,7 @@ test("attention policy saves quiet hours and clamps the daily cap", async ({ pag
     if (op.action === "channels.attention") return {}
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
 
   await panel.getByRole("button", { name: "Quiet 22:00–08:00 · Cap 5/day", exact: true }).click()
@@ -882,7 +883,7 @@ test("observed events list gate decisions with rules, preview and time", async (
       ])
     return {}
   })
-  await page.getByRole("button", { name: "Routines", exact: true }).click()
+  await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
   await panel.getByRole("button", { name: "1 observed", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Observed channel events", exact: true })

@@ -33,7 +33,7 @@ test("reconnecting after failed conversation reads preserves the selected chat a
 
   const address = "#/workspaces/shared/conversations/chat"
   await page.goto("/component-tests/nexus-chat.html" + address)
-  const title = page.getByRole("heading", { name: "Saved conversation" })
+  const title = page.getByRole("button", { name: "Options for Saved conversation" })
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
   const suggestion = page.getByRole("button", { name: config.suggestedQuestions[0] })
   const reconnect = page.getByRole("button", { name: "Reconnect", exact: true })

@@ -198,7 +198,7 @@ Its local `message-picker-rows.ts` builds newest-first previews and matches quer
 attachments and card excerpts. `src/session/timeline/interaction.ts` scrolls and focuses the selected prompt.
 `src/nexus/output-files.tsx` shows recorded file changes beneath completed answers using the shared session review.
 The bridge reads the latest saved checkpoint diff for each original runner and project, including changes made through an interactive terminal. A retained local checkpoint can restore changes from several tasks even when the task that captured it produced no patch.
-The header gear’s **Timeline → Changed files** preference controls inline display. When it is off, **Review changes** opens the same recording on demand.
+The **Conversation preferences → Timeline → Changed files** setting controls inline display. When it is off, **Review changes** opens the same recording on demand.
 **Timeline → Wrap code blocks** sets the default for long lines and remembers it across reloads. Each overflowing block has its own wrap button.
 The Timeline menu also remembers independent expansion defaults for shell and edit calls. Both start off.
 Open **Tools and activity** under an answer to see those defaults applied to its task details. You can still open or close each task manually.
@@ -386,7 +386,9 @@ For a live check, send a short text prompt, watch the streamed reply, reload, th
 
 ## Administration
 
-The toolbar selects a workspace independently of the installation default. **Workspaces**
+The conversation header’s workspace picker selects a workspace independently of the installation default.
+The gear opens **Conversation preferences**, or **Settings & account** when unpaired. Choose a management
+page in the sidebar or use the section menu on narrow screens. **Workspaces**
 creates a private workspace or saves the default for future conversations. Existing
 conversations and scheduled executions keep their original placement.
 
@@ -458,6 +460,8 @@ change or shutdown. Commands use the scoped bridge and cannot export host creden
 
 ## Code Layout Parity Review: management
 
+The local settings shell in `src/settings/shell.tsx` follows the main app’s sidebar and compact section menu.
+Extension panel entries appear in its navigation, and conversation header utilities appear under **Conversation preferences**.
 Management pages and extension lifecycle are owned by `src/management`; their
 service bridge boundaries live in `server/management.ts`, `server/setup.ts` and
 `server/terminal.ts`. These Nexus-specific surfaces stay in this package instead of

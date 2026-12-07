@@ -51,9 +51,9 @@ test("shell and edit expansion follow independent saved defaults and allow manua
 
   await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/chat")
   const activity = page.getByRole("button", { name: "Tools and activity", exact: true })
-  const settings = page.getByRole("button", { name: "Conversation preferences" })
-  const shellSetting = page.getByRole("menuitemcheckbox", { name: "Expand shell tool parts" })
-  const editSetting = page.getByRole("menuitemcheckbox", { name: "Expand edit tool parts" })
+  const settings = page.getByRole("button", { name: "Settings", exact: true })
+  const shellSetting = page.getByRole("switch", { name: "Expand shell tool parts" })
+  const editSetting = page.getByRole("switch", { name: "Expand edit tool parts" })
   const shellOutput = page.getByText("Suite passed", { exact: true })
   const editOutput = page.getByText("Updated notes.txt", { exact: true })
   const editTask = page.getByRole("button", { name: "edit · completed", exact: true })
@@ -77,12 +77,14 @@ test("shell and edit expansion follow independent saved defaults and allow manua
   await expect(editSetting).not.toBeChecked()
   await expect(shellOutput).toBeHidden()
   await expect(editOutput).toBeHidden()
-  await shellSetting.click()
+  await shellSetting.press("Space")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
   await expect(shellOutput).toBeVisible()
   await expect(editOutput).toBeHidden()
 
   await settings.click()
-  await editSetting.click()
+  await editSetting.press("Space")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
   await expect(editOutput).toBeVisible()
   await editTask.click()
   await expect(editOutput).toBeHidden()
@@ -90,7 +92,7 @@ test("shell and edit expansion follow independent saved defaults and allow manua
 
   title = "Refreshed tool calls"
   await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
-  await expect(page.getByRole("heading", { name: title })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Options for " + title })).toBeVisible()
   await expect(editTask).toHaveAttribute("aria-expanded", "false")
   await expect(shellOutput).toBeVisible()
 
@@ -101,7 +103,8 @@ test("shell and edit expansion follow independent saved defaults and allow manua
   await settings.click()
   await expect(shellSetting).toBeChecked()
   await expect(editSetting).toBeChecked()
-  await shellSetting.click()
+  await shellSetting.press("Space")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
   await expect(shellOutput).toBeHidden()
   await expect(editOutput).toBeVisible()
   expect(errors).toEqual([])

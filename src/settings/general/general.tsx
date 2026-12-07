@@ -1,80 +1,72 @@
-import { Icon } from "@opencode/ui/icon"
-import { usesMacShortcuts } from "@/runtime/platform/keyboard"
-import { Menu } from "@opencode/ui/menu"
+import { Switch } from "@opencode/ui/switch"
+import { For, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
+import { SettingsList } from "../list"
 import { useSettings } from "../model"
+import { SettingsRow } from "../row"
 
-// The embedded app exposes general preferences in its header instead of a routed settings page.
-export function SettingsGeneral() {
+export function SettingsGeneral(props: { children?: JSX.Element }) {
   const language = useLanguage()
-  const settings = useSettings()
-  const title = () => language.t("settings.general.title")
-  const keybind = () => (usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter")
+  const settings = useSettings().general
+  const timelines = [
+    {
+      label: "settings.timeline.row.turnDiffs.title",
+      value: settings.showTurnDiffs,
+      change: settings.setShowTurnDiffs,
+    },
+    {
+      label: "settings.timeline.row.wrapCodeBlocks.title",
+      value: settings.wrapCodeBlocks,
+      change: settings.setWrapCodeBlocks,
+    },
+    {
+      label: "settings.general.row.shellToolPartsExpanded.title",
+      value: settings.shellToolPartsExpanded,
+      change: settings.setShellToolPartsExpanded,
+    },
+    {
+      label: "settings.general.row.editToolPartsExpanded.title",
+      value: settings.editToolPartsExpanded,
+      change: settings.setEditToolPartsExpanded,
+    },
+  ] as const
   return (
-    <Menu gutter={4} placement="bottom-end" modal={false}>
-      <Menu.Trigger
-        data-action="settings-follow-up-behavior"
-        class="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full border border-v2-border-border-base bg-v2-background-bg-layer-01 text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
-        aria-label={title()}
-        title={title()}
-      >
-        <Icon name="settings-gear" size="small" />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content class="w-[276px] max-w-[calc(100vw-28px)]">
-          <Menu.Group>
-            <Menu.GroupLabel>{language.t("settings.general.row.followUpBehavior.title")}</Menu.GroupLabel>
-            <p class="px-2 pb-2 text-xs leading-5 text-v2-text-text-muted">
-              {language.t("settings.general.row.followUpBehavior.description", { keybind: keybind() })}
-            </p>
-            <Menu.RadioGroup
-              value={settings.general.followUpBehavior()}
-              onChange={(value) => {
-                if (value === "queue" || value === "steer") settings.general.setFollowUpBehavior(value)
-              }}
-            >
-              <Menu.RadioItem value="queue" closeOnSelect>
-                {language.t("ui.promptInput.queue")}
-              </Menu.RadioItem>
-              <Menu.RadioItem value="steer" closeOnSelect>
-                {language.t("ui.promptInput.steer")}
-              </Menu.RadioItem>
-            </Menu.RadioGroup>
-          </Menu.Group>
-          <Menu.Separator />
-          <Menu.Group>
-            <Menu.GroupLabel>{language.t("settings.timeline.title")}</Menu.GroupLabel>
-            <Menu.CheckboxItem
-              checked={settings.general.showTurnDiffs()}
-              onChange={settings.general.setShowTurnDiffs}
-              closeOnSelect
-            >
-              {language.t("settings.timeline.row.turnDiffs.title")}
-            </Menu.CheckboxItem>
-            <Menu.CheckboxItem
-              checked={settings.general.wrapCodeBlocks()}
-              onChange={settings.general.setWrapCodeBlocks}
-              closeOnSelect
-            >
-              {language.t("settings.timeline.row.wrapCodeBlocks.title")}
-            </Menu.CheckboxItem>
-            <Menu.CheckboxItem
-              checked={settings.general.shellToolPartsExpanded()}
-              onChange={settings.general.setShellToolPartsExpanded}
-              closeOnSelect
-            >
-              {language.t("settings.general.row.shellToolPartsExpanded.title")}
-            </Menu.CheckboxItem>
-            <Menu.CheckboxItem
-              checked={settings.general.editToolPartsExpanded()}
-              onChange={settings.general.setEditToolPartsExpanded}
-              closeOnSelect
-            >
-              {language.t("settings.general.row.editToolPartsExpanded.title")}
-            </Menu.CheckboxItem>
-          </Menu.Group>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu>
+    <section class="nexus-preferences">
+      <h2>{language.t("settings.general.title")}</h2>
+      <SettingsList>
+        <SettingsRow
+          title={language.t("settings.general.row.followUpBehavior.title")}
+          description={language.t("settings.general.row.followUpBehavior.description", {
+            keybind: usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter",
+          })}
+        >
+          <select
+            aria-label={language.t("settings.general.row.followUpBehavior.title")}
+            value={settings.followUpBehavior()}
+            onChange={(event) => {
+              const value = event.currentTarget.value
+              if (value === "queue" || value === "steer") settings.setFollowUpBehavior(value)
+            }}
+          >
+            <option value="queue">{language.t("ui.promptInput.queue")}</option>
+            <option value="steer">{language.t("ui.promptInput.steer")}</option>
+          </select>
+        </SettingsRow>
+      </SettingsList>
+      <h3>{language.t("settings.timeline.title")}</h3>
+      <SettingsList>
+        <For each={timelines}>
+          {(item) => (
+            <SettingsRow title={language.t(item.label)}>
+              <Switch checked={item.value()} onChange={item.change} hideLabel>
+                {language.t(item.label)}
+              </Switch>
+            </SettingsRow>
+          )}
+        </For>
+      </SettingsList>
+      {props.children}
+    </section>
   )
 }

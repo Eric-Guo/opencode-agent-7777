@@ -1,3 +1,4 @@
+import { openSettingsSection } from "./session.fixture"
 import { expect, test } from "@playwright/test"
 
 test("Telegram delivery status only retries an active issue", async ({ page }) => {
@@ -77,7 +78,7 @@ test("Telegram delivery status only retries an active issue", async ({ page }) =
     return route.fulfill({ json: {} })
   })
   await page.goto("/component-tests/nexus-chat.html")
-  await page.getByRole("button", { name: "Integrations", exact: true }).click()
+  await openSettingsSection(page, "Integrations")
   const integrations = page.getByRole("dialog", { name: "Integrations" })
   await expect(integrations.getByRole("heading", { name: "Bot routing and access" })).toBeVisible()
   await integrations

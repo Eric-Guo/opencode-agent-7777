@@ -4,7 +4,6 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
-import { SettingsGeneral } from "@/settings/general/general"
 import { SessionContextUsage } from "@/context/indicator"
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import type { createChatController } from "@/nexus/controller"
@@ -16,6 +15,8 @@ import { SessionOptions } from "./session-options"
 export function SessionHeader(props: {
   chat: ReturnType<typeof createChatController>
   exporter: ReturnType<typeof createSessionExporter>
+  workspacePicker: JSX.Element
+  onSettings: () => void
   dialogCount: number
   review?: JSX.Element
   onJumpToMessage?: () => void
@@ -34,10 +35,8 @@ export function SessionHeader(props: {
       class="flex flex-wrap items-center justify-between gap-4 px-11 pb-4 pt-5 max-[720px]:px-[18px]"
     >
       <div class="min-w-0 max-w-full">
-        <h1 class="truncate text-xl font-[720]">{title()}</h1>
+        <div class="truncate text-xl font-[720]">{props.workspacePicker}</div>
         <p class="text-xs text-v2-text-text-faint">
-          {s.connection?.workspace}
-          {" · "}
           <Show when={s.snapshot.detail?.runner}>
             {s.snapshot.detail?.runner}
             {" · "}
@@ -108,7 +107,14 @@ export function SessionHeader(props: {
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />
         {props.review}
         <ConversationActions chat={chat} />
-        <SettingsGeneral />
+        <IconButton
+          data-action="open-settings"
+          icon={<Icon name="settings-gear" />}
+          aria-haspopup="dialog"
+          aria-label={language.t("settings.title")}
+          title={language.t("settings.title")}
+          onClick={props.onSettings}
+        />
         <Show when={props.browser}>
           {(browser) => (
             <IconButton

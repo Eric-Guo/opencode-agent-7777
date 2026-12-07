@@ -15,6 +15,7 @@ const pages: Record<string, string> = {
   providers: "Providers",
   updates: "Updates",
   settings: "Settings",
+  preferences: "Preferences",
 }
 
 type Address = { workspace?: string; conversation?: string; page?: string; item?: string }
