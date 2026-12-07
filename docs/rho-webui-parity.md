@@ -1,10 +1,25 @@
 # Rho WebUI behavioral review
 
 Reference: `agents/rho/rho-webui` in Cybros revision
-`432341b36f06685ad3c0ecb6ad3be3d8a3185ce3`. The reference checkout and its Ruby/JavaScript
+`357ca2a3b93a91f0438a68558f8499f065da24e5`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
-The latest review covers the [queue and workbench audit](#queue-and-workbench-audit-december-6-2026).
+The latest review covers the [December 7 behavioral audit](#behavioral-audit-december-7-2026).
+
+## Behavioral audit, December 7, 2026
+
+Reviewed UI `06aeefe9c8df`, runtime `0da959d5e63b` and OpenCode `c685da43aa53` against Cybros `357ca2a3b93a`. The composer provider connection landed after the previous review. The following workflows passed through the existing Solid components and bridge.
+
+| Surface | Observed behavior |
+| --- | --- |
+| Conversation, queue and decisions | Queue edits and reorders checked write authority and retained IDs. Refused edits preserved the draft. Approval and question responses targeted the displayed run and task. See `session-queue.spec.ts`, `request-prompts.spec.ts` and the server conversation tests. |
+| Outputs, review, history and terminal | The viewer loaded earlier pages within the latest-nine history window, retained run and task ownership for outputs and review, and reattached the same terminal after reload in the browser fixtures. |
+| Workbenches, management and schedules | Personal Desk, Inbox, Channels, Routines and Knowledge used the selected workspace and revision. The browser tests checked quick replies, revision conflicts, memory bindings, scheduled results, Bot/Preset editing and recovery from uncertain package and deployment writes. |
+| Composer provider connection | With an empty model catalog, the user could start device authorization, recover from a rejected API key, refresh newly published models and explicitly choose one. The original draft and editor focus survived. The management Chromium case passed three times each at 390 × 900 and 1360 × 900 using fixture credentials. |
+
+**Verification.** The reference WebUI suite passed 459 tests across 54 files. From the UI Git root, `bun run test` passed 490 tests across 64 files, `bun run typecheck` passed, and `bun run build` passed with CSS optimization and chunk-size advisories. On a fresh loopback port, `PLAYWRIGHT_PORT="$ui_port" bun run test:components --workers=2` passed all 158 cases. The compact app's host-title, model-management and bounded-history settings kept their documented behavior.
+
+**Live queue.** A disposable Human scheduled two inputs in a private workspace on the development Nexus. The source viewer bridge edited one and reversed both, preserving both original IDs. Replaying the stale order returned HTTP 409. A fresh read through the Human SDK and a viewer reload in isolated Chromium at 390 px and 1360 px both returned the edited text in the new order. Provider and deployment writes used fixtures. The [runtime audit](../../nexus-runtime/PARITY.md#behavioral-audit-december-7-2026) records the shared service checks.
 
 ## Queue and workbench audit, December 6, 2026
 
