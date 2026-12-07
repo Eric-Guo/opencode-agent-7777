@@ -110,6 +110,7 @@ export const dict = {
   "chat.stopChild": "Stop child",
   "chat.stopAll": "Stop all work",
   "chat.tools": "Run settings",
+  "chat.connectProvider": "Connect provider",
   "chat.noRun": "No active runs.",
   "chat.round": "Round {{key}}",
   "chat.archivedHint": "Restore this conversation to send a message.",
