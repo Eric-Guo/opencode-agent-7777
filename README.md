@@ -100,6 +100,13 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+With `manageModels` enabled, **Run settings → Connect provider** opens the Nexus Providers panel in
+`src/management/providers.tsx`. Its connection form in `src/providers/connect/form.tsx` uses the Nexus
+platform SDK through the bridge. Nexus stores credentials per provider on the account and supports API keys
+and Codex device authorization. After a change, the panel reloads the Human's available, visible chat models.
+Use **Refresh models** if publication is delayed. Choosing a model returns to the current conversation or
+new-chat draft with its text and runner selection preserved.
+
 Queued-message editing uses a separate composer draft in `src/session/composer/queue-edit.ts`. The ordinary draft
 retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
 its reviewed lock version. A text-only update preserves the input's attachments, delivery mode and captured policy.

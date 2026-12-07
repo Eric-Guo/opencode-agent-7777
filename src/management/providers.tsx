@@ -1,22 +1,20 @@
-import { For, Show, onMount } from "solid-js"
+import { createMemo, For, Show, onMount } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Schema } from "effect"
-import type {
-  ModelProvider,
-  PlatformModelProviderConfiguration,
-  PlatformAuthorizationSession,
-  PlatformDiscoveredModel,
-} from "@cybros/agent"
+import type { ModelProvider, PlatformModelProviderConfiguration, PlatformDiscoveredModel } from "@cybros/agent"
 import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
 import type { ManagementClient } from "./client"
+import { ProviderConnectionForm } from "../providers/connect/form"
 import { FieldRow, JsonInput } from "./fields"
 
 const Definition = Schema.Record(Schema.String, Schema.Json)
 
-export function Providers(props: { client: ManagementClient }) {
+export function Providers(props: { client: ManagementClient; onModelSelected: () => void }) {
   const c = props.client
+  const scope = c.scope()
+  const target = c.chat.selectionSignal()
 
   const [s, set] = createStore({
     rows: [] as ModelProvider[],
@@ -28,13 +26,31 @@ export function Providers(props: { client: ManagementClient }) {
     definition: {} as Schema.JsonObject,
     modelDefinition: {} as Schema.JsonObject,
     model: "",
-    key: "",
-    authorization: null as PlatformAuthorizationSession | null,
+    search: "",
+    modelsReady: false,
     discovered: [] as PlatformDiscoveredModel[],
     output: "",
   })
 
-  const refresh = async () => set("rows", await c.platform<ModelProvider[]>({ action: "provider.list" }))
+  const providers = createMemo(() => {
+    const query = s.search.trim().toLowerCase()
+    return s.rows.filter((row) => [row.id, row.display_name].some((name) => name?.toLowerCase().includes(query)))
+  })
+  const models = createMemo(() => c.chat.s.choices?.models.filter((ref) => ref.startsWith(s.selected + "/")) ?? [])
+  const canSelect = () => !target.aborted && c.chat.writable() && !c.chat.s.sending && !c.chat.s.prepared
+  const refreshModels = async () => {
+    set("modelsReady", false)
+    if (c.scope() !== scope) return
+    await c.chat.refreshModels()
+    set("modelsReady", true)
+  }
+  const refresh = async () => {
+    if (c.scope() !== scope) return
+    await Promise.all([
+      c.platform<ModelProvider[]>({ action: "provider.list" }).then((rows) => set("rows", rows)),
+      refreshModels(),
+    ])
+  }
   const configurationFor = (id: string) =>
     c.platform<PlatformModelProviderConfiguration>({ action: "provider.configuration", id })
   const reviewed = () => ({ id: s.selected, expected_lock_version: s.configuration!.provider.lock_version })
@@ -50,19 +66,21 @@ export function Providers(props: { client: ManagementClient }) {
       definition: configuration.definition ?? {},
       model: "",
       modelDefinition: {},
-      key: "",
-      authorization: null,
       discovered: [],
       output: "",
     })
+  }
+
+  const refreshConfiguration = async () => {
+    if (c.scope() !== scope) return
+    await Promise.all([configurationFor(s.selected).then((config) => set("configuration", config)), refresh()])
   }
 
   const mutate = async (operation: typeof NexusPlatformOperation.Type) => {
     const result = await c.platform(operation)
 
     set("output", JSON.stringify(result, null, 2))
-    set("configuration", await configurationFor(s.selected))
-    await refresh()
+    await refreshConfiguration()
   }
 
   onMount(() => void c.perform(refresh))
@@ -82,8 +100,11 @@ export function Providers(props: { client: ManagementClient }) {
           Add provider
         </Button>
       </div>
+      <FieldRow label="Search providers">
+        <input type="search" value={s.search} onInput={(event) => set("search", event.currentTarget.value)} />
+      </FieldRow>
       <div class="nexus-columns">
-        <For each={s.rows}>
+        <For each={providers()}>
           {(row) => (
             <div class="nexus-card">
               <h3>{row.display_name || row.id}</h3>
@@ -151,109 +172,31 @@ export function Providers(props: { client: ManagementClient }) {
             >
               {configuration().provider.enabled ? "Disable provider" : "Enable provider"}
             </Button>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                const key = s.key.trim()
-                if (!key || c.state.busy) return
-
-                void c.perform(async () => {
-                  await c.platform({ action: "provider.key.install", id: s.selected, api_key: key })
-                  set("key", "")
-                  await refresh()
-                  set("configuration", await configurationFor(s.selected))
-                })
-              }}
-            >
-              <FieldRow label="API key">
-                <input
-                  required
-                  type="password"
-                  autocomplete="new-password"
-                  value={s.key}
-                  onInput={(e) => set("key", e.currentTarget.value)}
-                />
-              </FieldRow>
-              <div class="nexus-actions">
-                <Button type="submit" disabled={c.state.busy || !s.key.trim()}>
-                  Save API key
-                </Button>
-                <Button
-                  disabled={c.state.busy}
-                  onClick={() =>
-                    void c.perform(async () => {
-                      await c.platform({ action: "provider.key.remove", id: s.selected })
-                      await refresh()
-                      set("configuration", await configurationFor(s.selected))
-                    })
-                  }
-                >
-                  Remove API key
-                </Button>
-              </div>
-            </form>
-            <div class="nexus-actions">
-              <Button
-                disabled={c.state.busy}
-                onClick={() =>
-                  void c.perform(async () =>
-                    set(
-                      "authorization",
-                      await c.platform<PlatformAuthorizationSession>({
-                        action: "provider.authorization.start",
-                        id: s.selected,
-                      }),
-                    ),
-                  )
-                }
-              >
-                Start provider authorization
-              </Button>
-              <Button
-                disabled={c.state.busy}
-                onClick={() =>
-                  void c.perform(async () => {
-                    await c.platform({ action: "provider.authorization.clear", id: s.selected })
-                    set("authorization", null)
-                    await refresh()
-                  })
-                }
-              >
-                Clear authorization
-              </Button>
-            </div>
-            <Show when={s.authorization}>
-              {(authorization) => (
-                <div>
-                  <p>
-                    {authorization().progress} · {authorization().state}
-                  </p>
-                  <Show when={authorization().verification_uri}>
-                    <a target="_blank" rel="noreferrer" href={authorization().verification_uri!}>
-                      Authorize provider
-                    </a>{" "}
-                    <strong>{authorization().user_code}</strong>
-                  </Show>
-                  <Button
-                    onClick={() =>
-                      void c.perform(async () => {
-                        set(
-                          "authorization",
-                          await c.platform<PlatformAuthorizationSession>({
-                            action: "provider.authorization.session",
-                            id: s.selected,
-                            session: authorization().public_id,
-                          }),
-                        )
-                        await refresh()
-                      })
-                    }
-                  >
-                    Check authorization
-                  </Button>
-                </div>
+            <Show when={s.selected} keyed>
+              {(_id) => (
+                <ProviderConnectionForm client={c} provider={configuration().provider} refresh={refreshConfiguration} />
               )}
             </Show>
+            <FieldRow label="Use model in conversation">
+              <select
+                value=""
+                disabled={c.state.busy || !s.modelsReady || !models().length || !canSelect()}
+                onChange={(event) => {
+                  const ref = event.currentTarget.value
+                  if (!canSelect() || !s.modelsReady || !models().includes(ref)) return
+                  c.chat.configure({ model: ref })
+                  props.onModelSelected()
+                }}
+              >
+                <option value="">
+                  {s.modelsReady && !models().length ? "No available chat models" : "Select a model"}
+                </option>
+                <For each={models()}>{(ref) => <option value={ref}>{ref}</option>}</For>
+              </select>
+            </FieldRow>
+            <Button disabled={c.state.busy} onClick={() => void c.perform(refreshModels)}>
+              Refresh models
+            </Button>
             <form
               onSubmit={(event) => {
                 event.preventDefault()
