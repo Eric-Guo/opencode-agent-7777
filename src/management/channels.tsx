@@ -1,5 +1,6 @@
 import { For, Show, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -8,6 +9,7 @@ import type { NexusBot } from "@opencode/schema/nexus-bot"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
 import { FieldRow } from "./fields"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import { acceptModes, ingestSummary, parseList, sourceError, type GateMode } from "./channels-model"
 
 type Operation = Extract<typeof NexusCommand.Type, { action: "application.operation" }>["operation"]
@@ -113,27 +115,22 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
 
   return (
     <section>
-      <h2>Channels &amp; Peers</h2>
-      <p>
-        Personal reach connectors with deterministic off / observe / auto intake gates, a durable outbox and scoped
-        peer bots.
-      </p>
+      <SettingsPanelHeader
+        title="Channels & Peers"
+        description="Personal reach connectors with deterministic off / observe / auto intake gates, a durable outbox and scoped peer bots."
+      />
       <div class="nexus-actions">
-        <For
-          each={
-            [
-              ["sources", "Sources & Gate"],
-              ["telegram", "Telegram"],
-              ["peers", "Peers"],
-            ] as const
-          }
+        <SegmentedControl
+          aria-label="Channels view"
+          value={activeTab()}
+          onChange={(tab) => {
+            if (tab === "sources" || tab === "telegram" || tab === "peers") selectTab(tab)
+          }}
         >
-          {([tab, label]) => (
-            <Button aria-pressed={activeTab() === tab} onClick={() => selectTab(tab)}>
-              {label}
-            </Button>
-          )}
-        </For>
+          <SegmentedControlItem value="sources">Sources &amp; Gate</SegmentedControlItem>
+          <SegmentedControlItem value="telegram">Telegram</SegmentedControlItem>
+          <SegmentedControlItem value="peers">Peers</SegmentedControlItem>
+        </SegmentedControl>
         <Show when={activeTab() === "sources"}>
           <Button
             onClick={() =>
@@ -239,8 +236,7 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
                   </div>
                 )}
               </For>
-              <div class="nexus-card">
-                <h3>Durable outbox</h3>
+              <SettingsSection title="Durable outbox">
                 <p>
                   <small>Lease-claimed replies delivered to external channels.</small>
                 </p>
@@ -291,9 +287,8 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
                     </article>
                   )}
                 </For>
-              </div>
-              <div class="nexus-card">
-                <h3>Recent gate decisions</h3>
+              </SettingsSection>
+              <SettingsSection title="Recent gate decisions">
                 <p>
                   <small>Deterministic filter outcomes recorded by the intake gate.</small>
                 </p>
@@ -318,25 +313,23 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
                     </article>
                   )}
                 </For>
-              </div>
+              </SettingsSection>
             </>
           )}
         </Show>
       </Show>
       <Show when={activeTab() === "telegram"}>
-        <div class="nexus-card">
-          <h3>Telegram reach</h3>
+        <SettingsSection title="Telegram reach">
           <p>
             Telegram connections, bot routing and access lists are managed by the Telegram integration. Open the
             Integrations panel and choose Telegram to connect your personal agent or peer bots to Telegram.
           </p>
-        </div>
+        </SettingsSection>
       </Show>
       <Show when={activeTab() === "peers"}>
-        <div class="nexus-card">
-          <h3>Scoped peers</h3>
+        <SettingsSection title="Scoped peers">
           <p>Peer bots are created and configured in the Bots panel. This workspace's bots are listed read-only.</p>
-        </div>
+        </SettingsSection>
         <Show when={s.peers} fallback={<p>Loading peers…</p>}>
           {(peers) => (
             <>

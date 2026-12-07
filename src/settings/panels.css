@@ -1,0 +1,269 @@
+/* The content column is also the breakpoint for form rows in an embedded settings screen. */
+#oc-agent .nexus-settings-content {
+  container: nexus-panel / inline-size;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+
+  .nexus-panel-header,
+  .nexus-settings-section > header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+
+  .nexus-panel-header {
+    margin-block-end: 24px;
+
+    > div:first-child {
+      flex: 1 1 260px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 640;
+    }
+    p {
+      margin-block-start: 4px;
+      color: var(--v2-text-text-muted);
+    }
+    .nexus-actions {
+      margin: 0;
+    }
+  }
+
+  h3,
+  legend {
+    font-size: 13px;
+    font-weight: 530;
+    line-height: 20px;
+  }
+
+  .nexus-settings-section {
+    margin-block: 28px;
+
+    > header {
+      margin-block-end: 10px;
+    }
+    > header h3 {
+      margin: 0;
+    }
+    > [data-component="settings-list"] {
+      padding-block: 12px;
+    }
+    > [data-component="settings-list"]:has(> :is([data-component="settings-row"], .nexus-plugin, .nexus-package-row)) {
+      padding-block: 0;
+    }
+  }
+
+  .nexus-card,
+  [data-component="settings-list"],
+  .nexus-inbox-list,
+  .nexus-inbox-detail {
+    min-width: 0;
+    border: 0;
+    border-radius: 8px;
+    background: var(--v2-background-bg-layer-01);
+    box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+  }
+
+  .nexus-card {
+    padding: 14px 16px;
+    margin-block: 12px;
+    h3 {
+      margin-block: 0 4px;
+    }
+  }
+
+  [data-component="settings-list"] {
+    padding-inline: 16px;
+    &:empty {
+      display: none;
+    }
+
+    > .nexus-card {
+      padding: 14px 0;
+      margin: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    > * + :is(.nexus-card, .nexus-plugin, .nexus-package-row, [data-component="settings-row"], article) {
+      border-block-start: 0.5px solid var(--v2-border-border-base);
+    }
+  }
+
+  [data-component="settings-row"] {
+    flex-wrap: nowrap;
+    gap: 12px 24px;
+    padding-block: 12px;
+    h3,
+    .nexus-actions {
+      margin: 0;
+    }
+  }
+
+  [data-slot="settings-row-copy"] {
+    min-width: 0;
+    font-size: 13px;
+  }
+  [data-slot="settings-row-title"],
+  .nexus-field > span {
+    font-weight: 530;
+  }
+  [data-slot="settings-row-description"],
+  .nexus-field small,
+  .nexus-card small {
+    color: var(--v2-text-text-muted);
+    line-height: 20px;
+  }
+
+  [data-slot="settings-row-control"] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .nexus-field {
+    align-items: start;
+    gap: 4px 24px;
+    margin: 0;
+    padding-block: 10px;
+    min-width: 0;
+
+    > small:empty {
+      display: none;
+    }
+    > textarea {
+      min-height: 64px;
+    }
+  }
+  .nexus-field + .nexus-field,
+  .nexus-field-group + .nexus-field-group,
+  form + form,
+  article + article {
+    border-block-start: 0.5px solid var(--v2-border-border-base);
+  }
+  form + form,
+  article + article {
+    padding-block-start: 12px;
+    margin-block-start: 12px;
+  }
+
+  fieldset {
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  fieldset:has(> legend) {
+    margin-block: 12px;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--v2-border-border-muted);
+  }
+  legend {
+    padding: 0;
+    margin-block-end: 6px;
+  }
+
+  .nexus-actions {
+    gap: 6px 8px;
+  }
+  .nexus-actions:last-child {
+    margin-block-end: 0;
+  }
+  .nexus-actions [data-component="button-v2"][aria-pressed="true"] {
+    background: var(--v2-background-bg-layer-03);
+  }
+  :is(form, fieldset) > .nexus-actions:last-child,
+  .nexus-field-group > .nexus-actions {
+    justify-content: flex-end;
+  }
+
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="hidden"], [data-slot]),
+    textarea:not(.xterm-helper-textarea, [data-slot]),
+    select
+  ) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid var(--v2-border-border-base);
+    border-radius: 6px;
+    padding: 5px 8px;
+    background-color: var(--v2-background-bg-base);
+    color: inherit;
+  }
+  textarea:not(.xterm-helper-textarea) {
+    resize: vertical;
+  }
+  details > summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+  details[open] > summary {
+    margin-block-end: 8px;
+  }
+  details:not(:first-child) {
+    margin-block-start: 12px;
+  }
+  pre:not(:empty) {
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: var(--v2-background-bg-deep);
+  }
+  .nexus-error,
+  p[role="alert"] {
+    color: var(--v2-state-fg-danger);
+  }
+  > :is([role="status"], [role="alert"]) {
+    margin-block-end: 12px;
+  }
+  .nexus-settings-empty {
+    margin-block: 20px;
+    color: var(--v2-text-text-muted);
+  }
+}
+
+@container nexus-panel (min-width: 521px) {
+  #oc-agent .nexus-settings-content .nexus-field:has(> :is(input, select)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(50%, 320px));
+    align-items: center;
+
+    > :is(input, select) {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      justify-self: end;
+    }
+    > small {
+      grid-column: 1;
+    }
+  }
+}
+
+@container nexus-panel (max-width: 520px) {
+  #oc-agent .nexus-settings-content {
+    .nexus-field:has(> input[type="checkbox"]) {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+    [data-component="settings-row"]:not(:has([data-component="switch"])) {
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    [data-slot="settings-row-control"]:has(.nexus-actions) {
+      flex-basis: 100%;
+    }
+    .nexus-actions > button {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
+}

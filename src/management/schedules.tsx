@@ -6,6 +6,7 @@ import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
 import { FieldRow } from "./fields"
 import { request } from "../nexus/controller"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import type { RecentPage } from "../nexus/chat"
 
 type ScheduleRow = Schedule & { writable?: boolean }
@@ -210,13 +211,16 @@ export function Schedules(props: {
 
   return (
     <section>
-      <h2>Scheduled jobs</h2>
-      <Button disabled={c.state.busy} onClick={() => void c.perform(() => refresh())}>
-        Refresh
-      </Button>
-      <Show when={props.selected}>
-        <Button onClick={() => props.select("")}>All scheduled jobs</Button>
-      </Show>
+      <SettingsPanelHeader title="Scheduled jobs">
+        <div class="nexus-actions">
+          <Button disabled={c.state.busy} onClick={() => void c.perform(() => refresh())}>
+            Refresh
+          </Button>
+          <Show when={props.selected}>
+            <Button onClick={() => props.select("")}>All scheduled jobs</Button>
+          </Show>
+        </div>
+      </SettingsPanelHeader>
       <For each={props.selected ? ["Detail"] : ["Active", "Paused", "Finished"]}>
         {(group) => (
           <div class="nexus-card">
@@ -331,8 +335,7 @@ export function Schedules(props: {
       </Show>
       <Show when={s.executions}>
         {(page) => (
-          <div class="nexus-card">
-            <h3>Executions: {s.executionJob?.name || s.executionJob?.prompt}</h3>
+          <SettingsSection title={<>Executions: {s.executionJob?.name || s.executionJob?.prompt}</>}>
             <Show when={!page().items.length}>
               <p>No executions yet.</p>
             </Show>
@@ -358,153 +361,158 @@ export function Schedules(props: {
                 Load more executions
               </Button>
             </Show>
-          </div>
+          </SettingsSection>
         )}
       </Show>
       <Show when={!props.selected || s.editing}>
-        <form
-          class="nexus-card"
-          onInput={() => set("key", crypto.randomUUID())}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void c.perform(async () => {
-              const selectedRule = rule()
-              if (s.editing)
-                await c.command({
-                  action: "schedule.update",
-                  workspace: c.workspace(),
-                  conversation: s.conversation,
-                  id: s.editing.public_id,
-                  version: s.editing.lock_version,
-                  ...(s.name !== (s.editing.name ?? "") ? { name: s.name.trim() || null } : {}),
-                  ...(s.model && s.model !== (s.editing.model?.model ?? "") ? { model: s.model } : {}),
-                  ...(s.approval !== observed.approval ? { approval: s.approval } : {}),
-                  ...(s.prompt !== s.editing.prompt ? { prompt: s.prompt } : {}),
-                  ...(JSON.stringify(selectedRule) !== observed.rule ? { rule: selectedRule } : {}),
-                })
-              else
-                await c.command({
-                  action: "schedule.create",
-                  workspace: c.workspace(),
-                  conversation: s.conversation,
-                  name: s.name || undefined,
-                  ...(s.model ? { model: s.model } : {}),
-                  prompt: s.prompt,
-                  key: s.key,
-                  rule: selectedRule,
-                  approval: approval(),
-                })
-              newDraft()
-              await refresh()
-            })
-          }}
-        >
-          <h3>{s.editing ? "Edit scheduled job" : "New scheduled job"}</h3>
-          <fieldset disabled={c.state.busy}>
-            <FieldRow label="Conversation">
-              <select
-                required
-                disabled={!!s.editing}
-                value={s.conversation}
-                onChange={(e) => set("conversation", e.currentTarget.value)}
-              >
-                <option value="">Choose a conversation</option>
-                <Show when={s.conversation && !s.chats.some((row) => row.id === s.conversation)}>
-                  <option value={s.conversation}>{s.conversation}</option>
-                </Show>
-                <For each={s.chats}>
-                  {(row) => (
-                    <option value={row.id} selected={s.conversation === row.id}>
-                      {row.title || row.id}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </FieldRow>
-            <FieldRow label="Name">
-              <input value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Prompt">
-              <textarea required value={s.prompt} onInput={(e) => set("prompt", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Model">
-              <select value={s.model} onChange={(e) => set("model", e.currentTarget.value)}>
-                <Show when={!s.editing?.model}>
-                  <option value="">Automatic</option>
-                </Show>
-                <Show when={s.model && !c.chat.s.choices?.models.includes(s.model)}>
-                  <option value={s.model}>{s.model} (unavailable)</option>
-                </Show>
-                <For each={c.chat.s.choices?.models}>
-                  {(model) => (
-                    <option value={model} selected={s.model === model}>
-                      {model}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </FieldRow>
-            <FieldRow label="Repeat">
-              <select value={s.kind} onChange={(e) => set("kind", e.currentTarget.value)}>
-                <option value="once">Once</option>
-                <option value="interval">Every interval</option>
-                <option value="daily">Daily</option>
-              </select>
-            </FieldRow>
-            <Show when={s.kind !== "daily"}>
-              <FieldRow label="First run">
-                <input
+        <SettingsSection title={s.editing ? "Edit scheduled job" : "New scheduled job"}>
+          <form
+            onInput={() => set("key", crypto.randomUUID())}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void c.perform(async () => {
+                const selectedRule = rule()
+                if (s.editing)
+                  await c.command({
+                    action: "schedule.update",
+                    workspace: c.workspace(),
+                    conversation: s.conversation,
+                    id: s.editing.public_id,
+                    version: s.editing.lock_version,
+                    ...(s.name !== (s.editing.name ?? "") ? { name: s.name.trim() || null } : {}),
+                    ...(s.model && s.model !== (s.editing.model?.model ?? "") ? { model: s.model } : {}),
+                    ...(s.approval !== observed.approval ? { approval: s.approval } : {}),
+                    ...(s.prompt !== s.editing.prompt ? { prompt: s.prompt } : {}),
+                    ...(JSON.stringify(selectedRule) !== observed.rule ? { rule: selectedRule } : {}),
+                  })
+                else
+                  await c.command({
+                    action: "schedule.create",
+                    workspace: c.workspace(),
+                    conversation: s.conversation,
+                    name: s.name || undefined,
+                    ...(s.model ? { model: s.model } : {}),
+                    prompt: s.prompt,
+                    key: s.key,
+                    rule: selectedRule,
+                    approval: approval(),
+                  })
+                newDraft()
+                await refresh()
+              })
+            }}
+          >
+            <fieldset disabled={c.state.busy}>
+              <FieldRow label="Conversation">
+                <select
                   required
-                  type="datetime-local"
-                  step="1"
-                  value={s.instant}
-                  onInput={(e) => set("instant", e.currentTarget.value)}
-                />
+                  disabled={!!s.editing}
+                  value={s.conversation}
+                  onChange={(e) => set("conversation", e.currentTarget.value)}
+                >
+                  <option value="">Choose a conversation</option>
+                  <Show when={s.conversation && !s.chats.some((row) => row.id === s.conversation)}>
+                    <option value={s.conversation}>{s.conversation}</option>
+                  </Show>
+                  <For each={s.chats}>
+                    {(row) => (
+                      <option value={row.id} selected={s.conversation === row.id}>
+                        {row.title || row.id}
+                      </option>
+                    )}
+                  </For>
+                </select>
               </FieldRow>
-            </Show>
-            <Show when={s.kind === "interval"}>
-              <FieldRow label="Every (seconds)">
-                <input
-                  type="number"
-                  min={1}
-                  value={s.seconds}
-                  onInput={(e) => set("seconds", e.currentTarget.valueAsNumber)}
-                />
+              <FieldRow label="Name">
+                <input value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
               </FieldRow>
-            </Show>
-            <Show when={s.kind === "daily"}>
-              <FieldRow label="Local time">
-                <input type="time" value={s.local} onInput={(e) => set("local", e.currentTarget.value)} />
+              <FieldRow label="Prompt">
+                <textarea required value={s.prompt} onInput={(e) => set("prompt", e.currentTarget.value)} />
               </FieldRow>
-              <FieldRow label="Time zone">
-                <input value={s.zone} onInput={(e) => set("zone", e.currentTarget.value)} />
+              <FieldRow label="Model">
+                <select value={s.model} onChange={(e) => set("model", e.currentTarget.value)}>
+                  <Show when={!s.editing?.model}>
+                    <option value="">Automatic</option>
+                  </Show>
+                  <Show when={s.model && !c.chat.s.choices?.models.includes(s.model)}>
+                    <option value={s.model}>{s.model} (unavailable)</option>
+                  </Show>
+                  <For each={c.chat.s.choices?.models}>
+                    {(model) => (
+                      <option value={model} selected={s.model === model}>
+                        {model}
+                      </option>
+                    )}
+                  </For>
+                </select>
               </FieldRow>
-            </Show>
-            <FieldRow label="Permissions">
-              <select value={approval()} onChange={(e) => set("approval", e.currentTarget.value as typeof s.approval)}>
-                <For each={permissions()}>
-                  {(mode) => (
-                    <option value={mode} selected={approval() === mode}>
-                      {mode === "ask" ? "Ask before changes" : mode === "rules" ? "Rules only" : "Bypass permissions"}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </FieldRow>
-            <Button type="submit">Save job</Button>
-            <Show when={s.editing}>
-              <Button
-                type="button"
-                onClick={() => {
-                  newDraft()
-                  if (props.selected) props.select("")
-                }}
-              >
-                New job
-              </Button>
-            </Show>
-          </fieldset>
-        </form>
+              <FieldRow label="Repeat">
+                <select value={s.kind} onChange={(e) => set("kind", e.currentTarget.value)}>
+                  <option value="once">Once</option>
+                  <option value="interval">Every interval</option>
+                  <option value="daily">Daily</option>
+                </select>
+              </FieldRow>
+              <Show when={s.kind !== "daily"}>
+                <FieldRow label="First run">
+                  <input
+                    required
+                    type="datetime-local"
+                    step="1"
+                    value={s.instant}
+                    onInput={(e) => set("instant", e.currentTarget.value)}
+                  />
+                </FieldRow>
+              </Show>
+              <Show when={s.kind === "interval"}>
+                <FieldRow label="Every (seconds)">
+                  <input
+                    type="number"
+                    min={1}
+                    value={s.seconds}
+                    onInput={(e) => set("seconds", e.currentTarget.valueAsNumber)}
+                  />
+                </FieldRow>
+              </Show>
+              <Show when={s.kind === "daily"}>
+                <FieldRow label="Local time">
+                  <input type="time" value={s.local} onInput={(e) => set("local", e.currentTarget.value)} />
+                </FieldRow>
+                <FieldRow label="Time zone">
+                  <input value={s.zone} onInput={(e) => set("zone", e.currentTarget.value)} />
+                </FieldRow>
+              </Show>
+              <FieldRow label="Permissions">
+                <select
+                  value={approval()}
+                  onChange={(e) => set("approval", e.currentTarget.value as typeof s.approval)}
+                >
+                  <For each={permissions()}>
+                    {(mode) => (
+                      <option value={mode} selected={approval() === mode}>
+                        {mode === "ask" ? "Ask before changes" : mode === "rules" ? "Rules only" : "Bypass permissions"}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </FieldRow>
+              <div class="nexus-actions">
+                <Button type="submit">Save job</Button>
+                <Show when={s.editing}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      newDraft()
+                      if (props.selected) props.select("")
+                    }}
+                  >
+                    New job
+                  </Button>
+                </Show>
+              </div>
+            </fieldset>
+          </form>
+        </SettingsSection>
       </Show>
     </section>
   )

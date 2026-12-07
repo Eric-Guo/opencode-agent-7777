@@ -1,13 +1,3 @@
-.nexus-management h2 {
-  font-size: 22px;
-  font-weight: 650;
-  margin-bottom: 16px;
-}
-.nexus-management h3 {
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 10px;
-}
 .nexus-card {
   border: 1px solid var(--border-base);
   border-radius: 12px;
@@ -35,39 +25,12 @@
 .nexus-card small {
   color: var(--v2-text-text-faint);
 }
-.nexus-management input:not([type="checkbox"]):not([role="switch"]),
-.nexus-management textarea,
-.nexus-management-body select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--border-base);
-  border-radius: 6px;
-  padding: 8px;
-  background: var(--v2-background-bg-deep);
-  color: inherit;
-}
-.nexus-management textarea {
-  resize: vertical;
-}
-.nexus-management fieldset {
-  border: 1px solid var(--border-base);
-  padding: 12px;
-  margin: 12px 0;
-}
-.nexus-management legend {
-  padding: 0 5px;
-}
 .nexus-management pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 12px;
   max-height: 360px;
   overflow: auto;
-}
-.nexus-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
 }
 .nexus-error {
   color: var(--text-danger);
@@ -90,22 +53,22 @@
 }
 .nexus-inbox {
   display: grid;
-  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 36%) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 .nexus-inbox-list {
   display: grid;
-  gap: 8px;
+  padding: 4px;
 }
 .nexus-inbox-row {
   display: grid;
   gap: 6px;
   text-align: left;
-  border: 1px solid var(--border-base);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 5px;
   padding: 10px 12px;
-  background: var(--v2-background-bg-base);
+  background: transparent;
   color: inherit;
   cursor: pointer;
 }
@@ -113,8 +76,8 @@
   background: var(--v2-overlay-simple-overlay-hover);
 }
 .nexus-inbox-row.nexus-inbox-selected {
-  border-color: var(--v2-border-border-focus);
-  background: var(--v2-background-bg-layer-01);
+  box-shadow: inset 2px 0 var(--v2-border-border-focus);
+  background: var(--v2-background-bg-layer-02);
 }
 .nexus-inbox-row-title {
   display: flex;
@@ -163,10 +126,7 @@
   display: grid;
   gap: 12px;
   min-width: 0;
-  border: 1px solid var(--border-base);
-  border-radius: 12px;
-  padding: 18px;
-  background: var(--v2-background-bg-base);
+  padding: 14px 16px;
 }
 .nexus-inbox-toolbar {
   display: flex;
@@ -231,7 +191,7 @@
 .nexus-inbox-reply input {
   flex: 1;
 }
-@media (max-width: 900px) {
+@container nexus-panel (max-width: 650px) {
   .nexus-inbox {
     grid-template-columns: minmax(0, 1fr);
   }

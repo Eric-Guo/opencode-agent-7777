@@ -5,7 +5,7 @@ import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { Schema } from "effect"
 import type { Nexus } from "@opencode/schema/nexus"
-import { SettingsList } from "../settings/list"
+import { SettingsSection } from "../settings/section"
 import { SettingsRow } from "../settings/row"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
@@ -217,146 +217,140 @@ export function Plugins(props: {
 
   return (
     <section class="nexus-plugin-settings">
-      <section aria-labelledby="nexus-installed-plugins">
-        <header class="nexus-plugin-section-header">
-          <h3 id="nexus-installed-plugins">Installed plugins</h3>
+      <SettingsSection
+        title="Installed plugins"
+        actions={
           <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
             Refresh
           </Button>
-        </header>
-        <SettingsList>
-          <For
-            each={[...plugins().keys()]}
-            fallback={
-              <Show when={!c.state.error}>
-                <p class="nexus-plugin-empty">{c.state.busy ? "Loading plugins…" : "No plugins installed."}</p>
-              </Show>
-            }
-          >
-            {(id) => <Show when={plugins().get(id)}>{pluginRow}</Show>}
-          </For>
-        </SettingsList>
-      </section>
-      <section aria-labelledby="nexus-managed-packages">
-        <header class="nexus-plugin-section-header">
-          <h3 id="nexus-managed-packages">Managed packages</h3>
-        </header>
+        }
+      >
+        <For
+          each={[...plugins().keys()]}
+          fallback={
+            <Show when={!c.state.error}>
+              <p class="nexus-plugin-empty">{c.state.busy ? "Loading plugins…" : "No plugins installed."}</p>
+            </Show>
+          }
+        >
+          {(id) => <Show when={plugins().get(id)}>{pluginRow}</Show>}
+        </For>
+      </SettingsSection>
+      <SettingsSection title="Managed packages">
         <Show when={s.packageInventory === "uncertain"}>
           <p role="status">Refresh the package inventory before taking another package action.</p>
         </Show>
-        <SettingsList>
-          <form
-            class="nexus-package-row"
-            onSubmit={(event) => {
-              event.preventDefault()
-              packageAction({ action: "package.install", path: s.path })
-            }}
+        <form
+          class="nexus-package-row"
+          onSubmit={(event) => {
+            event.preventDefault()
+            packageAction({ action: "package.install", path: s.path })
+          }}
+        >
+          <SettingsRow
+            title={<label for="nexus-package-path">Source directory</label>}
+            description="Path on the service machine."
           >
-            <SettingsRow
-              title={<label for="nexus-package-path">Source directory</label>}
-              description="Path on the service machine."
+            <div class="nexus-package-install">
+              <input
+                id="nexus-package-path"
+                required
+                value={s.path}
+                onInput={(event) => set("path", event.currentTarget.value)}
+              />
+              <Button disabled={packageActionsDisabled()} type="submit">
+                Install candidate
+              </Button>
+            </div>
+          </SettingsRow>
+        </form>
+        <div class="nexus-package-row">
+          <SettingsRow title={<label for="nexus-package-version">Installed version</label>}>
+            <select
+              id="nexus-package-version"
+              value={s.package + "/" + s.version}
+              onChange={(e) => {
+                const [name, version] = e.currentTarget.value.split("/")
+                draftRevision++
+                set({ package: name, version, configuration: undefined, valid: true })
+              }}
             >
-              <div class="nexus-package-install">
-                <input
-                  id="nexus-package-path"
-                  required
-                  value={s.path}
-                  onInput={(event) => set("path", event.currentTarget.value)}
-                />
-                <Button disabled={packageActionsDisabled()} type="submit">
-                  Install candidate
-                </Button>
-              </div>
-            </SettingsRow>
-          </form>
-          <div class="nexus-package-row">
-            <SettingsRow title={<label for="nexus-package-version">Installed version</label>}>
-              <select
-                id="nexus-package-version"
-                value={s.package + "/" + s.version}
-                onChange={(e) => {
-                  const [name, version] = e.currentTarget.value.split("/")
-                  draftRevision++
-                  set({ package: name, version, configuration: undefined, valid: true })
-                }}
-              >
-                <option value="/">Choose a package version</option>
-                <For each={s.packages}>
-                  {(row) => (
-                    <option
-                      value={row.name + "/" + row.version}
-                      selected={s.package === row.name && s.version === row.version}
-                    >
-                      {row.name} · {row.version.slice(0, 12)}
-                      {row.selected ? " · selected" : ""}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </SettingsRow>
-          </div>
-          <div class="nexus-package-activation">
-            <Show when={s.package + "/" + s.version} keyed>
-              {(_version) => (
-                <JsonInput
-                  label="Activation configuration"
-                  valid={(value) => {
-                    draftRevision++
-                    set("valid", value)
-                  }}
-                  value={s.configuration ?? {}}
-                  change={(value) =>
-                    set(
-                      "configuration",
-                      reconcile(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(value)),
-                    )
-                  }
-                />
-              )}
-            </Show>
-            <div class="nexus-actions nexus-package-actions">
-              <For each={["check", "activate", "rollback", "disable"] as const}>
-                {(action) => (
-                  <Button
-                    disabled={packageActionsDisabled() || !s.package || !s.valid}
-                    onClick={() => {
-                      const revision = draftRevision
-
-                      packageAction(
-                        {
-                          action: `package.${action}`,
-                          name: s.package,
-                          version: s.version,
-                          ...(action === "activate" && s.configuration !== undefined
-                            ? { configuration: s.configuration }
-                            : {}),
-                        },
-                        action === "activate"
-                          ? () => {
-                              if (draftRevision === revision) set("configuration", undefined)
-                            }
-                          : undefined,
-                      )
-                    }}
+              <option value="/">Choose a package version</option>
+              <For each={s.packages}>
+                {(row) => (
+                  <option
+                    value={row.name + "/" + row.version}
+                    selected={s.package === row.name && s.version === row.version}
                   >
-                    {
-                      {
-                        check: "Check version",
-                        activate: "Activate version",
-                        rollback: "Roll back",
-                        disable: "Disable package",
-                      }[action]
-                    }
-                  </Button>
+                    {row.name} · {row.version.slice(0, 12)}
+                    {row.selected ? " · selected" : ""}
+                  </option>
                 )}
               </For>
-            </div>
-            <Show when={s.output}>
-              <pre>{s.output}</pre>
-            </Show>
+            </select>
+          </SettingsRow>
+        </div>
+        <div class="nexus-package-activation">
+          <Show when={s.package + "/" + s.version} keyed>
+            {(_version) => (
+              <JsonInput
+                label="Activation configuration"
+                valid={(value) => {
+                  draftRevision++
+                  set("valid", value)
+                }}
+                value={s.configuration ?? {}}
+                change={(value) =>
+                  set(
+                    "configuration",
+                    reconcile(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(value)),
+                  )
+                }
+              />
+            )}
+          </Show>
+          <div class="nexus-actions nexus-package-actions">
+            <For each={["check", "activate", "rollback", "disable"] as const}>
+              {(action) => (
+                <Button
+                  disabled={packageActionsDisabled() || !s.package || !s.valid}
+                  onClick={() => {
+                    const revision = draftRevision
+
+                    packageAction(
+                      {
+                        action: `package.${action}`,
+                        name: s.package,
+                        version: s.version,
+                        ...(action === "activate" && s.configuration !== undefined
+                          ? { configuration: s.configuration }
+                          : {}),
+                      },
+                      action === "activate"
+                        ? () => {
+                            if (draftRevision === revision) set("configuration", undefined)
+                          }
+                        : undefined,
+                    )
+                  }}
+                >
+                  {
+                    {
+                      check: "Check version",
+                      activate: "Activate version",
+                      rollback: "Roll back",
+                      disable: "Disable package",
+                    }[action]
+                  }
+                </Button>
+              )}
+            </For>
           </div>
-        </SettingsList>
-      </section>
+          <Show when={s.output}>
+            <pre>{s.output}</pre>
+          </Show>
+        </div>
+      </SettingsSection>
     </section>
   )
 }
