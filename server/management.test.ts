@@ -178,6 +178,12 @@ test("management binds Human platform calls and workspace reads without exposing
       const body = await request.json()
       calls.push(body)
 
+      if (body.action === "platform.command" && body.operation?.action === "provider.list")
+        return Response.json(
+          { _tag: "InvalidRequestError", message: "Sign in with this Human's Nexus account first." },
+          { status: 400 },
+        )
+
       if (body.action === "platform.command")
         return Response.json({
           ok: false,
@@ -273,6 +279,9 @@ test("management binds Human platform calls and workspace reads without exposing
   expect(unavailable.headers.get("retry-after")).toBe("3")
   expect(unavailable.headers.has("set-cookie")).toBe(false)
   expect(await unavailable.text()).toBe("later")
+  await expect(
+    manage(b, config, { action: "platform.command", principal: "human", operation: { action: "provider.list" } }),
+  ).rejects.toMatchObject({ status: 403, message: "Sign in with this Human's Nexus account in Settings & account." })
   const memory = { workspace: "workspace", conversation: "desk" }
   expect(await manage(b, config, { ...memory, action: "memory.conversation.list" })).toEqual([{ path: "speaker/note" }])
   await expect(

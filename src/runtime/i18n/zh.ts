@@ -112,6 +112,7 @@ export const dict = {
   "chat.stopChild": "停止子任务",
   "chat.stopAll": "停止所有任务",
   "chat.tools": "运行设置",
+  "chat.connectProvider": "连接提供商",
   "chat.noRun": "没有正在运行的任务。",
   "chat.round": "第 {{key}} 轮",
   "chat.archivedHint": "恢复此会话后才能发送消息。",

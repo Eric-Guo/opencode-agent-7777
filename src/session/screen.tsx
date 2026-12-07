@@ -187,7 +187,7 @@ export default function SessionPage() {
   }
   const transcript = (
     <div class="relative isolate grid h-full min-w-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] bg-v2-background-bg-deep">
-      <Management chat={chat} navigation={navigation}>
+      <Management chat={chat} navigation={navigation} focusComposer={() => editor.restoreFocus()}>
         <SessionHeader
           chat={chat}
           exporter={exporter}
@@ -341,7 +341,7 @@ export default function SessionPage() {
                     onClick={editor.openHistory}
                   />
                 </Show>
-                <SendControls chat={chat} />
+                <SendControls chat={chat} connectProvider={() => navigation.openPage("Providers")} />
               </Show>
             }
             labels={{

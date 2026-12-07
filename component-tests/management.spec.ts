@@ -114,7 +114,13 @@ async function fixture(
 test("empty provider catalogs accept a new definition and trim API keys", async ({ page }) => {
   const writes: Command[] = []
   let version = 0
-  const provider = () => ({ id: "example", display_name: "Example", models: 0, lock_version: version })
+  const provider = () => ({
+    id: "example",
+    display_name: "Example",
+    credentials: "api_key",
+    models: 0,
+    lock_version: version,
+  })
 
   await fixture(page, (input) => {
     if (input.action !== "platform.command") return {}
@@ -156,6 +162,102 @@ test("empty provider catalogs accept a new definition and trim API keys", async 
     { action: "provider.definition.set", id: "example", definition: { name: "Example" }, expected_lock_version: null },
     { action: "provider.definition.set", id: "example", definition: { name: "Edited" }, expected_lock_version: 1 },
     { action: "provider.key.install", id: "example", api_key: "fixture-key" },
+  ])
+})
+
+test("connects a provider from an empty composer catalog and selects its published model", async ({ page }) => {
+  let installed = false
+  let published = false
+  const example = () => ({
+    id: "example",
+    display_name: "Example",
+    credentials: "api_key",
+    enabled: installed,
+    configured: installed,
+    models: published ? 1 : 0,
+    lock_version: 0,
+  })
+  const codex = { ...example(), id: "codex_subscription", display_name: "Codex", credentials: "oauth_tokens" }
+  const writes: Command[] = []
+  await fixture(page, (input) => {
+    if (input.action !== "platform.command") return []
+    const op = input.operation as Command
+    if (op.action === "provider.list") return [codex, example()]
+    if (op.action === "provider.configuration") return { provider: op.id === codex.id ? codex : example(), models: [] }
+    writes.push(op)
+    if (op.action === "provider.authorization.start")
+      return {
+        public_id: "device-session",
+        progress: "awaiting_user",
+        state: "pending",
+        user_code: "TEST-CODE",
+        verification_uri: "https://provider.example/device",
+      }
+    if (op.action === "provider.authorization.session")
+      return {
+        public_id: "device-session",
+        progress: "finished",
+        state: "succeeded",
+        verification_uri: null,
+        user_code: null,
+      }
+    if (op.action === "provider.key.install") {
+      if (op.api_key === "rejected") return new Error("Key rejected")
+      installed = true
+    }
+    return {}
+  })
+  await page.route("**/api/7777/choices", (route) =>
+    route.fulfill({
+      json: {
+        models: installed && published ? ["example/new", "other/new"] : [],
+        runners: [],
+        approvals: ["ask"],
+      },
+    }),
+  )
+  await page.reload()
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep this draft")
+  await page.getByRole("button", { name: "Run settings" }).click()
+  await page.getByRole("button", { name: "Connect provider", exact: true }).click()
+  const search = page.getByRole("searchbox", { name: "Search providers" })
+  await search.fill("codex")
+  await page.getByRole("button", { name: "Configure provider" }).click()
+  const key = page.getByLabel("API key", { exact: true })
+  await expect(key).toBeHidden()
+  const authorize = page.getByRole("button", { name: "Start provider authorization" })
+  await authorize.click()
+  const verification = page.getByRole("link", { name: "Authorize provider" })
+  await expect(verification).toHaveAttribute("href", "https://provider.example/device")
+  await page.getByRole("button", { name: "Check authorization" }).click()
+  await expect(page.getByText("finished · succeeded")).toBeVisible()
+  await expect(verification).toBeHidden()
+  await search.fill("EXAMPLE")
+  await page.getByRole("button", { name: "Configure provider" }).click()
+  await expect(authorize).toBeHidden()
+  const save = page.getByRole("button", { name: "Save API key" })
+  await key.fill("rejected")
+  await save.click()
+  await expect(page.getByRole("alert")).toContainText("Key rejected")
+  await expect(key).toHaveValue("")
+  await key.fill(" fixture ")
+  await save.click()
+  const models = page.getByRole("combobox", { name: "Use model in conversation" })
+  await expect(models).toBeDisabled()
+  published = true
+  await page.getByRole("button", { name: "Refresh models", exact: true }).click()
+  await expect(models.locator("option")).toHaveCount(2)
+  await models.selectOption("example/new")
+  await expect(page.getByRole("dialog", { name: "Providers" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Run settings" })).toHaveText("example/new")
+  await expect(editor).toHaveText("Keep this draft")
+  await expect(editor).toBeFocused()
+  expect(writes).toEqual([
+    { action: "provider.authorization.start", id: codex.id },
+    { action: "provider.authorization.session", id: codex.id, session: "device-session" },
+    { action: "provider.key.install", id: "example", api_key: "rejected" },
+    { action: "provider.key.install", id: "example", api_key: "fixture" },
   ])
 })
 
