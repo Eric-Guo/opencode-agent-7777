@@ -303,6 +303,13 @@ export const dict = {
   "session.queue.attachments.one": "{{count}} attachment",
   "session.queue.attachments.other": "{{count}} attachments",
 
+  "settings.title": "Settings",
+  "settings.account": "Settings & account",
+  "settings.workspace": "Workspace",
+  "settings.system": "System",
+  "settings.extensions": "Extensions",
+  "settings.back": "Back to conversation",
+  "settings.sections": "Settings sections",
   "settings.general.title": "Conversation preferences",
   "settings.general.row.followUpBehavior.title": "Follow-up behavior",
   "settings.general.row.followUpBehavior.description":

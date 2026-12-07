@@ -171,9 +171,20 @@
 #oc-agent:not([aria-hidden]) [data-slot="session-header"][data-tauri-drag-region] {
   app-region: drag;
 
+  .nexus-workspace-picker,
   > [data-slot="session-header-controls"] {
     app-region: no-drag;
   }
+}
+
+#oc-agent .nexus-workspace-picker {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  color: inherit;
+  background-color: transparent;
+  cursor: pointer;
+
+  option { color: var(--v2-text-text-base); background: var(--v2-background-bg-base); }
 }
 
 #oc-agent [data-slot="session-message-scroller"] {

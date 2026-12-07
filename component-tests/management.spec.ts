@@ -1,3 +1,4 @@
+import { openSettingsSection } from "./session.fixture"
 import { expect, test, type Page } from "@playwright/test"
 
 import { mkdtemp, readFile, rm } from "node:fs/promises"
@@ -108,8 +109,27 @@ async function fixture(
     return route.fulfill({ json: {} })
   })
   await page.goto(address)
-  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
+  if (address.includes("/panels/")) await expect(page.getByRole("dialog")).toBeVisible()
+  else await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
+
+test("opens account setup from the gear when unpaired", async ({ page }) => {
+  await page.route("**/api/7777/connection*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Pair this agent" } }),
+  )
+  await page.route("**/api/7777/setup", (route) =>
+    route.fulfill({ json: { status: { state: "unpaired" }, account: null } }),
+  )
+  await page.goto("/component-tests/nexus-chat.html")
+  await expect(page.getByRole("button", { name: "Reconnect", exact: true })).toBeEnabled()
+  const gear = page.getByRole("button", { name: "Settings", exact: true })
+  await gear.click()
+  await expect(page.getByRole("dialog", { name: "Settings & account" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Pair agent" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Workspaces", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(gear).toBeFocused()
+})
 
 test("empty provider catalogs accept a new definition and trim API keys", async ({ page }) => {
   const writes: Command[] = []
@@ -135,7 +155,7 @@ test("empty provider catalogs accept a new definition and trim API keys", async 
     }
     return {}
   })
-  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  await openSettingsSection(page, "Providers")
   await page.getByRole("button", { name: "Add provider", exact: true }).click()
   const id = page.getByRole("textbox", { name: "Provider ID" })
   const definition = page.getByRole("textbox", { name: "Provider definition" })
@@ -314,7 +334,7 @@ test("uncertain package writes lock the inventory until a fresh read succeeds", 
     return route.fallback()
   })
 
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
   const version = plugins.getByLabel("Installed version")
   const activate = plugins.getByRole("button", { name: "Activate version" })
@@ -374,7 +394,7 @@ test("package activation clears its accepted override and preserves later edits"
     return { applied: true }
   })
 
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   await page.getByLabel("Installed version").selectOption("demo/1")
   const config = page.getByLabel("Activation configuration")
   const activate = page.getByRole("button", { name: "Activate version" })
@@ -429,7 +449,7 @@ test("an unconfirmed upgrade polls after reload until the matching receipt arriv
     }
   })
 
-  await page.getByRole("button", { name: "Updates", exact: true }).click()
+  await openSettingsSection(page, "Updates")
   await page.getByRole("button", { name: "Check release and requirements" }).click()
   await page.getByText("Install checked release", { exact: true }).click()
   await page.getByRole("button", { name: "Confirm installation" }).click()
@@ -455,7 +475,7 @@ test("collapsing a provider's models keeps the model draft and provider actions 
       return { provider, models: [{ model: "example-model", source: "configured" }] }
     return {}
   })
-  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  await openSettingsSection(page, "Providers")
   await page.getByRole("button", { name: "Configure provider" }).click()
   const toggle = page.getByRole("button", { name: "Models", exact: true })
   const edit = page.getByRole("button", { name: "Edit", exact: true })
@@ -475,23 +495,22 @@ test("collapsing a provider's models keeps the model draft and provider actions 
 test.describe("Electron header", () => {
   test.use({ userAgent: "Mozilla/5.0 Electron/44.0.0" })
 
-  test("makes the top toolbar draggable and keeps its controls interactive", async ({ page }) => {
+  test("drags the active header while leaving the workspace picker and settings controls interactive", async ({ page }) => {
     await fixture(page, () => ({}))
-
-    const toolbar = page.getByRole("navigation", { name: "Nexus administration" })
-    const workspace = toolbar.getByRole("combobox", { name: "Workspace", exact: true })
-    const workspaces = toolbar.getByRole("button", { name: "Workspaces", exact: true })
-    await expect(toolbar).toHaveCSS("app-region", "drag")
+    const header = page.locator('[data-slot="session-header"]')
+    const workspace = header.getByRole("combobox", { name: "Workspace", exact: true })
+    const gear = header.getByRole("button", { name: "Settings", exact: true })
+    await expect(page.getByRole("navigation", { name: "Nexus administration" })).toHaveCount(0)
+    await expect(header).toHaveCSS("app-region", "drag")
     await expect(workspace).toHaveCSS("app-region", "no-drag")
-    await expect(workspaces).toHaveCSS("app-region", "no-drag")
-
-    await workspaces.click()
-    const panel = page.getByRole("dialog", { name: "Workspaces", exact: true })
+    await gear.click()
+    const panel = page.getByRole("dialog", { name: "Conversation preferences", exact: true })
     await expect(panel.locator("header")).toHaveCSS("app-region", "drag")
-    await expect(toolbar).toHaveCSS("app-region", "none")
-
-    await panel.getByRole("button", { name: "Back to conversation" }).click()
-    await expect(toolbar).toHaveCSS("app-region", "drag")
+    await expect(panel.getByRole("button", { name: "Back to conversation" })).toHaveCSS("app-region", "no-drag")
+    await expect(header).toHaveCSS("app-region", "none")
+    await page.keyboard.press("Escape")
+    await expect(gear).toBeFocused()
+    await expect(header).toHaveCSS("app-region", "drag")
   })
 })
 
@@ -530,7 +549,7 @@ test("switches workspaces and retains plugin secrets until explicitly changed", 
   })
   await page.getByRole("combobox", { name: "Workspace", exact: true }).selectOption("two")
   await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("two")
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   const plugin = page.getByRole("button", { name: "Fixture plugin", exact: true })
   await expect(plugin).toHaveAttribute("aria-expanded", "false")
   await plugin.click()
@@ -556,8 +575,10 @@ test("switches workspaces and retains plugin secrets until explicitly changed", 
   await plugin.click()
   await expect(plugin).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByRole("spinbutton", { name: "count", exact: true })).toHaveCount(0)
+  await openSettingsSection(page, "Workspaces")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
   await page.getByRole("combobox", { name: "Workspace", exact: true }).selectOption("one")
-  await expect(page.getByRole("dialog", { name: "Plugins", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("one")
 })
 
 test("clearing a nullable plugin field restores its default rather than saving null", async ({ page }) => {
@@ -709,7 +730,7 @@ test("rejects invalid configuration JSON and distinguishes inherited fallback fr
       role: null,
     }
   })
-  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  await openSettingsSection(page, "Presets")
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fixture")
   await page.getByRole("textbox", { name: "Description", exact: true }).fill("Test")
   await page.getByRole("combobox", { name: "Fallback policy", exact: true }).selectOption("none")
@@ -784,28 +805,28 @@ test("loads extension modules with relative imports and replaces and disables th
 
     return {}
   })
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
   await page.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Settings & account" }).click()
+  await openSettingsSection(page, "Settings & account")
   await expect(page.getByText("Module v1 ready", { exact: true })).toBeVisible()
   version = "v2"
   await page.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
   await page.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Settings & account" }).click()
+  await openSettingsSection(page, "Settings & account")
   await expect(page.getByText("Module v2 ready", { exact: true })).toBeVisible()
   await expect(page.getByText("Module v1 ready", { exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   const toggle = page.getByRole("switch", { name: "Enable Fixture plugin", exact: true })
   await expect(toggle).toBeEnabled()
   await expect(toggle).toBeChecked()
   await toggle.press("Space")
   await expect(toggle).not.toBeChecked()
   await page.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Settings & account" }).click()
+  await openSettingsSection(page, "Settings & account")
   await expect(page.getByText("Module v2 ready", { exact: true })).toHaveCount(0)
 })
 
@@ -819,6 +840,13 @@ test("failed browser modules stay failed until their version changes or they are
       body: `export function register(ui) {
       document.documentElement.dataset.moduleRegistrations = String(Number(document.documentElement.dataset.moduleRegistrations ?? 0) + 1);
       ui.slots.register('sidebar.panellist', { id: 'fixture', label: 'Recovered module' }, () => ({element: document.createElement('p')}));
+      ui.slots.register('main', { id: 'fixture' }, () => {
+        const element = document.createElement('p'); element.textContent = 'Module content'; return { element };
+      });
+      ui.slots.register('conversation.header.utilities', { id: 'utility' }, (props) => {
+        const element = document.createElement('button'); element.textContent = 'View module for ' + props.workspace;
+        element.onclick = () => ui.navigate('fixture'); return { element };
+      });
       ${version === "v1" ? "throw new Error('registration failed');" : ""}
     }`,
     }),
@@ -870,6 +898,11 @@ test("failed browser modules stay failed until their version changes or they are
   await expect(page.getByRole("button", { name: "Recovered module", exact: true })).toBeVisible()
   await expect(page.getByText("registration failed", { exact: true })).toHaveCount(0)
   await expect.poll(registrations).toBe(3)
+  await openSettingsSection(page, "Conversation preferences")
+  await page.getByRole("button", { name: "View module for one" }).click()
+  await expect(page.getByRole("dialog", { name: "Recovered module" })).toContainText("Module content")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
+  await expect(page.getByRole("button", { name: "View module for one" })).toHaveCount(0)
 })
 
 test("workspace, conversation and panel links survive reload and browser history while preserving the host URL", async ({
@@ -890,22 +923,25 @@ test("workspace, conversation and panel links survive reload and browser history
     "/component-tests/nexus-chat.html?debug=retained#/workspaces/two/conversations/conversation",
     "two",
   )
-  await expect(page.getByRole("heading", { name: "Navigation chat", exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Schedules", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Options for Navigation chat", exact: true })).toBeVisible()
+  await openSettingsSection(page, "Schedules")
   await expect(page).toHaveURL(/\?debug=retained#\/workspaces\/two\/panels\/schedules$/)
   await page.reload()
   await expect(page.getByRole("dialog", { name: "Schedules", exact: true })).toBeVisible()
-  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("two")
+  await page.goBack()
+  await expect(page.getByRole("dialog", { name: "Conversation preferences" })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/#\/workspaces\/two\/conversations\/conversation$/)
   await expect(page.getByRole("dialog", { name: "Schedules", exact: true })).not.toBeVisible()
+  await page.goForward()
+  await expect(page.getByRole("dialog", { name: "Conversation preferences" })).toBeVisible()
   await page.goForward()
   await expect(page.getByRole("dialog", { name: "Schedules", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Back to conversation" }).click()
   await page.getByRole("button", { name: "New session" }).click()
   await expect(page).toHaveURL(/#\/workspaces\/two$/)
   await page.goBack()
-  await expect(page.getByRole("heading", { name: "Navigation chat", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Options for Navigation chat", exact: true })).toBeVisible()
   const before = connections.length
   await page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
@@ -913,12 +949,12 @@ test("workspace, conversation and panel links survive reload and browser history
   })
   await expect.poll(() => connections.length).toBe(before + 1)
   expect(connections.at(-1)).toContain("workspace=two")
-  await page.getByRole("button", { name: "Schedules", exact: true }).click()
+  await openSettingsSection(page, "Schedules")
   await page.evaluate(() => {
     history.pushState(null, "", "?debug=retained#/workspaces/one/panels/schedules")
     window.dispatchEvent(new PopStateEvent("popstate"))
   })
-  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("one")
+  await expect(page).toHaveURL(/workspaces\/one\/panels\/schedules$/)
   await expect.poll(() => scheduleScopes.at(-1)).toBe("one")
   await expect(page.getByRole("dialog", { name: "Schedules", exact: true })).toBeVisible()
 })
@@ -931,7 +967,7 @@ test("creating a workspace selects it without changing the runtime default", asy
 
     return { workspace: { public_id: "two" } }
   })
-  await page.getByRole("button", { name: "Workspaces", exact: true }).click()
+  await openSettingsSection(page, "Workspaces")
   await page.getByRole("textbox", { name: "New dedicated workspace" }).fill("New workspace")
   await page.getByRole("button", { name: "Create workspace", exact: true }).click()
   await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("two")
@@ -960,7 +996,7 @@ test("workspace schedules stop after five pages and open the latest child from t
       next_after: index < 6 ? String(index + 1) : null,
     }
   })
-  await page.getByRole("button", { name: "Schedules", exact: true }).click()
+  await openSettingsSection(page, "Schedules")
   const more = page.getByRole("button", { name: "Load more jobs" })
   await expect(more).toBeVisible()
   expect(cursors).toEqual([undefined, "2", "3", "4", "5"])
@@ -1030,7 +1066,7 @@ test("schedules retain execution pages, expose their clock and model, and keep f
 
     return {}
   })
-  await page.getByRole("button", { name: "Schedules", exact: true }).click()
+  await openSettingsSection(page, "Schedules")
   const articles = page.locator(".nexus-management article")
   await expect(articles.nth(0)).toContainText("Earlier")
   await expect(articles.nth(0)).toContainText("Build reports")
@@ -1140,7 +1176,7 @@ test("an unconfirmed upgrade survives reload and retries only its checked payloa
 
     return route.fulfill({ json: operation })
   })
-  await page.getByRole("button", { name: "Updates", exact: true }).click()
+  await openSettingsSection(page, "Updates")
   await page.getByRole("button", { name: "Check release and requirements", exact: true }).click()
   await page.getByText("Install checked release", { exact: true }).click()
   await page.getByRole("button", { name: "Confirm installation", exact: true }).click()
@@ -1242,7 +1278,7 @@ test("Personal Desk memory and skills keep the reviewed collection and revision 
     return route.fallback()
   })
 
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click()
+  await openSettingsSection(page, "Knowledge")
   const knowledge = page.getByRole("dialog", { name: "Knowledge", exact: true })
 
   for (const doc of documents) {
@@ -1380,7 +1416,7 @@ test("unavailable Bot Presets and Preset models stay visible and archived histor
 
     return []
   })
-  await page.getByRole("button", { name: "Bots", exact: true }).click()
+  await openSettingsSection(page, "Bots")
   const bots = page.getByRole("dialog", { name: "Bots", exact: true })
   await bots.getByRole("button", { name: "Edit", exact: true }).click()
   const preset = bots.getByRole("combobox", { name: "Preset", exact: true })
@@ -1407,7 +1443,7 @@ test("unavailable Bot Presets and Preset models stay visible and archived histor
   ])
 
   await bots.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  await openSettingsSection(page, "Presets")
   const presets = page.getByRole("dialog", { name: "Presets", exact: true })
   await presets.getByRole("button", { name: "Edit", exact: true }).click()
   await expect(presets.getByRole("combobox", { name: "Default model" })).toHaveValue("retired/model")
@@ -1465,7 +1501,7 @@ test("untouched package activation omits configuration and installation controls
 
     return null
   })
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
   await plugins.getByLabel("Installed version").selectOption("demo/2")
   const activate = plugins.getByRole("button", { name: "Activate version", exact: true })
@@ -1480,8 +1516,8 @@ test("untouched package activation omits configuration and installation controls
   ])
 
   await plugins.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Settings & account", exact: true }).click()
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true })
+  await openSettingsSection(page, "Settings & account")
+  const settings = page.getByRole("dialog", { name: "Settings & account", exact: true })
   await settings.getByRole("combobox", { name: "Default runner", exact: true }).selectOption("remote")
   await settings.getByRole("button", { name: "Save default runner" }).click()
   await settings.getByRole("combobox", { name: "Default workspace", exact: true }).selectOption("two")
@@ -1560,7 +1596,7 @@ test("simulated channel intake refreshes the gate and Inbox replies steer active
     replies.push(route.request().postDataJSON())
     return route.fulfill({ json: { ticket: "sealed" } })
   })
-  await page.getByRole("button", { name: "Channels", exact: true }).click()
+  await openSettingsSection(page, "Channels")
   const channels = page.getByRole("dialog", { name: "Channels", exact: true })
   await channels.getByRole("button", { name: "Simulate event" }).click()
   const event = page.getByRole("dialog", { name: "Simulate incoming event" })
@@ -1580,7 +1616,7 @@ test("simulated channel intake refreshes the gate and Inbox replies steer active
   ])
 
   await channels.getByRole("button", { name: "Back to conversation" }).click()
-  await page.getByRole("button", { name: "Inbox", exact: true }).click()
+  await openSettingsSection(page, "Inbox")
   const inbox = page.getByRole("dialog", { name: "Inbox", exact: true })
   await inbox.getByRole("button", { name: "Running (1)" }).click()
   await inbox.getByRole("button", { name: /Running task/ }).click()
@@ -1661,7 +1697,7 @@ test("Bot and plugin item links restore the selected editor and New Bot restores
   await page.goBack()
   await expect(page.getByRole("combobox", { name: "Preset", exact: true })).toHaveValue("other")
   await page.getByRole("button", { name: "Back to conversation", exact: true }).click()
-  await page.getByRole("button", { name: "Plugins", exact: true }).click()
+  await openSettingsSection(page, "Plugins")
   await page.getByRole("button", { name: "Fixture plugin", exact: true }).click()
   await expect(page).toHaveURL(/\/panels\/plugins\/fixture$/)
   await page.reload()
@@ -1778,7 +1814,7 @@ test("Bot duplication preserves its draft and supports external and personal cop
   await submit.click()
   await expect.poll(() => writes.length).toBe(4)
   await page.getByRole("button", { name: "Back to conversation", exact: true }).click()
-  await page.getByRole("button", { name: "Providers", exact: true }).click()
+  await openSettingsSection(page, "Providers")
   delayed.resolve()
   await expect(page.getByRole("button", { name: "Refresh providers" })).toBeEnabled()
 })
@@ -1962,7 +1998,7 @@ test("independent defaults edits survive a delayed catalog, a refused save and a
     })
   })
   await second.route("**/settings/kernel-tools", (route) => route.fulfill({ status: 503, json: { error: "offline" } }))
-  for (const tab of [page, second]) await tab.getByRole("button", { name: "Settings & account" }).click()
+  for (const tab of [page, second]) await openSettingsSection(tab, "Settings & account")
   connection.resolve()
 
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("retired/default")
@@ -2039,7 +2075,7 @@ test("member-token settings skip unavailable persona controls and reconnect the 
       json: { status: { state: "ready", origin: "https://nexus.example" }, account: state.account },
     }),
   )
-  await page.getByRole("button", { name: "Settings & account", exact: true }).click()
+  await openSettingsSection(page, "Settings & account")
   const refresh = page.getByRole("button", { name: "Refresh connection", exact: true })
 
   await expect(refresh).toBeEnabled()
@@ -2051,9 +2087,9 @@ test("member-token settings skip unavailable persona controls and reconnect the 
   expect(connections.at(-1)).toBe("?workspace=two")
   await page.getByRole("button", { name: "Back to conversation", exact: true }).click()
   await expect(page).toHaveURL(/\/workspaces\/two\/conversations\/conversation$/)
-  await expect(page.getByRole("heading", { name: "Navigation chat", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Options for Navigation chat", exact: true })).toBeVisible()
 
-  await page.getByRole("button", { name: "Settings & account", exact: true }).click()
+  await openSettingsSection(page, "Settings & account")
   state.account = { id: "other-human", role: "admin" }
   await refresh.click()
   await expect(refresh).toBeEnabled()
@@ -2153,7 +2189,7 @@ test("terminal creation retries the selected runner and key after reload", async
     if (creates.length === 1) return route.fulfill({ status: 503, json: { error: "Response lost" } })
     return route.fulfill({ json: { run: "run", task: "terminal" } })
   })
-  await page.getByRole("button", { name: "Terminals", exact: true }).click()
+  await openSettingsSection(page, "Terminals")
   const dialog = page.getByRole("dialog", { name: "Terminals", exact: true })
   const runner = dialog.getByRole("combobox", { name: "Runner" })
   await expect(runner.locator("option")).toHaveText(["Local", "Remote"])
@@ -2250,7 +2286,7 @@ test("terminal screen survives peer replacement and resets only for a new output
       },
     })
   })
-  await page.getByRole("button", { name: "Terminals", exact: true }).click()
+  await openSettingsSection(page, "Terminals")
   const dialog = page.getByRole("dialog", { name: "Terminals", exact: true })
   await dialog.getByRole("button", { name: "Attach", exact: true }).click()
   const screen = dialog.locator(".xterm-rows")
@@ -2357,7 +2393,7 @@ test("terminal attach leaves failed and late ICE configuration without a peer", 
     return route.fulfill({ json: { status: "active", connection_id: "connection", offer_sdp: "offer" } })
   })
 
-  await page.getByRole("button", { name: "Terminals", exact: true }).click()
+  await openSettingsSection(page, "Terminals")
   const dialog = page.getByRole("dialog", { name: "Terminals", exact: true })
   await dialog.getByRole("button", { name: "Attach", exact: true }).click()
   try {
@@ -2399,7 +2435,7 @@ test("terminal viewers follow write access and disable controls when access is r
       json: { task: { status: state.writable ? "needs_approval" : "dispatched" }, writable: state.writable },
     })
   })
-  await page.getByRole("button", { name: "Terminals", exact: true }).click()
+  await openSettingsSection(page, "Terminals")
   const dialog = page.getByRole("dialog", { name: "Terminals", exact: true })
 
   await dialog.getByRole("button", { name: "Attach", exact: true }).click()
@@ -2519,7 +2555,7 @@ test("Preset discovery preserves independent MCP choices, unavailable selections
     if (input.action === "preset.replace") return Object.assign(saved, input.value)
     return []
   })
-  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  await openSettingsSection(page, "Presets")
   const editor = page.getByRole("dialog", { name: "Presets" })
   await editor.getByRole("button", { name: "Edit", exact: true }).click()
   const local = editor.getByRole("group", { name: "files · local", exact: true })
@@ -2590,7 +2626,7 @@ test("Preset documents download exact bytes and keep the file and selected name 
     }
     return []
   })
-  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  await openSettingsSection(page, "Presets")
   for (const format of ["md", "json"] as const) {
     const received = page.waitForEvent("download")
     await page.getByRole("button", { name: "Export " + format.toUpperCase(), exact: true }).click()
@@ -2631,7 +2667,7 @@ test("custom fallback models retain order, unavailable models and their own draf
   await fixture(page, (input) =>
     input.action === "preset.tools" ? { tools: [], mcp_connections: [] } : { presets: [] },
   )
-  await page.getByRole("button", { name: "Presets", exact: true }).click()
+  await openSettingsSection(page, "Presets")
   const mode = page.getByRole("combobox", { name: "Fallback policy" })
   const models = page.getByRole("textbox", { name: "Fallback models, in order" })
   await mode.selectOption("custom")
