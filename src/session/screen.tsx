@@ -186,21 +186,29 @@ export default function SessionPage() {
     return d ? JSON.stringify([conversation(), d.run, d.key]) : undefined
   }
   const transcript = (
-    <div class="relative isolate grid h-full min-w-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] bg-v2-background-bg-deep">
-      <Management chat={chat} navigation={navigation} focusComposer={() => editor.restoreFocus()}>
-        <SessionHeader
-          chat={chat}
-          exporter={exporter}
-          review={
-            <Show when={jumpOwner() && jumpPrompts().length}>
-              <HistoryReviewButton chat={chat} prompts={jumpPrompts()} cardTarget={cardTarget()} />
-            </Show>
-          }
-          dialogCount={visiblePrompts().length}
-          onJumpToMessage={jumpOwner() && jumpPrompts().length ? openJump : undefined}
-          windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
-          browser={browser.api ? { open: browser.open(), toggle: browser.toggle } : undefined}
-        />
+    <div class="relative isolate h-full min-w-0 flex-1 bg-v2-background-bg-deep">
+      <Management
+        chat={chat}
+        navigation={navigation}
+        focusComposer={() => editor.restoreFocus()}
+        header={(workspacePicker) => (
+          <SessionHeader
+            workspacePicker={workspacePicker}
+            onSettings={() => navigation.openPage(s.connection ? "Preferences" : "Settings")}
+            chat={chat}
+            exporter={exporter}
+            review={
+              <Show when={jumpOwner() && jumpPrompts().length}>
+                <HistoryReviewButton chat={chat} prompts={jumpPrompts()} cardTarget={cardTarget()} />
+              </Show>
+            }
+            dialogCount={visiblePrompts().length}
+            onJumpToMessage={jumpOwner() && jumpPrompts().length ? openJump : undefined}
+            windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
+            browser={browser.api ? { open: browser.open(), toggle: browser.toggle } : undefined}
+          />
+        )}
+      >
         <main
           class="relative min-h-0"
           on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}

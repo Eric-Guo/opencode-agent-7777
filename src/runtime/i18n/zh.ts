@@ -301,6 +301,13 @@ export const dict = {
   "session.queue.attachments.one": "{{count}} 个附件",
   "session.queue.attachments.other": "{{count}} 个附件",
 
+  "settings.title": "设置",
+  "settings.account": "设置与账户",
+  "settings.workspace": "工作区",
+  "settings.system": "系统",
+  "settings.extensions": "扩展",
+  "settings.back": "返回会话",
+  "settings.sections": "设置分类",
   "settings.general.title": "会话偏好设置",
   "settings.general.row.followUpBehavior.title": "后续消息处理方式",
   "settings.general.row.followUpBehavior.description":

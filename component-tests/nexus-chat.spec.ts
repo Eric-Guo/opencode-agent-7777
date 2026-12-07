@@ -466,7 +466,7 @@ for (const [choice, action] of [
       })
     })
     await page.goto("/component-tests/nexus-chat.html")
-    await expect(page.getByText("Workspace", { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: choice })).toHaveCount(0)
     held = true
     await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
@@ -670,7 +670,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
   })
   await page.goto("/component-tests/nexus-chat.html")
   const editor = page.getByRole("textbox", { name: "Message" })
-  await expect(page.getByRole("heading", { name: "Running example" })).toBeVisible()
+  await expect(optionsFor(page, "Running example")).toBeVisible()
   await editor.fill("Steer at boundary")
   await editor.press("Enter")
   await expect.poll(() => inputs.length).toBe(1)
@@ -703,7 +703,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
     "Recent sessions",
     "Session history",
     "Memory bindings",
-    "Conversation preferences",
+    "Settings",
     "EN",
   ])
   const ring = controls.getByRole("button", { name: "View context usage" })
@@ -798,10 +798,10 @@ test("opens child conversations from activity and returns to the parent's draft"
     await dialog.getByRole("button", { name: "Open " + child.name }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page).toHaveURL(new RegExp("/conversations/" + child.id + "$"))
-    await expect(page.getByRole("heading", { name: child.name, exact: true })).toBeVisible()
+    await expect(optionsFor(page, child.name)).toBeVisible()
     await expect(editor).toHaveAttribute("contenteditable", "false")
     await page.goBack()
-    await expect(page.getByRole("heading", { name: "Parent", exact: true })).toBeVisible()
+    await expect(optionsFor(page, "Parent")).toBeVisible()
     await expect(editor).toHaveText("Parent draft")
   }
 })
@@ -1033,10 +1033,11 @@ test("shows completed turn changes inline, keeps each variant’s files, and rem
   await page.getByText("Read sealed model request").click()
   await expect(page.getByText("A captured request", { exact: false })).toBeVisible()
 
-  await page.getByRole("button", { name: "Conversation preferences" }).click()
-  const preference = page.getByRole("menuitemcheckbox", { name: "Changed files" })
+  await page.getByRole("button", { name: "Settings", exact: true }).click()
+  const preference = page.getByRole("switch", { name: "Changed files" })
   await expect(preference).toBeChecked()
-  await preference.click()
+  await preference.press("Space")
+  await page.getByRole("button", { name: "Back to conversation" }).click()
   await expect(review).toHaveCount(0)
   await page.reload()
   const manual = page.getByText("Review changes", { exact: true })
@@ -1295,7 +1296,7 @@ test("renames, archives, reopens from a later archived page and restores the con
   await sessionItem(page, "Rename session").click()
   await page.getByRole("textbox", { name: "Rename session" }).fill("Revised notes")
   await page.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Revised notes" })).toBeVisible()
+  await expect(optionsFor(page, "Revised notes")).toBeVisible()
   await optionsFor(page, "Revised notes").click()
   await sessionItem(page, "Archive").click()
   await expect(editor).toHaveAttribute("contenteditable", "false")
@@ -1860,12 +1861,12 @@ test("HTTP recovery updates idle metadata and access without stream events and s
   await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/chat")
   const editor = page.getByRole("textbox", { name: "Message", exact: true })
 
-  await expect(page.getByRole("heading", { name: state.title, exact: true })).toBeVisible()
+  await expect(optionsFor(page, state.title)).toBeVisible()
   await editor.fill("Unsent draft")
   state.title = "Generated title"
   state.writable = false
   await page.clock.fastForward(3000)
-  await expect(page.getByRole("heading", { name: state.title, exact: true })).toBeVisible()
+  await expect(optionsFor(page, state.title)).toBeVisible()
   await expect(editor).toHaveAttribute("contenteditable", "false")
   await expect(editor).toHaveText("Unsent draft")
   state.unavailable = true
