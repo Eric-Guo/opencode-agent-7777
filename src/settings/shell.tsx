@@ -3,7 +3,9 @@ import { createEffect, createMemo, For, on, onMount, Show, type JSX } from "soli
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ModuleHost } from "@/management/modules"
 import modelConfig from "@/providers/models/default-config.json"
+import { SettingsPanelHeader } from "./section"
 import "./shell.css"
+import "./panels.css"
 
 export function SettingsScreen(props: {
   page: string
@@ -80,7 +82,6 @@ export function SettingsScreen(props: {
     <div
       ref={root}
       class="nexus-management"
-      classList={{ "nexus-plugins-page": props.page === "Plugins" }}
       role="dialog"
       aria-modal="true"
       aria-label={label()}
@@ -142,15 +143,17 @@ export function SettingsScreen(props: {
           </For>
         </nav>
         <div ref={body} class="nexus-management-body">
-          <Show
-            when={
-              ["Plugins", "Settings"].includes(props.page) ||
-              props.host.entries("main").some((entry) => entry.id === props.page)
-            }
-          >
-            <h2>{label()}</h2>
-          </Show>
-          {props.children}
+          <div class="nexus-settings-content">
+            <Show
+              when={
+                ["Plugins", "Settings"].includes(props.page) ||
+                props.host.entries("main").some((entry) => entry.id === props.page)
+              }
+            >
+              <SettingsPanelHeader title={label()} />
+            </Show>
+            {props.children}
+          </div>
         </div>
       </div>
     </div>

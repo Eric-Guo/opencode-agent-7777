@@ -11,6 +11,7 @@ import { terminalConnection } from "./terminal-connection"
 import { terminalProgramStatus, type ProgramStatus } from "./terminal-program-status"
 import { terminalEnded } from "./terminal-stream"
 import { storageGet, storageSet, storageRemove } from "../runtime/persistence/storage"
+import { SettingsPanelHeader } from "@/settings/section"
 import "@xterm/xterm/css/xterm.css"
 
 type Target = { run: string; task: string }
@@ -74,8 +75,10 @@ export function Terminals(props: { client: ManagementClient; target?: Target }) 
 
   return (
     <section>
-      <h2>Terminals</h2>
-      <p>A terminal runs on its selected runner. Closing this page detaches the viewer; Stop ends the shell.</p>
+      <SettingsPanelHeader
+        title="Terminals"
+        description="A terminal runs on its selected runner. Closing this page detaches the viewer; Stop ends the shell."
+      />
       <div class="nexus-card">
         <FieldRow label="Runner">
           <select

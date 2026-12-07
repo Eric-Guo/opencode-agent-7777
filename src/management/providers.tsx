@@ -7,6 +7,9 @@ import type { ModelProvider, PlatformModelProviderConfiguration, PlatformDiscove
 import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
 import type { ManagementClient } from "./client"
 import { ProviderConnectionForm } from "../providers/connect/form"
+import { SettingsRow } from "@/settings/row"
+import { SettingsList } from "@/settings/list"
+import { SettingsPanelHeader } from "@/settings/section"
 import { FieldRow, JsonInput } from "./fields"
 
 const Definition = Schema.Record(Schema.String, Schema.Json)
@@ -87,39 +90,47 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
 
   return (
     <section>
-      <h2>Nexus model providers</h2>
-      <p>Provider administration requires a Nexus Human account with administrator access.</p>
-      <div class="nexus-actions">
-        <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-          Refresh providers
-        </Button>
-        <Button
-          disabled={c.state.busy || s.adding}
-          onClick={() => set({ adding: true, configuration: null, newId: "", newDefinition: {} })}
-        >
-          Add provider
-        </Button>
-      </div>
+      <SettingsPanelHeader
+        title="Nexus model providers"
+        description="Provider administration requires a Nexus Human account with administrator access."
+      >
+        <div class="nexus-actions">
+          <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+            Refresh providers
+          </Button>
+          <Button
+            disabled={c.state.busy || s.adding}
+            onClick={() => set({ adding: true, configuration: null, newId: "", newDefinition: {} })}
+          >
+            Add provider
+          </Button>
+        </div>
+      </SettingsPanelHeader>
       <FieldRow label="Search providers">
         <input type="search" value={s.search} onInput={(event) => set("search", event.currentTarget.value)} />
       </FieldRow>
-      <div class="nexus-columns">
+      <SettingsList>
         <For each={providers()}>
           {(row) => (
-            <div class="nexus-card">
-              <h3>{row.display_name || row.id}</h3>
-              <p>
-                {row.enabled ? "Enabled" : "Disabled"} · {row.configured ? "Configured" : "Setup required"} ·{" "}
-                {row.models} models
-              </p>
-              <p>{row.reauthorization_required ? "Reauthorization required" : row.credentials}</p>
+            <SettingsRow
+              title={<h3>{row.display_name || row.id}</h3>}
+              description={
+                <>
+                  <p>
+                    {row.enabled ? "Enabled" : "Disabled"} · {row.configured ? "Configured" : "Setup required"} ·{" "}
+                    {row.models} models
+                  </p>
+                  <p>{row.reauthorization_required ? "Reauthorization required" : row.credentials}</p>
+                </>
+              }
+            >
               <Button disabled={c.state.busy} onClick={() => void c.perform(() => select(row.id))}>
                 Configure provider
               </Button>
-            </div>
+            </SettingsRow>
           )}
         </For>
-      </div>
+      </SettingsList>
       <Show when={s.adding}>
         <form
           class="nexus-card"
@@ -289,9 +300,11 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
                 value={s.modelDefinition}
                 change={(value) => set("modelDefinition", Schema.decodeUnknownSync(Definition)(value))}
               />
-              <Button type="submit" disabled={c.state.busy}>
-                Save model definition
-              </Button>
+              <div class="nexus-actions">
+                <Button type="submit" disabled={c.state.busy}>
+                  Save model definition
+                </Button>
+              </div>
             </form>
             <Show when={s.model}>
               <div class="nexus-actions">

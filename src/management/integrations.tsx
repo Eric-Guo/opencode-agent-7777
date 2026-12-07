@@ -1,10 +1,13 @@
 import { For, Show, Switch, Match, createResource, onMount } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { SettingsRow } from "@/settings/row"
 import { Button } from "@opencode/ui/button"
 import { Schema } from "effect"
 import type { Nexus } from "@opencode/schema/nexus"
 import type { NamedAgent } from "@cybros/agent"
 import type { ManagementClient } from "./client"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import { FieldRow, ConfigurationForm } from "./fields"
 
 export function Integrations(props: { client: ManagementClient }) {
@@ -18,39 +21,48 @@ export function Integrations(props: { client: ManagementClient }) {
 
   return (
     <section>
-      <h2>Integrations</h2>
-      <div class="nexus-actions">
-        <For
-          each={[
-            ["nexus.ingress-telegram", "Telegram"],
-            ["nexus.mcp", "MCP"],
-          ]}
-        >
-          {([id, label]) => <Button onClick={() => set("selected", id)}>{label}</Button>}
-        </For>
-        <Button onClick={() => void c.perform(refresh)}>Refresh</Button>
-      </div>
-      <Show when={s.rows.find((row) => row.id === s.selected)} keyed>
+      <SettingsPanelHeader title="Integrations">
+        <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          Refresh
+        </Button>
+      </SettingsPanelHeader>
+      <SegmentedControl
+        value={s.selected}
+        aria-label="Integration"
+        onChange={(value) => value && set("selected", value)}
+      >
+        <SegmentedControlItem value="nexus.ingress-telegram">Telegram</SegmentedControlItem>
+        <SegmentedControlItem value="nexus.mcp">MCP</SegmentedControlItem>
+      </SegmentedControl>
+      <Show
+        when={s.rows.find((row) => row.id === s.selected)}
+        keyed
+        fallback={
+          <Show when={s.revision > 0 && !c.state.error}>
+            <p class="nexus-settings-empty">This integration is unavailable in this workspace.</p>
+          </Show>
+        }
+      >
         {(row) => (
           <>
             <div class="nexus-card">
-              <h3>{row.name}</h3>
+              <SettingsRow title={<h3>{row.name}</h3>} description={row.description}>
+                <Button
+                  disabled={c.state.busy}
+                  onClick={() =>
+                    void c.perform(async () => {
+                      await c.command({ action: "extension.configure", change: { id: row.id, enabled: !row.enabled } })
+                      await refresh()
+                    })
+                  }
+                >
+                  {row.enabled ? "Disable" : "Enable"}
+                </Button>
+              </SettingsRow>
               <Show when={row.restart_required}>
                 <p>Restart required to apply the saved configuration.</p>
               </Show>
-              <p>{row.description}</p>
               <For each={row.diagnostics}>{(text) => <p role="alert">{text}</p>}</For>
-              <Button
-                disabled={c.state.busy}
-                onClick={() =>
-                  void c.perform(async () => {
-                    await c.command({ action: "extension.configure", change: { id: row.id, enabled: !row.enabled } })
-                    await refresh()
-                  })
-                }
-              >
-                {row.enabled ? "Disable" : "Enable"}
-              </Button>
               <details>
                 <summary>Runtime configuration</summary>
                 <ConfigurationForm
@@ -157,39 +169,37 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
 
   return (
     <>
-      <div class="nexus-card">
-        <h3>Telegram Connections</h3>
+      <SettingsSection title="Telegram Connections">
         <For each={s.connections}>
           {(row) => (
-            <div class="nexus-actions">
-              <span>
-                {row.name} · {row.token_present ? "Token saved" : "No token"}
-              </span>
-              <Button
-                onClick={() => set({ id: row.id, name: row.name, enabled: row.enabled, token: "", clear: false })}
-              >
-                Edit
-              </Button>
-              <Button
-                onClick={() =>
-                  void c.perform(async () =>
-                    set("output", JSON.stringify(await invoke("telegram.connection.check", { id: row.id }), null, 2)),
-                  )
-                }
-              >
-                Check token
-              </Button>
-              <Button
-                onClick={() =>
-                  void c.perform(async () => {
-                    await invoke("telegram.connection.remove", { id: row.id })
-                    await refresh()
-                  })
-                }
-              >
-                Remove
-              </Button>
-            </div>
+            <SettingsRow title={row.name} description={row.token_present ? "Token saved" : "No token"}>
+              <div class="nexus-actions">
+                <Button
+                  onClick={() => set({ id: row.id, name: row.name, enabled: row.enabled, token: "", clear: false })}
+                >
+                  Edit
+                </Button>
+                <Button
+                  onClick={() =>
+                    void c.perform(async () =>
+                      set("output", JSON.stringify(await invoke("telegram.connection.check", { id: row.id }), null, 2)),
+                    )
+                  }
+                >
+                  Check token
+                </Button>
+                <Button
+                  onClick={() =>
+                    void c.perform(async () => {
+                      await invoke("telegram.connection.remove", { id: row.id })
+                      await refresh()
+                    })
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            </SettingsRow>
           )}
         </For>
         <form
@@ -225,19 +235,20 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
           <FieldRow label="Enabled">
             <input type="checkbox" checked={s.enabled} onChange={(e) => set("enabled", e.currentTarget.checked)} />
           </FieldRow>
-          <Button type="submit" disabled={c.state.busy}>
-            Save Connection
-          </Button>
-          <Button onClick={() => set({ id: "", name: "Telegram", token: "", clear: false, enabled: true })}>
-            New Connection
-          </Button>
+          <div class="nexus-actions">
+            <Button type="submit" disabled={c.state.busy}>
+              Save Connection
+            </Button>
+            <Button onClick={() => set({ id: "", name: "Telegram", token: "", clear: false, enabled: true })}>
+              New Connection
+            </Button>
+          </div>
         </form>
         <Show when={s.output}>
           <pre>{s.output}</pre>
         </Show>
-      </div>
-      <div class="nexus-card">
-        <h3>Bot routing and access</h3>
+      </SettingsSection>
+      <SettingsSection title="Bot routing and access">
         <FieldRow label="Bot">
           <select value={s.bot} onChange={(e) => select(e.currentTarget.value)}>
             <option value="">Choose a Bot</option>
@@ -309,9 +320,11 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
                 onInput={(e) => set("debounce", e.currentTarget.valueAsNumber)}
               />
             </FieldRow>
-            <Button type="submit" disabled={c.state.busy}>
-              Save routing
-            </Button>
+            <div class="nexus-actions">
+              <Button type="submit" disabled={c.state.busy}>
+                Save routing
+              </Button>
+            </div>
           </form>
           <div class="nexus-actions">
             <Button
@@ -384,7 +397,7 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
             )}
           </For>
         </Show>
-      </div>
+      </SettingsSection>
     </>
   )
 }
@@ -410,8 +423,7 @@ function Mcp(props: { client: ManagementClient }) {
   onMount(() => void c.perform(refresh))
 
   return (
-    <div class="nexus-card">
-      <h3>MCP servers</h3>
+    <SettingsSection title="MCP servers">
       <For each={s.rows}>
         {(row) => (
           <div class="nexus-card">
@@ -479,7 +491,6 @@ function Mcp(props: { client: ManagementClient }) {
       <Show when={s.output}>
         <pre>{s.output}</pre>
       </Show>
-    </div>
+    </SettingsSection>
   )
 }
-

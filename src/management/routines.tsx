@@ -6,6 +6,8 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
 import { FieldRow } from "./fields"
+import { SettingsList } from "@/settings/list"
+import { SettingsPanelHeader } from "@/settings/section"
 import {
   clampDailyLimit,
   eventSourceError,
@@ -82,33 +84,49 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
 
   return (
     <section>
-      <h2>Routines</h2>
-      <p>
-        Work the agent starts on a schedule or an external event.{" "}
-        <strong>
-          {counts().active} active · {counts().checkIns} silent check-in{counts().checkIns === 1 ? "" : "s"}
-        </strong>
-      </p>
-      <div class="nexus-actions">
-        <Button onClick={() => dialog.show(() => <AttentionDialog client={c} policy={s.data?.attention_policy} close={() => dialog.close()} saved={refresh} />)}>
-          {attentionSummary()}
-        </Button>
-        <Show when={s.data?.observations.length}>
+      <SettingsPanelHeader
+        title="Routines"
+        description={
+          <>
+            Work the agent starts on a schedule or an external event.{" "}
+            <strong>
+              {counts().active} active · {counts().checkIns} silent check-in{counts().checkIns === 1 ? "" : "s"}
+            </strong>
+          </>
+        }
+      >
+        <div class="nexus-actions">
           <Button
             onClick={() =>
-              dialog.show(() => <ObservationsDialog observations={s.data?.observations ?? []} />)
+              dialog.show(() => (
+                <AttentionDialog
+                  client={c}
+                  policy={s.data?.attention_policy}
+                  close={() => dialog.close()}
+                  saved={refresh}
+                />
+              ))
             }
           >
-            {s.data?.observations.length} observed
+            {attentionSummary()}
           </Button>
-        </Show>
-        <Button onClick={() => dialog.show(() => <CreateRoutineDialog client={c} close={() => dialog.close()} saved={refresh} />)}>
-          New routine
-        </Button>
-        <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-          Refresh
-        </Button>
-      </div>
+          <Show when={s.data?.observations.length}>
+            <Button onClick={() => dialog.show(() => <ObservationsDialog observations={s.data?.observations ?? []} />)}>
+              {s.data?.observations.length} observed
+            </Button>
+          </Show>
+          <Button
+            onClick={() =>
+              dialog.show(() => <CreateRoutineDialog client={c} close={() => dialog.close()} saved={refresh} />)
+            }
+          >
+            New routine
+          </Button>
+          <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+            Refresh
+          </Button>
+        </div>
+      </SettingsPanelHeader>
       <div class="nexus-actions">
         <For
           each={
@@ -141,7 +159,7 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
             </div>
           }
         >
-          <div class="nexus-columns">
+          <SettingsList>
             <For each={rows()}>
               {(row) => (
                 <div class="nexus-card">
@@ -206,7 +224,7 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
                 </div>
               )}
             </For>
-          </div>
+          </SettingsList>
         </Show>
       </Show>
     </section>

@@ -27,6 +27,9 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { Updates } from "./updates"
 import { FieldRow } from "./fields"
 import modelConfig from "../providers/models/default-config.json"
+import { SettingsRow } from "@/settings/row"
+import { SettingsList } from "@/settings/list"
+import { SettingsPanelHeader } from "@/settings/section"
 import "./management.css"
 
 export function Management(props: {
@@ -255,36 +258,41 @@ export function Management(props: {
                 </Match>
                 <Match when={props.navigation.page() === "Workspaces"}>
                   <section>
-                    <h2>Workspaces</h2>
-                    <p>The default applies to new conversations. Existing conversations retain their workspace.</p>
-                    <For each={s.workspaces}>
-                      {(row) => (
-                        <div class="nexus-card">
-                          <h3>{row.name}</h3>
-                          <small>{row.dedicated ? "Dedicated to this agent" : "Shared workspace"}</small>
-                          <div class="nexus-actions">
-                            <Button
-                              onClick={() => {
-                                void props.navigation.open(row.public_id)
-                              }}
-                            >
-                              Open workspace
-                            </Button>
-                            <Button
-                              disabled={client.state.busy}
-                              onClick={() =>
-                                void client.perform(async () => {
-                                  await client.command({ action: "workspace.use", workspace: row.public_id })
-                                  client.notice("Default workspace saved.")
-                                })
-                              }
-                            >
-                              Use as default
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </For>
+                    <SettingsPanelHeader
+                      title="Workspaces"
+                      description="The default applies to new conversations. Existing conversations retain their workspace."
+                    />
+                    <SettingsList>
+                      <For each={s.workspaces}>
+                        {(row) => (
+                          <SettingsRow
+                            title={row.name}
+                            description={row.dedicated ? "Dedicated to this agent" : "Shared workspace"}
+                          >
+                            <div class="nexus-actions">
+                              <Button
+                                onClick={() => {
+                                  void props.navigation.open(row.public_id)
+                                }}
+                              >
+                                Open workspace
+                              </Button>
+                              <Button
+                                disabled={client.state.busy}
+                                onClick={() =>
+                                  void client.perform(async () => {
+                                    await client.command({ action: "workspace.use", workspace: row.public_id })
+                                    client.notice("Default workspace saved.")
+                                  })
+                                }
+                              >
+                                Use as default
+                              </Button>
+                            </div>
+                          </SettingsRow>
+                        )}
+                      </For>
+                    </SettingsList>
                     <form
                       class="nexus-card"
                       onSubmit={(event) => {
@@ -308,9 +316,11 @@ export function Management(props: {
                           onInput={(e) => set({ name: e.currentTarget.value, key: crypto.randomUUID() })}
                         />
                       </FieldRow>
-                      <Button type="submit" disabled={client.state.busy}>
-                        Create workspace
-                      </Button>
+                      <div class="nexus-actions">
+                        <Button type="submit" disabled={client.state.busy}>
+                          Create workspace
+                        </Button>
+                      </div>
                     </form>
                   </section>
                 </Match>
