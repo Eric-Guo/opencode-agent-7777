@@ -254,6 +254,12 @@ export async function manage(b: Backend, config: BridgeConfig, value: unknown) {
     .catch(async (error: unknown) => {
       if (isConflictError(error)) throw new BridgeError(409, error.message)
       if (
+        command.action === "platform.command" &&
+        isInvalidRequestError(error) &&
+        error.message === "Sign in with this Human's Nexus account first."
+      )
+        throw new BridgeError(403, "Sign in with this Human's Nexus account in Settings & account.")
+      if (
         command.action === "application.operation" &&
         isInvalidRequestError(error) &&
         error.message.startsWith("skill_draft_changed:")

@@ -27,7 +27,12 @@ import { FieldRow } from "./fields"
 import modelConfig from "../providers/models/default-config.json"
 import "./management.css"
 
-export function Management(props: { chat: ChatController; navigation: Navigation; children: JSX.Element }) {
+export function Management(props: {
+  chat: ChatController
+  navigation: Navigation
+  focusComposer: () => void
+  children: JSX.Element
+}) {
   const client = createManagementClient(props.chat)
   const windowDrag = isElectronUserAgent(navigator.userAgent)
 
@@ -253,8 +258,14 @@ export function Management(props: { chat: ChatController; navigation: Navigation
                       select={(id) => props.navigation.openPage("Knowledge", id)}
                     />
                   </Match>
-                  <Match when={props.navigation.page() === "Providers"}>
-                    <Providers client={client} />
+                  <Match when={modelConfig.manageModels && props.navigation.page() === "Providers"}>
+                    <Providers
+                      client={client}
+                      onModelSelected={() => {
+                        props.navigation.openPage("")
+                        props.focusComposer()
+                      }}
+                    />
                   </Match>
                   <Match when={props.navigation.page() === "Terminals"}>
                     <Terminals client={client} target={s.terminal ?? undefined} />

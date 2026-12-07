@@ -348,14 +348,18 @@ export function createChatController(
     void refresh()
   }
 
-  function loadChoices(c: Connection) {
+  function loadChoices(c: Connection, modelsOnly = false) {
     choicesRead?.abort()
     const read = new AbortController()
     choicesRead = read
-    set("choices", undefined)
-    choicesReady = api<Choices>("/choices", c.scope, undefined, read.signal)
+    if (!modelsOnly) set("choices", undefined)
+    const loading = api<Choices>("/choices", c.scope, undefined, read.signal)
       .then((choices) => {
         if (read.signal.aborted || s.connection?.scope !== c.scope || !Array.isArray(choices.models)) return
+        if (modelsOnly && s.choices) {
+          set("choices", "models", choices.models)
+          return
+        }
         set("choices", choices)
         if (!s.id && !attempt) {
           const selected = runnerEdited ? s.runner : choices.defaultRunner
@@ -365,8 +369,13 @@ export function createChatController(
         if (!attempt && !choices.approvals.includes(s.approval)) set("approval", choices.approvals[0] ?? "rules")
       })
       .catch((err) => {
-        if (!read.signal.aborted && s.connection?.scope === c.scope) fail(err)
+        if (!read.signal.aborted && s.connection?.scope === c.scope) throw err
       })
+    // The provider panel reports its own refresh failures. A new chat still waits for the latest choices read.
+    choicesReady = loading.catch((err) => {
+      if (!modelsOnly) fail(err)
+    })
+    return loading
   }
 
   let savedHistory: ComposerHistory | undefined
@@ -719,6 +728,7 @@ export function createChatController(
     removeCard,
     send,
     configure,
+    refreshModels: () => s.connection && loadChoices(s.connection, true),
     async schedulePreferences(id: string) {
       const current = id === s.id
       const draft = current ? s : savedDraft(id)

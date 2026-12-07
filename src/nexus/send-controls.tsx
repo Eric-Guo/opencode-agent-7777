@@ -1,4 +1,4 @@
-import { createEffect, For, Show } from "solid-js"
+import { createEffect, createSignal, For, Show } from "solid-js"
 import { Popover } from "@opencode/ui/popover"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
@@ -7,6 +7,7 @@ import { useSettings } from "../settings/model"
 import { useLanguage } from "../runtime/i18n/language"
 import type { ChatController } from "./controller"
 import type { Approval } from "./chat"
+import modelConfig from "../providers/models/default-config.json"
 
 function ModeControls(p: { chat: ChatController }) {
   const c = p.chat,
@@ -37,12 +38,13 @@ function ModeControls(p: { chat: ChatController }) {
   )
 }
 
-export function SendControls(p: { chat: ChatController }) {
+export function SendControls(p: { chat: ChatController; connectProvider: () => void }) {
   const c = p.chat,
     s = c.s,
     lang = useLanguage(),
     settings = useSettings()
   const choices = () => s.choices
+  const [open, setOpen] = createSignal(false)
   const actualModel = () => s.snapshot.turns.findLast((turn) => turn.responseModel)?.responseModel?.actual
   const presence = (value: string) => {
     if (value === "online" || value === "offline" || value === "not_yet_seen") return lang.t(`chat.presence.${value}`)
@@ -51,6 +53,8 @@ export function SendControls(p: { chat: ChatController }) {
   return (
     <div class="chat-row">
       <Popover
+        open={open()}
+        onOpenChange={setOpen}
         placement="top-start"
         title={lang.t("chat.tools")}
         triggerAs="button"
@@ -86,6 +90,17 @@ export function SendControls(p: { chat: ChatController }) {
               </For>
             </select>
           </label>
+          <Show when={modelConfig.manageModels}>
+            <Button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                p.connectProvider()
+              }}
+            >
+              {lang.t("chat.connectProvider")}
+            </Button>
+          </Show>
           <Show when={actualModel()}>
             {(model) => <small>{lang.t("chat.lastResponseModel", { model: model() })}</small>}
           </Show>
