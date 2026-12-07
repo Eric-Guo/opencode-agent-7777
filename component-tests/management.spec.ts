@@ -527,13 +527,14 @@ test.describe("Electron header", () => {
   test.use({ userAgent: "Mozilla/5.0 Electron/44.0.0" })
 
   test("drags the active header while leaving the workspace picker and settings controls interactive", async ({ page }) => {
-    await fixture(page, () => ({}))
+    await fixture(page, () => ({}), "/component-tests/nexus-chat.html#/workspaces/one/conversations/conversation")
     const header = page.locator('[data-slot="session-header"]')
     const workspace = header.getByRole("combobox", { name: "Workspace", exact: true })
     const gear = header.getByRole("button", { name: "Settings", exact: true })
     await expect(page.getByRole("navigation", { name: "Nexus administration" })).toHaveCount(0)
     await expect(header).toHaveCSS("app-region", "drag")
     await expect(workspace).toHaveCSS("app-region", "no-drag")
+    await expect(header.getByRole("button", { name: "Navigation chat", exact: true })).toHaveCSS("app-region", "no-drag")
     await gear.click()
     const panel = page.getByRole("dialog", { name: "Conversation preferences", exact: true })
     await expect(panel.locator(".nexus-settings-top")).toHaveCSS("app-region", "drag")

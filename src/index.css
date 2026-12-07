@@ -172,6 +172,7 @@
   app-region: drag;
 
   .nexus-workspace-picker,
+  .nexus-conversation-title,
   > [data-slot="session-header-controls"] {
     app-region: no-drag;
   }
@@ -185,6 +186,13 @@
   cursor: pointer;
 
   option { color: var(--v2-text-text-base); background: var(--v2-background-bg-base); }
+}
+
+#oc-agent .nexus-workspace-picker:has(~ .nexus-conversation-title) {
+  max-width: 50%;
+  flex-shrink: 0;
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 #oc-agent [data-slot="session-message-scroller"] {

@@ -386,7 +386,7 @@ For a live check, send a short text prompt, watch the streamed reply, reload, th
 
 ## Administration
 
-The conversation header’s workspace picker selects a workspace independently of the installation default.
+The conversation header’s workspace picker selects a workspace independently of the installation default. Click the adjacent conversation title to rename the current conversation.
 The gear opens **Conversation preferences**, or **Settings & account** when unpaired. Choose a management
 page in the sidebar or use the section menu on narrow screens. **Workspaces**
 creates a private workspace or saves the default for future conversations. Existing
