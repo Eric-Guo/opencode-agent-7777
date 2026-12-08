@@ -1,4 +1,5 @@
 import type { SessionInboxUser, SessionPromptInput } from "@opencode/client/promise"
+import { inlineDataUrl } from "@/runtime/persistence/base64"
 import type { extractQueuedPromptEdit } from "./prompt"
 import { buildPromptRequest } from "./request"
 import type { PromptDraft } from "./schema"
@@ -7,7 +8,7 @@ type StoredFile = NonNullable<SessionInboxUser["payload"]["files"]>[number]
 type RequestFile = NonNullable<SessionPromptInput["files"]>[number]
 
 function storedUri(file: StoredFile) {
-  return `data:${file.mime};base64,${file.data}`
+  return inlineDataUrl(file.mime, file.data)
 }
 
 function storedFile(file: StoredFile, mention = file.mention): RequestFile {

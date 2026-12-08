@@ -1,3 +1,5 @@
+import { fileExtension, normalizeMimeType } from "@opencode/session-ui/pierre/media"
+
 // Local picker lifecycle; these callbacks and the signal never cross the desktop RPC boundary.
 export type AttachmentPickerLifecycle = {
   signal: AbortSignal
@@ -105,11 +107,9 @@ export function filePickerFilters(name: string, ext?: string[]) {
 }
 
 export async function attachmentMime(file: File) {
-  const type = file.type.split(";", 1)[0]?.trim().toLowerCase() ?? ""
+  const type = normalizeMimeType(file.type) ?? ""
   if (imageMimes.has(type) || type === PDF_FORMAT[0]) return type
-  const index = file.name.lastIndexOf(".")
-  const suffix = index === -1 ? "" : file.name.slice(index + 1).toLowerCase()
-  const fallback = inlineExtensions.get(suffix)
+  const fallback = inlineExtensions.get(fileExtension(file.name))
   if ((!type || type === "application/octet-stream") && fallback) return fallback
   if (type.startsWith("text/") || textMimes.has(type) || type.endsWith("+json") || type.endsWith("+xml")) {
     return "text/plain"

@@ -965,11 +965,11 @@ Markdown parsing and sanitization dependencies belong to the shared UI packages;
 direct dependencies on `marked` or `dompurify`.
 
 `runtime/platform/file-picker.ts` owns the compact attachment format policy used by the browser input, composer
-picker/validation and desktop extension filters. Shared format entries supply MIME lists, native filters and image/PDF
-filename fallbacks; bounded text-content detection also lives here. Declared MIME precedence, the JPEG filename alias
-and existing picker filters are preserved. Exported lists are frozen and picker calls receive copies, avoiding mutable
-options shared with the host. This policy stays local because the main app's attachment destination/upload behavior
-differs; attachment handling remains in `composer/attachments/attachments.ts`.
+picker/validation and desktop extension filters. It uses the public `@opencode/session-ui/pierre/media` helpers
+for declared MIME and filename extensions. Compact format entries supply MIME lists, native filters and image/PDF
+filename fallbacks. Bounded text-content detection also lives here. Exported lists are frozen and picker calls receive
+copies, avoiding mutable options shared with the host. The compact format policy serves inline attachments, and
+`composer/attachments/attachments.ts` owns preparation.
 That module now owns error reporting for picker, input, paste and drop operations, retaining files already added
 when a later read fails. `composer/editor/interaction.ts` restores typing focus after picker completion or cancellation,
 following the main app's attachment/editor boundaries. The Add menu reuses `shell/commands/menu-dismiss.ts` to wait
@@ -978,6 +978,8 @@ for its focus teardown; delayed completion checks the editor, session and dialog
 needs to remain readable until its data URL is ready. On secure origins it hashes the bytes of that URL with
 SHA-256 using the public `@opencode/util/base64` decoder. Browsers without SubtleCrypto retain random 16-byte
 IDs. The browser supplies the MIME header, and the existing draft format stores the URL and lowercase hex ID.
+Draft restoration and queued-prompt requests use the same data URL constructor in `runtime/persistence/base64.ts`
+for files whose bytes are already encoded.
 Cancellation during the read or digest discards the pending attachment. Admission checks, duplicate detection
 and the embedded drop scope stay in the composer.
 

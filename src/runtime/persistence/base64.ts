@@ -1,5 +1,9 @@
 import { base64Decode } from "@opencode/util/encode"
 
+export function inlineDataUrl(mime: string, payload: string) {
+  return `data:${mime};base64,${payload}`
+}
+
 export function inlineBase64(url: string) {
   if (url === "data:" || url === "data:,") return ""
   // A comma in a quoted MIME parameter is part of the header.

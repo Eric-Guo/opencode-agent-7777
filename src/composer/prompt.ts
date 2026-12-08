@@ -1,6 +1,7 @@
 import type { SessionInboxInfo, SessionMessageUser } from "@opencode/client/promise"
 import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { Skill } from "@opencode/schema/skill"
+import { inlineDataUrl } from "@/runtime/persistence/base64"
 import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
 import { readCards, textWithCards } from "./comment-note"
 import type { ComposerAttachment, ComposerPrompt } from "./types"
@@ -78,7 +79,7 @@ export function extractQueuedPromptEdit(item: QueuedPrompt) {
 }
 
 function fileUrl(file: PromptFile, snapshot: boolean) {
-  return !snapshot && file.source.type === "uri" ? file.source.uri : `data:${file.mime};base64,${file.data}`
+  return !snapshot && file.source.type === "uri" ? file.source.uri : inlineDataUrl(file.mime, file.data)
 }
 
 function messageAttachments(

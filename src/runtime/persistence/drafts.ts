@@ -2,7 +2,7 @@ import { base64ToBytes } from "@opencode/util/base64"
 import { Option, Schema } from "effect"
 import { PromptDraft } from "@/composer/schema"
 import { AGENT_DEFAULT_CONFIG } from "@/new-session/agent-default-config"
-import { inlineBase64 } from "./base64"
+import { inlineBase64, inlineDataUrl } from "./base64"
 import { storageGet, storageRemove, storageSet } from "./storage"
 
 export type BlobReference = { id: string; url: string }
@@ -60,7 +60,7 @@ export const createPersistedBlobReference = createBlobReference
 export async function blobDataUrl(blob: BlobReference, mime: string) {
   const data = await fetch(blob.url).then((response) => response.blob())
   const value = await dataUrl(data)
-  return `data:${mime};base64,${value.slice(value.indexOf(",") + 1)}`
+  return inlineDataUrl(mime, value.slice(value.indexOf(",") + 1))
 }
 
 export function createLegacyBlobReference(dataUrl: string): BlobReference {

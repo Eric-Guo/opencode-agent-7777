@@ -351,6 +351,9 @@ Inline attachment persistence follows the main app's `runtime/persistence/drafts
 adapter reads the source once to produce the stored data URL. It derives the SHA-256 ID from those same bytes
 through the public `@opencode/util/base64` decoder. Browsers without SubtleCrypto keep the random-ID fallback.
 Legacy URL-only drafts and the existing filename, MIME and content-ID fields remain readable.
+The compact picker uses public `@opencode/session-ui/pierre/media` helpers to normalize declared MIME and
+filename extensions. Its own attachment policy supplies format fallbacks and bounds content inspection.
+`runtime/persistence/base64.ts` reconstructs data URLs for draft restoration and queued-prompt requests.
 
 Animated presence follows local `runtime/{presence-machine,presence,animated-presence}.ts`, matching the main
 app's machine/driver boundary. Visibility, retained values and minimum-duration attempts are pure transitions;
@@ -400,6 +403,11 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Attachment normalization (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck
+and the standalone and shared builds. The shared media helpers matched the previous attachment MIME results
+across 2,880 cases, and both picker filter lists matched. Build source maps contained zero app or desktop modules.
+The live Add menu restored focus to its trigger on Escape at `1/9`. Logs are in `node_modules/.cache/attachment-parity/`.
 
 Provider icons, form conditions and prompt selection (2026-12-08). All 803 Bun tests and 161 browser tests
 passed, along with typecheck and the standalone and shared builds. All 11 provider cases also passed against
