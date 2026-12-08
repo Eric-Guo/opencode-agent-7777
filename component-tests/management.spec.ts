@@ -1,4 +1,4 @@
-import { openSettingsSection } from "./session.fixture"
+import { mockEvents, openSettingsSection } from "./session.fixture"
 import { expect, test, type Page } from "@playwright/test"
 
 import { mkdtemp, readFile, rm } from "node:fs/promises"
@@ -2865,3 +2865,226 @@ test("a delivered job result refreshes open history and preserves the edit's ori
   await page.getByRole("button", { name: "Back to conversation" }).click()
   await expect(page).toHaveURL(/\/conversations\/parent$/)
 })
+
+for (const width of [390, 1360]) {
+  test(`conversation dock scopes built-ins and restores extension tabs at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockEvents(page)
+    let enabled = true
+    const actions: Command[] = []
+    await page.route("**/api/7777/modules/**", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `
+          export function register(ui) {
+            window.dockFixture = {
+              open: (id, note) => ui.dock.open('notes', { id, params: { note } }),
+              refresh: ui.refresh,
+              disposed: 0,
+              actions: [],
+              closeRequests: [],
+            };
+            ui.slots.register('dock.tab', {
+              key: 'notes', title: ({ note }) => note || 'Notes', description: () => 'Conversation notes'
+            }, (props) => {
+              const element = document.createElement('div');
+              const content = element.appendChild(document.createElement('p'));
+              const allow = element.appendChild(document.createElement('button'));
+              allow.textContent = 'Allow closing notes';
+              let permitted = false;
+              let name;
+              const action = document.createElement('button');
+              action.onclick = () => { window.dockFixture.actions.push(name) };
+              props.actions.append(action);
+              allow.onclick = () => {
+                permitted = true;
+                allow.setAttribute('aria-pressed', 'true');
+              };
+              props.beforeClose(async () => {
+                window.dockFixture.closeRequests.push({ name, permitted });
+                return permitted;
+              });
+              return {
+                element,
+                update: data => {
+                  name = data.params.note;
+                  action.textContent = 'Action for ' + name;
+                  content.textContent = data.conversation + ': ' + name;
+                },
+                dispose: () => { window.dockFixture.disposed++ },
+              };
+            });
+            ui.slots.register('dock.tab', { id: 'legacy' }, () => {
+              const element = document.createElement('div');
+              element.textContent = 'Legacy dock fixture';
+              return { element };
+            });
+          }
+        `,
+      }),
+    )
+    const route = "/component-tests/nexus-chat.html#/workspaces/one/conversations/"
+    await fixture(
+      page,
+      (input) => {
+        actions.push(input)
+        if (input.action === "extension.list")
+          return [
+            {
+              id: "fixture.dock",
+              active: enabled,
+              webui: { version: "v1", entry: "index.js" },
+            },
+          ]
+        if (input.action === "schedule.list") return { items: [], next_after: null }
+        if (input.action === "extension.call" && input.name === "runners") return { runners: [] }
+        return {}
+      },
+      route + "alpha",
+    )
+    let denied = false
+    await page.route("**/api/7777/chats/alpha", (route) =>
+      denied ? route.fulfill({ status: 403, json: { error: "Access revoked" } }) : route.fallback(),
+    )
+    const readTasks: string[] = []
+    await page.route("**/api/7777/chats/*/work*", (route) => route.fulfill({ json: [{ id: "run-a" }] }))
+    await page.route("**/api/7777/chats/*/run?*", (route) =>
+      route.fulfill({
+        json: {
+          status: "running",
+          tasks: [{ name: "Shell", key: "task-a", status: "running", waitingOn: [] }],
+        },
+      }),
+    )
+    await page.route("**/api/7777/chats/*/task?*", (route) => {
+      const url = new URL(route.request().url())
+      readTasks.push(url.pathname + url.search)
+      return route.fulfill({
+        json: { name: "terminal", kind: "tool_task", status: "running", output: "Scoped task output", captures: [] },
+      })
+    })
+    const terminalReads: Command[] = []
+    await page.route("**/api/7777/terminals*", (route) => {
+      if (route.request().method() === "GET")
+        return route.fulfill({
+          json: {
+            items: [{ run: "run-b", task: "task-b", status: "finished", created: null }],
+            next: null,
+          },
+        })
+      const body = route.request().postDataJSON()
+      terminalReads.push(body)
+      return route.fulfill({ json: { task: { status: "timed_out" } } })
+    })
+    const dock = page.getByRole("complementary", { name: "Conversation dock" })
+    const launch = page.getByRole("button", { name: "Conversation dock", exact: true })
+    const choose = async (name: string) => {
+      const tools = dock.getByRole("button", { name: "Dock tools" })
+      if ((await tools.getAttribute("aria-expanded")) === "false") await tools.click()
+      await dock.getByRole("button", { name, exact: true }).click()
+    }
+    await expect(page.getByText("Legacy dock fixture")).toBeVisible()
+    await launch.click()
+    await expect(dock).toBeVisible()
+    await expect(dock.getByRole("button", { name: "Notes", exact: true })).toHaveAccessibleDescription("Conversation notes")
+    if (width === 390) await expect(launch).toBeHidden()
+    else await expect(launch).toBeVisible()
+    await choose("Usage")
+    await expect(dock.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true")
+    await choose("Schedules")
+    await expect.poll(() => actions.find((action) => action.action === "schedule.list")).toMatchObject({
+      workspace: "one",
+      conversation: "alpha",
+    })
+    await choose("Activity")
+    await dock.getByText("Shell · running", { exact: true }).click()
+    await dock.getByRole("button", { name: "Open task in dock" }).click()
+    await expect(dock.getByRole("tab", { name: "Shell · running" })).toHaveAttribute("aria-selected", "true")
+    await expect(dock.getByRole("tabpanel").getByText("Scoped task output")).toBeVisible()
+    expect(readTasks.every((path) => path === "/api/7777/chats/alpha/task?run=run-a&key=task-a")).toBe(true)
+    await dock.getByRole("button", { name: "Open terminal in dock" }).click()
+    await expect(dock.getByRole("tab", { name: "Terminal · run-a" })).toHaveAttribute("aria-selected", "true")
+    await choose("Terminals")
+    await dock.getByRole("button", { name: "Attach" }).click()
+    await expect(dock.getByRole("tab", { name: "Terminal · run-b" })).toHaveAttribute("aria-selected", "true")
+    await expect.poll(() => terminalReads).toEqual(
+      expect.arrayContaining([
+        { action: "read", run: "run-a", task: "task-a" },
+        { action: "read", run: "run-b", task: "task-b" },
+      ]),
+    )
+    await page.evaluate(() => {
+      const fixture = Reflect.get(window, "dockFixture")
+      fixture.open("first", "First note")
+      fixture.open("second", "Second note")
+      fixture.open("first", "Updated note")
+    })
+    await expect(dock.getByRole("tab", { name: "Second note" })).toBeVisible()
+    const firstNote = dock.getByRole("tab", { name: "Updated note" })
+    await firstNote.focus()
+    await page.keyboard.press("ArrowRight")
+    await expect(dock.getByRole("tab", { name: "Second note" })).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(dock.getByRole("tab", { name: "Second note" })).toHaveAttribute("aria-selected", "true")
+    await page.keyboard.press("ArrowLeft")
+    await expect(firstNote).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(firstNote).toHaveAttribute("aria-selected", "true")
+    await expect(dock.getByText("alpha: Updated note")).toBeVisible()
+    const secondAction = dock.getByRole("button", { name: "Action for Second note" })
+    await secondAction.click()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, "dockFixture").actions)).toEqual(["Second note"])
+    await expect(firstNote).toHaveAttribute("aria-selected", "true")
+    const closeNote = dock.getByRole("button", { name: "Close Updated note" })
+    const closeRequests = () => page.evaluate(() => Reflect.get(window, "dockFixture").closeRequests)
+    await closeNote.click()
+    await expect.poll(closeRequests).toEqual([{ name: "Updated note", permitted: false }])
+    await expect(firstNote).toBeVisible()
+    const allowClosing = dock.getByRole("button", { name: "Allow closing notes" })
+    await allowClosing.click()
+    await expect(allowClosing).toHaveAttribute("aria-pressed", "true")
+    await closeNote.click()
+    await expect.poll(closeRequests).toEqual([
+      { name: "Updated note", permitted: false },
+      { name: "Updated note", permitted: true },
+    ])
+    await expect(firstNote).toHaveCount(0)
+    await expect(dock.getByRole("button", { name: "Action for Updated note" })).toHaveCount(0)
+    await dock.getByRole("tab", { name: "Second note" }).click()
+    const navigate = (id: string) =>
+      page.evaluate((id) => (location.hash = "/workspaces/one/conversations/" + id), id)
+    await navigate("beta")
+    await expect(dock.getByRole("tab", { name: "Second note" })).toHaveCount(0)
+    await expect(dock.getByText("Scoped task output")).toHaveCount(0)
+    await expect(dock.getByRole("tab", { name: "Terminal · run-a" })).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, "dockFixture").disposed)).toBe(2)
+    await page.evaluate(() => Reflect.get(window, "dockFixture").open("second", "Beta note"))
+    await expect(dock.getByText("beta: Beta note")).toBeVisible()
+    await navigate("alpha")
+    await expect(dock.getByText("alpha: Second note")).toBeVisible()
+    await page.evaluate(() => (location.hash = "/workspaces/two/conversations/alpha"))
+    await expect(dock.getByText("alpha: Second note")).toHaveCount(0)
+    await expect(dock.getByRole("button", { name: "Notes", exact: true })).toBeVisible()
+    await navigate("alpha")
+    await expect(dock.getByText("alpha: Second note")).toBeVisible()
+    enabled = false
+    await page.evaluate(() => Reflect.get(window, "dockFixture").refresh())
+    await expect(dock.getByRole("tab", { name: "Second note" })).toHaveCount(0)
+    await expect(secondAction).toHaveCount(0)
+    await expect(page.getByText("Legacy dock fixture")).toHaveCount(0)
+    const hide = dock.getByRole("button", { name: "Hide dock" })
+    if (width === 390) {
+      await hide.focus()
+      await page.keyboard.press("Escape")
+    } else await hide.click()
+    await expect(launch).toBeFocused()
+    await launch.click()
+    await dock.getByRole("tab", { name: "Shell · running" }).click()
+    await expect(dock.getByRole("tabpanel").getByText("Scoped task output")).toBeVisible()
+    denied = true
+    await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
+    await expect(dock).toBeHidden()
+    await expect(page.getByText("Scoped task output")).toHaveCount(0)
+    await expect(page.getByText("Terminal · run-a", { exact: true })).toHaveCount(0)
+  })
+}

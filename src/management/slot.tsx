@@ -1,9 +1,19 @@
 import { createEffect, For, onCleanup, onMount } from "solid-js"
 import type { Contribution, ModuleHost, Slot } from "./modules"
 
-export function SlotView(props: { host: ModuleHost; slot: Slot; id?: string; values?: Record<string, unknown> }) {
+export function SlotView(props: {
+  host: ModuleHost
+  slot: Slot
+  id?: string
+  legacyDock?: boolean
+  values?: Record<string, unknown>
+}) {
   return (
-    <For each={props.host.entries(props.slot).filter((row) => !props.id || row.id === props.id)}>
+    <For
+      each={props.host
+        .entries(props.slot)
+        .filter((row) => (!props.id || row.id === props.id) && (!props.legacyDock || row.legacyDock))}
+    >
       {(entry) => {
         let container!: HTMLDivElement
         let mounted: Contribution | undefined
