@@ -21,6 +21,9 @@ import { Routines } from "./routines"
 import { Channels } from "./channels"
 import { Knowledge } from "./knowledge"
 import { ModuleContext } from "./context"
+import { createDock } from "./dock"
+import { ConversationDockPanel } from "./conversation-dock"
+import { createDockTools } from "./dock-tools"
 import { SettingsScreen } from "@/settings/shell"
 import { SettingsGeneral } from "@/settings/general/general"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -51,8 +54,13 @@ export function Management(props: {
     terminal: null as { run: string; task: string } | null,
   })
 
-  const host = createModuleHost(client, props.navigation.openPage)
-
+  const dock = createDock(() => {
+    const scope = client.scope()
+    return scope && !props.chat.s.accessDenied ? JSON.stringify([scope, props.chat.s.id]) : undefined
+  })
+  const host = createModuleHost(client, props.navigation.openPage, undefined, (key, options) => {
+    if (host.entries("dock.tab").some((entry) => entry.id === key && !entry.legacyDock)) dock.open(key, options)
+  })
   const refresh = async () => {
     const scope = client.scope()
     const workspaces = await client.command<{ items: WorkspaceSummary[] }>({ action: "workspace.list" })
@@ -76,6 +84,8 @@ export function Management(props: {
     void props.navigation.open(workspace, conversation)
   }
 
+  const tools = createDockTools(client, dock, open)
+
   const desk = () =>
     void client.perform(async () => {
       const result = await client.command<{ conversation: { public_id: string } }>({
@@ -89,45 +99,61 @@ export function Management(props: {
     <ModuleContext.Provider
       value={{
         host,
+        dock,
         terminal: (target) => {
           props.navigation.openPage("Terminals")
           set({ terminal: target })
         },
       }}
     >
-      <div
-        ref={conversation}
-        class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto]"
-        classList={{ invisible: !!props.navigation.page() }}
-        inert={!!props.navigation.page()}
-      >
-        {props.header(
-          <Show when={props.chat.s.connection} fallback={<span>OpenCode</span>}>
-            {(connection) => (
-              <select
-                class="nexus-workspace-picker"
-                aria-label={language.t("settings.workspace")}
-                value={client.workspace()}
-                disabled={props.chat.s.connecting || props.chat.s.sending || !s.workspaces.length}
-                onChange={(event) => void props.navigation.open(event.currentTarget.value)}
-              >
-                <Show when={!s.workspaces.some((row) => row.public_id === client.workspace())}>
-                  <option value={client.workspace() ?? ""} selected>
-                    {connection().workspace}
-                  </option>
-                </Show>
-                <For each={s.workspaces}>
-                  {(row) => (
-                    <option value={row.public_id} selected={row.public_id === client.workspace()}>
-                      {row.name}
+      <div class="nexus-conversation-layout">
+        <div
+          ref={conversation}
+          class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto]"
+          classList={{ invisible: !!props.navigation.page() }}
+          inert={!!props.navigation.page()}
+        >
+          {props.header(
+            <Show when={props.chat.s.connection} fallback={<span>OpenCode</span>}>
+              {(connection) => (
+                <select
+                  class="nexus-workspace-picker"
+                  aria-label={language.t("settings.workspace")}
+                  value={client.workspace()}
+                  disabled={props.chat.s.connecting || props.chat.s.sending || !s.workspaces.length}
+                  onChange={(event) => void props.navigation.open(event.currentTarget.value)}
+                >
+                  <Show when={!s.workspaces.some((row) => row.public_id === client.workspace())}>
+                    <option value={client.workspace() ?? ""} selected>
+                      {connection().workspace}
                     </option>
-                  )}
-                </For>
-              </select>
-            )}
-          </Show>,
-        )}
-        {props.children}
+                  </Show>
+                  <For each={s.workspaces}>
+                    {(row) => (
+                      <option value={row.public_id} selected={row.public_id === client.workspace()}>
+                        {row.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              )}
+            </Show>,
+          )}
+          {props.children}
+        </div>
+        <ConversationDockPanel
+          dock={dock}
+          host={host}
+          inactive={!!props.navigation.page()}
+          values={() => ({
+            conversation: props.chat.s.id,
+            workspace: client.workspace(),
+            item: props.navigation.item(),
+            open,
+          })}
+          restoreFocus={() => conversation.querySelector<HTMLButtonElement>('[data-action="open-dock"]')?.focus()}
+          tools={tools}
+        />
       </div>
       <Show when={props.navigation.page()}>
         <SettingsScreen
@@ -333,6 +359,7 @@ export function Management(props: {
         <SlotView
           host={host}
           slot="dock.tab"
+          legacyDock
           values={{ conversation: props.chat.s.id, workspace: client.workspace(), item: props.navigation.item(), open }}
         />
       </div>

@@ -384,6 +384,16 @@ To exercise a paired packaged service against a Nexus development deployment, se
 
 For a live check, send a short text prompt, watch the streamed reply, reload, then open a fresh draft and reopen the completed chat from Recent sessions. Browser network inspection should show chat requests and an event stream under `/api/7777`. The Nexus acceptance event identifies the Human author and the turn identifies the paired agent as the answerer.
 
+## Conversation dock
+
+Open the conversation dock from the header. Activity, usage, schedules and terminal inventory
+are available from **Dock tools**. Open a task from a run or a terminal from a task or the
+inventory to inspect that specific run and task. Schedules in the dock belong to the
+current conversation. The dock opens alongside the transcript on wide screens and
+covers it on narrow screens. Hiding the dock keeps its tabs open. Switching conversations
+restores each conversation's own tab set and detaches views from the previous conversation.
+Terminal controls retain the authority checks used by the Terminals settings panel.
+
 ## Administration
 
 The conversation header’s workspace picker selects a workspace independently of the installation default. Click the adjacent conversation title to rename the current conversation.
@@ -458,9 +468,22 @@ within a slot/id cell; equal priorities are rejected. Contributions can update a
 clean up their DOM. The module's AbortSignal ends on disable, replacement, workspace
 change or shutdown. Commands use the scoped bridge and cannot export host credentials.
 
+Register a selectable dock tab with a `key` and `title`. Call
+`ui.dock.open(key, { id, params })` to open or update an instance. The panel receives
+its `params`, current conversation and workspace, `visible` state, and an `actions`
+element for controls beside that tab. It can update
+its own params with `updateParams(params)` or register an async `beforeClose(handler)`.
+Returning `false` keeps the tab open. Disabling the module removes its tabs and
+disposes mounted panels. Existing `id`-only dock registrations keep their inline
+outlet. Adding a title makes an `id` registration selectable as a tab.
+
 ## Code Layout Parity Review: management
 
 The local settings shell in `src/settings/shell.tsx` follows the main app’s sidebar and compact section menu.
+The conversation dock uses the public OpenCode Tabs component in
+`src/management/conversation-dock.tsx`. Conversation-scoped tab state and the
+extension adapter live in `src/management`. The built-in tabs reuse the existing
+task, activity, context usage, schedule and WebRTC terminal views.
 The built-in panels share the Plugins page’s content width, section headings, grouped rows and responsive form layout.
 Extension panel entries appear in its navigation, and conversation header utilities appear under **Conversation preferences**.
 Management pages and extension lifecycle are owned by `src/management`; their

@@ -10,8 +10,8 @@ import { SessionContextMessages } from "./messages"
 
 export function SessionContextTab(props: {
   chat: ChatController
-  cost: string
-  exporter: ReturnType<typeof createSessionExporter>
+  usageOnly?: boolean
+  exporter?: ReturnType<typeof createSessionExporter>
 }) {
   const language = useLanguage()
   const detail = () => props.chat.s.snapshot.detail
@@ -96,37 +96,41 @@ export function SessionContextTab(props: {
             language.t("chat.unknown")}
         </dd>
         <dt>{language.t(usage()?.cost_complete === false ? "chat.subtotal" : "chat.cost")}</dt>
-        <dd>{props.cost}</dd>
+        <dd>
+          {usage() ? [usage()?.cost_amount, usage()?.cost_unit].filter(Boolean).join(" ") : language.t("chat.unknown")}
+        </dd>
         <dt>{language.t("chat.costUnit")}</dt>
         <dd>{usage()?.cost_unit || language.t("chat.unknown")}</dd>
       </dl>
       <Show when={usage()?.cost_complete === false}>
         <p>{language.t("chat.partial")}</p>
       </Show>
-      <section
-        class="grid min-w-0 gap-2.5 border-t border-border-weak-base pt-4"
-        aria-label={language.t("chat.activity")}
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3>{language.t("chat.activity")}</h3>
-          <Show when={props.exporter.available()}>
-            <Button
-              size="small"
-              variant="ghost"
-              disabled={props.exporter.running()}
-              aria-busy={props.exporter.running()}
-              onClick={() => void props.exporter.run()}
-            >
-              <Show when={props.exporter.running()} fallback={<Icon name="download" size="small" />}>
-                <Loader />
-              </Show>
-              {language.t("command.session.export")}
-            </Button>
-          </Show>
-        </div>
-        <Activity chat={props.chat} />
-      </section>
-      <SessionContextMessages chat={props.chat} />
+      <Show when={!props.usageOnly}>
+        <section
+          class="grid min-w-0 gap-2.5 border-t border-border-weak-base pt-4"
+          aria-label={language.t("chat.activity")}
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3>{language.t("chat.activity")}</h3>
+            <Show when={props.exporter?.available()}>
+              <Button
+                size="small"
+                variant="ghost"
+                disabled={props.exporter?.running()}
+                aria-busy={props.exporter?.running()}
+                onClick={() => void props.exporter?.run()}
+              >
+                <Show when={props.exporter?.running()} fallback={<Icon name="download" size="small" />}>
+                  <Loader />
+                </Show>
+                {language.t("command.session.export")}
+              </Button>
+            </Show>
+          </div>
+          <Activity chat={props.chat} />
+        </section>
+        <SessionContextMessages chat={props.chat} />
+      </Show>
     </div>
   )
 }

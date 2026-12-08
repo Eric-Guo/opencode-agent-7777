@@ -22,7 +22,7 @@ type Runner = { public_id: string; display_name: string | null; tools: string[] 
 
 type TerminalDetail = TaskDetail & { writable?: boolean }
 
-export function Terminals(props: { client: ManagementClient; target?: Target }) {
+export function Terminals(props: { client: ManagementClient; target?: Target; onAttach?(target: Target): void }) {
   const c = props.client
   const scope = c.scope()
   const storageKey = "nexus.terminal.create:" + scope
@@ -37,6 +37,17 @@ export function Terminals(props: { client: ManagementClient; target?: Target }) 
     runner: c.chat.s.connection?.runner ?? "",
     intent: pending._tag === "Some" ? pending.value : undefined,
   })
+
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
+
+  const attach = (target: Target) => {
+    if (disposed || scope !== c.scope()) return
+    if (props.onAttach) props.onAttach(target)
+    else set("target", target)
+  }
 
   const refresh = async (after?: string) => {
     const [page, catalog] = await Promise.all([
@@ -67,8 +78,9 @@ export function Terminals(props: { client: ManagementClient; target?: Target }) 
       },
     )
     storageRemove(storageKey, "tab")
-    set({ target, intent: undefined })
-    await refresh()
+    set("intent", undefined)
+    attach(target)
+    if (!disposed && scope === c.scope()) await refresh()
   }
 
   onMount(() => void c.perform(() => refresh()))
@@ -115,7 +127,7 @@ export function Terminals(props: { client: ManagementClient; target?: Target }) 
               <span>
                 {row.created ? new Date(row.created).toLocaleString() : row.run} · {row.status}
               </span>
-              <Button onClick={() => set("target", { run: row.run, task: row.task })}>Attach</Button>
+              <Button onClick={() => attach({ run: row.run, task: row.task })}>Attach</Button>
             </div>
           )}
         </For>
@@ -130,7 +142,7 @@ export function Terminals(props: { client: ManagementClient; target?: Target }) 
   )
 }
 
-function TerminalSession(props: { client: ManagementClient; target: Target }) {
+export function TerminalSession(props: { client: ManagementClient; target: Target }) {
   const [s, set] = createStore({
     detail: null as TerminalDetail | null,
     status: "Connecting",

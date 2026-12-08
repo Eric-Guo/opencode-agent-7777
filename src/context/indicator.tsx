@@ -2,15 +2,20 @@ import { ContextUsage } from "@opencode/gui-plugins/context/context-usage"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, For, Show, useContext } from "solid-js"
 import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { createSessionExporter } from "@/session/commands/export-session"
+import { ModuleContext } from "@/management/context"
 import { SessionContextTab } from "./tab"
 
-export function SessionContextUsage(props: { chat: ChatController; exporter: ReturnType<typeof createSessionExporter> }) {
+export function SessionContextUsage(props: {
+  chat: ChatController
+  exporter: ReturnType<typeof createSessionExporter>
+}) {
   const language = useLanguage()
   const dialog = useDialog()
+  const modules = useContext(ModuleContext)
   const state = props.chat.s
   const detail = () => state.snapshot.detail
   const usage = () => detail()?.usage
@@ -59,7 +64,9 @@ export function SessionContextUsage(props: { chat: ChatController; exporter: Ret
         </DialogHeader>
         <DialogBody>
           <Show when={state.id === id && state.connection?.scope === scope && state.hydrated}>
-            <SessionContextTab chat={props.chat} cost={cost()} exporter={props.exporter} />
+            <ModuleContext.Provider value={modules}>
+              <SessionContextTab chat={props.chat} exporter={props.exporter} />
+            </ModuleContext.Provider>
           </Show>
         </DialogBody>
       </Dialog>

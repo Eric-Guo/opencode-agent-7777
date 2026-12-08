@@ -702,6 +702,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
     "View context usage",
     "Recent sessions",
     "Session history",
+    "Conversation dock",
     "Memory bindings",
     "Settings",
     "EN",
