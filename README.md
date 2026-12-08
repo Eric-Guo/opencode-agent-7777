@@ -229,6 +229,10 @@ direct child. Text references use the public Markdown provider’s `sessionTitle
 an unarchived session in the same directory. Each open transcript owns its history and listens to the existing event stream.
 `shell/routes/session-reference-lookup.ts` resolves titles for IDs encountered in messages, including sessions beyond
 the latest Recent sessions page. Copy and Quote in follow-up preserve the original reference token.
+`shell/routes/session-ui-provider.tsx` connects both the main timeline and the read-only transcripts to the
+public session data and Markdown providers. One adapter supplies shell callbacks, reference navigation and
+timeline preferences. Each view supplies the public session document for its own history, and the main timeline
+also supplies its composer actions and changed-files source.
 
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.

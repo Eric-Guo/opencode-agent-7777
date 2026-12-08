@@ -1,22 +1,18 @@
-import type { SessionDocument } from "@opencode/session-ui/document"
-import type { SessionUserActions } from "@opencode/session-ui/actions"
 import { useData } from "@opencode/session-ui/context"
-import { SessionTimeline } from "@opencode/session-ui/timeline"
+import { readTimelineUserPresentation } from "@opencode/session-ui/presentation"
+import { SessionTimeline, type SessionTimelineProps } from "@opencode/session-ui/timeline"
 import { createDisplayTimelineMessages } from "@opencode/session-ui/timeline/projection"
 import { createMemo, Show } from "solid-js"
-import { readTimelineUserPresentation } from "@opencode/session-ui/presentation"
 import type { ComposerCardTarget } from "@/session/composer/region"
 import { TimelineQuote } from "./quote"
 
-type CompactMessageTimelineProps = {
-  document: SessionDocument
+export type TimelineContentProps = Pick<SessionTimelineProps, "document" | "actions"> & {
   cardTarget?: () => ComposerCardTarget | undefined
-  actions?: SessionUserActions
-  showReasoningSummaries: boolean
-  shellToolDefaultOpen?: boolean
-  editToolDefaultOpen?: boolean
   onPointerGesture?: (target?: EventTarget | null) => void
 }
+
+type CompactMessageTimelineProps = TimelineContentProps &
+  Pick<SessionTimelineProps, "shellToolDefaultOpen" | "editToolDefaultOpen"> & { showReasoningSummaries: boolean }
 
 export function CompactMessageTimeline(props: CompactMessageTimelineProps) {
   let root!: HTMLDivElement

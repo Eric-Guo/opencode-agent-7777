@@ -11,7 +11,7 @@ import { disposeSessionSync, initializeSessionSync } from "@/runtime/server/sync
 import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { useSessionTranscripts } from "@/shell/routes/session-transcript"
-import { createSessionTimelineData, SessionUIProvider } from "@/shell/routes/session-ui-provider"
+import { RuntimeMessageTimeline } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "@/session/agent-welcome-compact"
 import { createActiveSessionRegion, ActiveSessionComposerRegion } from "@/session/composer/region"
 import {
@@ -21,12 +21,10 @@ import {
   SESSION_ROUTE_FRAME_CLASS,
   useSessionLayout,
 } from "@/session/screen-layout-compact"
-import { CompactMessageTimeline } from "@/session/timeline/message-timeline-compact"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
 import { useMessagePicker } from "@/session/commands/message-picker"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
-import { sessionDirectory } from "@/session/directory"
 
 export function SessionPage() {
   const settings = useSettings()
@@ -42,11 +40,6 @@ export function SessionPage() {
   const layout = useSessionLayout({
     userDialogCount: timeline.userDialogCount,
   })
-  const sessionUiData = createSessionTimelineData(
-    () => state.session,
-    () => state.sessionStatus,
-  )
-
   const interaction = createSessionTimelineInteraction({ identity: currentRuntime })
   const pickMessage = useMessagePicker("jump", timeline.visibleMessages)
   const openJump = () => {
@@ -119,31 +112,16 @@ export function SessionPage() {
                   </div>
                 }
               >
-                <Show when={currentRuntime()?.shells()} keyed>
-                  {(shells) => (
-                    <SessionUIProvider
-                      runtime={currentRuntime()}
-                      data={sessionUiData()}
-                      sessionID={state.session?.id}
-                      onNavigateToSession={transcripts.child}
-                      references={transcripts}
-                      directory={state.session ? sessionDirectory(state.session) : ""}
-                      turnDiff={turnDiff()}
-                      shellRunning={shells.running}
-                      shellOutput={shells.output}
-                    >
-                      <CompactMessageTimeline
-                        cardTarget={region.cardTarget}
-                        document={timeline.document()}
-                        actions={region.actions.timeline}
-                        showReasoningSummaries={settings.general.showReasoningSummaries()}
-                        shellToolDefaultOpen={settings.general.shellToolPartsExpanded()}
-                        editToolDefaultOpen={settings.general.editToolPartsExpanded()}
-                        onPointerGesture={interaction.view.markUserScroll}
-                      />
-                    </SessionUIProvider>
-                  )}
-                </Show>
+                <RuntimeMessageTimeline
+                  runtime={currentRuntime()}
+                  session={state.session}
+                  references={transcripts}
+                  turnDiff={turnDiff()}
+                  cardTarget={region.cardTarget}
+                  document={timeline.document()}
+                  actions={region.actions.timeline}
+                  onPointerGesture={interaction.view.markUserScroll}
+                />
               </Show>
             </Show>
           </div>

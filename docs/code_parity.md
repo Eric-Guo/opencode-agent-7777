@@ -242,6 +242,9 @@ The recent-session picker accepts raw IDs and prefixed references through `@open
 
 Each open transcript uses the compact runtime’s latest nine dialogs and receives events from the existing stream.
 Closing a nested transcript returns focus to its opener. Read failures and deletion appear inside the viewer.
+`shell/routes/session-ui-provider.tsx` now wires the main timeline and read-only transcripts through the same
+public data and Markdown providers. Each view supplies its own session document and navigation callbacks.
+The shared compact wiring applies reasoning and tool expansion preferences and binds shell reads to the displayed runtime.
 
 The public timeline’s **Fork from here** action and the local `/fork` picker share
 `session/{fork-machine,fork}.ts`. The picker uses the public `SearchList` and the existing nine-dialog projection.
@@ -403,6 +406,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Shared transcript wiring (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck,
+the standalone and shared builds, and a browser-enabled production build. All three output sets had zero app
+or desktop sources in their maps. The production history and scrolling checks passed before and after the
+refactor. Both three-run benchmarks made 138 requests across the same 22 endpoints with matching counts.
+Median entry, switching and streaming times changed from 143, 80 and 87 ms to 148, 79 and 86 ms. The live
+timeline showed its chart and returned focus to Jump to message at `1/9` after a page reload.
+Evidence is in `node_modules/.cache/transcript-parity/`.
 
 Attachment normalization (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck
 and the standalone and shared builds. The shared media helpers matched the previous attachment MIME results

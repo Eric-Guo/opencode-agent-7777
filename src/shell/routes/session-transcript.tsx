@@ -18,13 +18,11 @@ import { isSessionNotFoundError } from "@/runtime/server/errors"
 import { bounded } from "@/runtime/server/operation"
 import { createSessionRuntime, type SessionRuntime } from "@/runtime/server/runtime"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
-import { CompactMessageTimeline } from "@/session/timeline/message-timeline-compact"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
-import { useSettings } from "@/settings/model"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { readableError } from "@/shell/errors/readable"
-import { createSessionTimelineData, SessionUIProvider } from "./session-ui-provider"
 import { createSessionReferenceLookup, referenceAvailable, referenceRemoved } from "./session-reference-lookup"
+import { RuntimeMessageTimeline } from "./session-ui-provider"
 
 type Lookup = ReturnType<typeof createSessionReferenceLookup>
 type Target = {
@@ -181,7 +179,6 @@ function TranscriptTimeline(
   props: Target & { session: SessionInfo; onTitle: (title?: string) => void; unavailable: () => void },
 ) {
   const language = useLanguage()
-  const settings = useSettings()
   const [error, setError] = createSignal("")
   const failed = (cause: unknown) => {
     if (props.signal.aborted) return
@@ -234,10 +231,6 @@ function TranscriptTimeline(
   )
   refresh()
   const view = createMemo(transcript.view)
-  const data = createSessionTimelineData(
-    () => view().session,
-    () => view().sessionStatus,
-  )
   createEffect(() => props.onTitle(view().session?.title))
   const timeline = createCompactTimelineModel({
     sessionID: () => transcript.id,
@@ -258,27 +251,13 @@ function TranscriptTimeline(
           </Show>
         }
       >
-        <Show when={transcript.shells()} keyed>
-          {(shells) => (
-            <SessionUIProvider
-              runtime={transcript}
-              directory={view().session?.location.directory ?? props.session.location.directory}
-              sessionID={transcript.id}
-              data={data()}
-              onNavigateToSession={transcripts.child}
-              references={transcripts}
-              shellRunning={shells.running}
-              shellOutput={shells.output}
-            >
-              <CompactMessageTimeline
-                document={timeline.document()}
-                showReasoningSummaries={settings.general.showReasoningSummaries()}
-                shellToolDefaultOpen={settings.general.shellToolPartsExpanded()}
-                editToolDefaultOpen={settings.general.editToolPartsExpanded()}
-              />
-            </SessionUIProvider>
-          )}
-        </Show>
+        <RuntimeMessageTimeline
+          runtime={transcript}
+          session={view().session}
+          fallbackDirectory={props.session.location.directory}
+          document={timeline.document()}
+          references={transcripts}
+        />
       </Show>
     </>
   )

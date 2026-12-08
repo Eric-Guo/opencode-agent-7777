@@ -1,9 +1,9 @@
 import type { SessionInfo, SessionStatus } from "@opencode/client/promise"
-import { DataProvider } from "@opencode/session-ui/context"
+import { DataProvider, type NavigateToSessionFn, type TurnDiffSource } from "@opencode/session-ui/context"
 import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { showToast } from "@opencode/ui/toast"
 import { parsePathLineSuffix } from "@opencode/util/path"
-import { createMemo, type Accessor, type ComponentProps } from "solid-js"
+import { createMemo, Show, splitProps, type Accessor, type ComponentProps } from "solid-js"
 import { readProviderCatalog } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { readLocalImage } from "@/runtime/server/image"
@@ -11,11 +11,17 @@ import type { SessionRuntime } from "@/runtime/server/runtime"
 import { currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { sessionDirectory } from "@/session/directory"
 import { createMarkdownEcharts } from "@/session/timeline/markdown-echarts"
+import { CompactMessageTimeline, type TimelineContentProps } from "@/session/timeline/message-timeline-compact"
 import { useSettings } from "@/settings/model"
 import { readableError } from "@/shell/errors/readable"
 import { resolveFilePath } from "@/workspaces/files/path"
 
-export function createSessionTimelineData(
+type SessionReferenceLinks = {
+  title: (id: string) => string | undefined
+  reference: (id: string) => void
+}
+
+function createSessionTimelineData(
   readSession: Accessor<SessionInfo | undefined>,
   status: Accessor<SessionStatus>,
 ): Accessor<ComponentProps<typeof DataProvider>["data"]> {
@@ -35,10 +41,52 @@ export function createSessionTimelineData(
   })
 }
 
+export function RuntimeMessageTimeline(
+  props: TimelineContentProps & {
+    runtime?: SessionRuntime
+    session?: SessionInfo
+    fallbackDirectory?: string
+    references: SessionReferenceLinks & { child: NavigateToSessionFn }
+    turnDiff?: TurnDiffSource
+  },
+) {
+  const [local, content] = splitProps(props, ["runtime", "session", "fallbackDirectory", "references", "turnDiff"])
+  const settings = useSettings()
+  // Message deltas replace the document without changing the provider's session ID or status.
+  const sessionID = createMemo(() => content.document.sessionID || undefined)
+  const status = createMemo(() => content.document.status)
+  const data = createSessionTimelineData(() => local.session, status)
+
+  return (
+    <Show when={local.runtime?.shells()} keyed>
+      {(shells) => (
+        <SessionUIProvider
+          runtime={local.runtime}
+          data={data()}
+          sessionID={sessionID()}
+          directory={local.session?.location.directory ?? local.fallbackDirectory ?? ""}
+          references={local.references}
+          onNavigateToSession={local.references.child}
+          turnDiff={local.turnDiff}
+          shellRunning={shells.running}
+          shellOutput={shells.output}
+        >
+          <CompactMessageTimeline
+            {...content}
+            showReasoningSummaries={settings.general.showReasoningSummaries()}
+            shellToolDefaultOpen={settings.general.shellToolPartsExpanded()}
+            editToolDefaultOpen={settings.general.editToolPartsExpanded()}
+          />
+        </SessionUIProvider>
+      )}
+    </Show>
+  )
+}
+
 export function SessionUIProvider(
   props: ComponentProps<typeof DataProvider> & {
     runtime?: SessionRuntime
-    references?: { title: (id: string) => string | undefined; reference: (id: string) => void }
+    references?: SessionReferenceLinks
   },
 ) {
   const language = useLanguage()
