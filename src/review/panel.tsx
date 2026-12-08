@@ -34,7 +34,7 @@ export default function ReviewPanel(props: {
   const prompts = createMemo(() => {
     const { sessionMessages, session } = props.runtime.view()
     const history = projectTimelineHistory(sessionMessages, session.revert?.messageID)
-    return selectSessionUserMessages(history.messages).filter((message) => props.runtime.deliveredPrompt(message.id))
+    return selectSessionUserMessages(history.messages, (id) => !!props.runtime.deliveredPrompt(id))
   })
   const addComment = createMemo(() => {
     const target = props.target

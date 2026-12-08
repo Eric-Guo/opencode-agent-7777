@@ -1,7 +1,7 @@
 import { Button } from "@opencode/ui/button"
 import { createUniqueId, For, Show } from "solid-js"
 import type { ModelOption } from "@/providers/models/models"
-import { ProviderModelIcon } from "@/providers/models/provider-group"
+import { ProviderModelIcon } from "@/providers/provider-icon"
 import { useLanguage } from "@/runtime/i18n/language"
 
 export function ConnectedModels(props: {

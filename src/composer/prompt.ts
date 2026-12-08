@@ -11,6 +11,13 @@ type PromptContent = Pick<SessionMessageUser, "text" | "files" | "agents" | "ski
 type PromptFile = NonNullable<PromptContent["files"]>[number]
 type QueuedPrompt = Extract<SessionInboxInfo, { type: "user" }>
 
+// Restore cards only when they account for the complete model-visible text.
+function restoreQueuedCards(text: string, display: unknown, rawCards: unknown) {
+  if (typeof display !== "string" || !Array.isArray(rawCards) || !rawCards.length) return
+  const cards = readCards(rawCards)
+  if (cards.length === rawCards.length && textWithCards(display, cards) === text) return { display, cards }
+}
+
 export function extractPromptFromMessage(message: SessionMessageUser): PromptDraft {
   const presentation = readPromptPresentation(message.metadata)
   const text = presentation?.displayText ?? message.text
@@ -36,21 +43,12 @@ export function extractPromptFromQueued(item: QueuedPrompt): PromptDraft | undef
     return
   const references = restoreReferences(payload.text, messageReferences(payload, true), "queue")
   if (!references) return
-  const rawCards = payload.metadata?.comments
-  const cards = readCards(rawCards)
-  const display = payload.metadata?.displayText
-  // Recover structured cards only when they reproduce the complete model-visible text.
   // Foreign notes retain the existing lossless plain-text restoration.
-  const structured =
-    cards.length &&
-    Array.isArray(rawCards) &&
-    rawCards.length === cards.length &&
-    typeof display === "string" &&
-    textWithCards(display, cards) === payload.text
-  if (structured && references.some((reference) => reference.end > display.length)) return
+  const structured = restoreQueuedCards(payload.text, payload.metadata?.displayText, payload.metadata?.comments)
+  if (structured && references.some((reference) => reference.end > structured.display.length)) return
   return {
-    prompt: structured ? display : payload.text,
-    ...(structured ? { cards } : {}),
+    prompt: structured?.display ?? payload.text,
+    ...(structured ? { cards: structured.cards } : {}),
     attachments: messageAttachments(item.id, payload, true),
     ...(references.length ? { references } : {}),
   }
@@ -64,24 +62,18 @@ export function extractQueuedPromptEdit(item: QueuedPrompt) {
   if (start < 0 || (start > 0 && text.indexOf(display, start + 1) >= 0)) return
   const references = restoreReferences(display, messageReferences(item.payload, true), "queue")
   if (!references) return
-  const structured = readCards(metadata?.comments)
-  const cards =
-    Array.isArray(metadata?.comments) &&
-    structured.length === metadata.comments.length &&
-    textWithCards(display, structured) === text
-      ? structured
-      : []
+  const structured = restoreQueuedCards(text, display, metadata?.comments)
   const draft: PromptDraft = {
     prompt: display,
     attachments: messageAttachments(item.id, item.payload, true, (file) => file.source.type === "inline"),
-    ...(cards.length ? { cards } : {}),
+    ...(structured ? { cards: structured.cards } : {}),
     ...(references.length ? { references } : {}),
   }
   return {
     draft,
     before: text.slice(0, start),
-    after: cards.length ? "" : text.slice(start + display.length),
-    opaqueComments: cards.length ? undefined : metadata?.comments,
+    after: structured ? "" : text.slice(start + display.length),
+    opaqueComments: structured ? undefined : metadata?.comments,
   }
 }
 

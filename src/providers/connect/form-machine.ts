@@ -1,4 +1,5 @@
 import type { FormAnswer, FormField, FormValue } from "@opencode/client/promise"
+import { formConditionsMatch } from "@/runtime/server/form-conditions"
 import type { FieldIssue } from "./types"
 
 export type ConnectionForm = {
@@ -9,13 +10,7 @@ export type ConnectionForm = {
 }
 
 function active(field: FormField, answer: FormAnswer) {
-  if (field.type === "external") return true
-  return (field.when ?? []).every((condition) => {
-    const value = answer[condition.key]
-    if (value === undefined) return false
-    const match = Array.isArray(value) ? value.some((item) => item === condition.value) : value === condition.value
-    return condition.op === "eq" ? match : !match
-  })
+  return field.type === "external" || formConditionsMatch(field.when, (key) => answer[key])
 }
 
 function normalized(field: FormField, value: FormValue | undefined) {

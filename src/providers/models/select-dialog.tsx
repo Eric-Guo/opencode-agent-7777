@@ -29,6 +29,7 @@ import { consoleProviderLabels } from "@/providers/catalog/console"
 import { createIntegrationCatalog, openAIUsesOAuth, type IntegrationSource } from "@/providers/catalog/integrations"
 import { captureConnectionOwner } from "@/providers/catalog/loader-compact"
 import type { ConnectionOwner } from "@/providers/connect/owner"
+import { ProviderModelIcon } from "@/providers/provider-icon"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { currentData, currentDirectory } from "@/runtime/server/session-store-compact"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
@@ -37,7 +38,6 @@ import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
 import { matchesModelSearch } from "./search"
 import { isFreeModel } from "./models"
 import { ModelTooltip } from "./tooltip"
-import { ProviderModelIcon } from "./provider-group"
 
 type ModelItem = ReturnType<ModelSelectorState["list"]>[number]
 
@@ -353,7 +353,7 @@ export function ModelSelectorPopoverView(props: {
         <Show when={chatgptPlan()}>
           <div class="h-px bg-v2-border-border-muted" />
           <div class="flex min-h-10 items-center gap-2 px-3 py-2 text-[13px] leading-5 text-v2-text-text-base">
-            <ProviderModelIcon provider={{ id: "openai", name: "OpenAI" }} class="shrink-0" />
+            <ProviderModelIcon provider={{ id: "openai" }} class="shrink-0" />
             <span class="min-w-0 flex-1 truncate">{language.t("dialog.model.chatgptPlan")}</span>
             <ExternalLink
               href="https://chatgpt.com/settings/usage"

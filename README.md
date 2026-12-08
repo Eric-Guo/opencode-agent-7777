@@ -205,6 +205,14 @@ The compact `providers/connect/` dialog, form and attempt machines follow the ma
 The dialog owns its search, account confirmations and browser authorization steps. The composer captures the
 active session or draft in `providers/catalog/loader-compact.ts` for catalog refresh and explicit model selection.
 Account actions in `settings/providers/` use the server's credential IDs. Closing the dialog retires its attempt.
+`providers/provider-icon.tsx` supplies the model picker, manager and connection dialog with the same provider artwork.
+It uses the public UI icon registry and retains the compact OpenCode mark and custom-provider asset.
+Provider sign-in and MCP elicitation evaluate the same wire conditions through the compact
+`runtime/server/form-conditions.ts` helper. Each form supplies its own preceding answers and owns validation.
+
+`session/session-domain.ts` selects delivered prompts for Jump to message, Fork and the review range.
+All three start with the compact nine-dialog projection. Queue Undo and editing share the reconstruction check
+in `composer/prompt.ts` for cards saved with a queued prompt.
 
 The full app offers session import through its project menu. 7777 owns the same action in
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.

@@ -1,4 +1,5 @@
-import type { FormField, FormMultiselectField, FormValue, FormWhen } from "@opencode/client/promise"
+import type { FormField, FormMultiselectField, FormValue } from "@opencode/client/promise"
+import { formConditionsMatch } from "@/runtime/server/form-conditions"
 
 // Edits overlay the server defaults. A cleared field keeps its empty edit, including an empty number input.
 export type ElicitationDraft = ReadonlyMap<string, FormValue>
@@ -23,12 +24,6 @@ export function editElicitationDraft(draft: ElicitationDraft, edit: ElicitationE
   return next.set(edit.field.key, edit.checked ? [...selected, edit.option] : selected.filter((v) => v !== edit.option))
 }
 
-function matches(when: FormWhen, value: FormValue | undefined) {
-  if (value === undefined) return false
-  const equal = Array.isArray(value) ? value.some((item) => item === when.value) : value === when.value
-  return when.op === "eq" ? equal : !equal
-}
-
 export function projectElicitation(fields: readonly FormField[], draft: ElicitationDraft) {
   const visible: FormField[] = []
   const answers = new Map<string, FormValue>()
@@ -40,7 +35,7 @@ export function projectElicitation(fields: readonly FormField[], draft: Elicitat
       continue
     }
     // Conditions see only the typed answers contributed by preceding, visible fields.
-    if (field.hidden || field.when?.some((when) => !matches(when, answers.get(when.key)))) continue
+    if (field.hidden || !formConditionsMatch(field.when, (key) => answers.get(key))) continue
     visible.push(field)
     if (field.type === "multiselect") {
       const selected = elicitationSelection(draft, field)

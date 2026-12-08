@@ -39,9 +39,9 @@ path helpers. Reads retain the active workspace as their server location. The re
 cancellation, URL disposal and per-block wrap overrides. The language context has a stable module identity so
 editing a preference label during development keeps mounted controls connected to their provider.
 
-The local `session/timeline/projection.ts` supplies stable message and content objects to the public
-`SessionTimeline`, which owns row projection. Only the assistant text part receiving a delta recomputes its
-Chinese-parenthesized URL formatting. The context inspector and export retain the source text.
+The public `createDisplayTimelineMessages` adapter supplies stable message and content objects to
+`SessionTimeline`, which owns row projection. Display-only formatting of Chinese-parenthesized URLs updates
+at the assistant text-part boundary. The context inspector and export retain the source text.
 
 For user rows, `@opencode/session-ui/presentation` reads prompt metadata into the public `SessionUserPresentation`
 type. The shared timeline renders quotes, plugin notes, legacy browser-element comments, and server-file
@@ -153,6 +153,10 @@ shared budget notices with the mounted picker's open action when a root session 
 The model manager uses `@opencode/ui/collapsible` for direct providers, the Console workspace and its nested
 providers. The shared control links each trigger to its expanded content. The compact catalog keeps expansion
 per group, opens matching groups during search and applies provider visibility changes to every model in the group.
+The picker, manager and connection dialog use the local `providers/provider-icon.tsx` adapter with the public
+`@opencode/ui/provider-icon` lookup and renderer. The compact OpenCode mark and fallback asset remain local.
+Provider sign-in and MCP elicitation use `runtime/server/form-conditions.ts` to evaluate wire conditions.
+The two forms supply their preceding answers and keep their own defaults and validation.
 The language adapter reuses the public UI template formatter and parameter type for ordinary, plural and synchronous
 translations. `runtime/i18n/language.tsx` also owns `UiI18nBridge`, following the main app's language boundary;
 `app.tsx` only composes providers. Compact locale detection, storage and eager English/Chinese dictionaries stay local.
@@ -194,6 +198,7 @@ The edit rebuilds mention ranges and compact cards while retaining stored files 
 Enter replaces the queued suffix in order through public prompt admission and inbox cancellation. Mod+Enter
 steers the edited prompt after confirming the original is still queued. The driver rolls back failed admissions
 and checks delivery before restoring an edit for retry. Escape restores the prior draft.
+Queue editing and Undo use the same check for whether stored cards reproduce the full model-visible text.
 
 The compact queue panel supports pointer and keyboard reordering. The controller captures the session activation
 and row order at pickup. The local `session/composer/queue-edit.ts` driver uses public prompt and inbox APIs to
@@ -245,8 +250,9 @@ It searches delivered user messages in memory. The active directory’s command 
 client, share prompt reconstruction with Undo, and protect edits made before or during creation.
 
 The header's **current/9** counter opens **Jump to message**. It shares the local
-`session/commands/message-picker.tsx` dialog with `/fork`. Both read delivered user prompts from the
-visible history. The local `session/commands/message-picker-rows.ts` separates row preparation from filtering
+`session/commands/message-picker.tsx` dialog with `/fork`. Both pickers and the review range use the
+delivered-prompt filter in `session/session-domain.ts` over the visible history.
+The local `session/commands/message-picker-rows.ts` separates row preparation from filtering
 so each query reuses the decoded prompt metadata. Fork filters the preview label with literal internal whitespace.
 The local `session/commands/jump-to-message.ts` matches each prompt's display text, inline
 and server-reference filenames, quotes, file comments and note labels. It returns the first matching excerpt
@@ -394,6 +400,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Provider icons, form conditions and prompt selection (2026-12-08). All 803 Bun tests and 161 browser tests
+passed, along with typecheck and the standalone and shared builds. All 11 provider cases also passed against
+an opt-in production build. The three builds contained zero app or desktop sources in their source maps.
+The default standalone build included provider icons and omitted model management and connection modules.
+The live agent on backend `0.0.0-dev-202612081225` kept its `1/9` counter and restored focus after dismissing
+the model picker, Jump to message and the session-history review. The page was refreshed during verification.
 
 Provider connections (2026-12-07). All 803 Bun tests and 161 browser tests passed. With Solid's browser
 condition, 69 provider, connection and model tests passed. Typecheck passed. The opt-in production build

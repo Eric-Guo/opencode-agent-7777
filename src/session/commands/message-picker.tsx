@@ -69,7 +69,7 @@ export function useMessagePicker(action: MessagePickerAction, visibleMessages: (
       () => (
         <MessagePicker
           action={action}
-          messages={selectSessionUserMessages(visibleMessages()).filter((row) => runtime.deliveredPrompt(row.id))}
+          messages={selectSessionUserMessages(visibleMessages(), (id) => !!runtime.deliveredPrompt(id))}
           onSelect={(messageID) => {
             if (!signal.aborted) onSelect(messageID)
           }}

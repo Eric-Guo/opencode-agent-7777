@@ -14,6 +14,11 @@ export function normalizeSessionTabs(tabs: string[], normalize: (tab: string) =>
   return [...new Set(tabs.map(normalize))]
 }
 
-export function selectSessionUserMessages(messages: SessionMessageInfo[]) {
-  return messages.filter((message): message is SessionMessageUser => message.type === "user")
+export function selectSessionUserMessages(
+  messages: readonly SessionMessageInfo[],
+  include?: (messageID: string) => boolean,
+) {
+  return messages.filter((message): message is SessionMessageUser => {
+    return message.type === "user" && (include?.(message.id) ?? true)
+  })
 }

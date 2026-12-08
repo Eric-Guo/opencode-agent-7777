@@ -1,13 +1,11 @@
 import { Badge } from "@opencode/ui/badge"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Icon } from "@opencode/ui/icon"
-import { iconNames, type IconName } from "@opencode/ui/icons/provider"
-import { ProviderIcon } from "@opencode/ui/provider-icon"
-import { createMemo, For, Match, Show, Switch, type JSX } from "solid-js"
+import { createMemo, For, Show, type JSX } from "solid-js"
 import "@/settings/settings.css"
 import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/console"
-import customManagedProvider from "@/providers/custom-managed-provider.svg"
 import { OpenCodeLogo } from "@/providers/opencode-logo"
+import { ProviderModelIcon } from "@/providers/provider-icon"
 import { useLanguage } from "@/runtime/i18n/language"
 
 type ModelProvider = { id: string; canonical?: string; integrationID?: string; name: string }
@@ -15,33 +13,6 @@ type ModelItem = { provider: ModelProvider; cost?: { input: number } }
 type ModelGroup<T> = { category: string; items: T[] }
 
 export const CONSOLE_GROUP_KEY = "console:opencode"
-
-export function CustomManagedProviderIcon(props: { class?: string }) {
-  return <img data-component="custom-managed-provider-icon" src={customManagedProvider} alt="" class={props.class} />
-}
-
-export function ProviderModelIcon(props: { provider: ModelProvider; class?: string }) {
-  const icon = () =>
-    [
-      props.provider.canonical,
-      props.provider.canonical?.replace(/-token-plan$/, ""),
-      props.provider.id.replace(/^console-/, ""),
-    ].find((id): id is IconName => !!id && id !== "synthetic" && iconNames.includes(id as IconName))
-
-  return (
-    <Switch>
-      <Match when={props.provider.id === "opencode"}>
-        <OpenCodeLogo class={`size-4 ${props.class ?? ""}`} />
-      </Match>
-      <Match when={icon()} keyed>
-        {(id) => <ProviderIcon id={id} width={16} height={16} class={props.class} />}
-      </Match>
-      <Match when={true}>
-        <CustomManagedProviderIcon class={`size-4 ${props.class ?? ""}`} />
-      </Match>
-    </Switch>
-  )
-}
 
 // Detect the workspace from the full catalog so filtering out its root keeps the group.
 export function consoleModelGroup<T extends ModelItem>(items: readonly T[]) {
