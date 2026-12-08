@@ -1,15 +1,14 @@
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { uuid } from "@opencode/util/uuid"
 import { createEffect, createMemo, Match, Show, Switch, type JSX } from "solid-js"
 import { ModuleContext } from "@/management/context"
 import { createChatController, type ChatController } from "@/nexus/controller"
 import { timeline } from "@/nexus/timeline"
-import { ChatTranscript } from "@/nexus/transcript"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { SessionUIProvider } from "./session-ui-provider"
+import { NexusMessageTimeline } from "./session-ui-provider"
 
 export function TranscriptButton(props: {
   chat: ChatController
@@ -37,12 +36,11 @@ export function TranscriptButton(props: {
       dialog.closing
     )
       return
-    const id = uuid()
-    const close = () => dialog.close(id)
     const viewer = createChatController()
-    signal.addEventListener("abort", close, { once: true })
-    void dialog.push(
-      () => {
+    void openScopedDialog(dialog, {
+      signal,
+      mode: "push",
+      render: ({ close }) => {
         viewer.observeTranscript(connection, targetID, props.child ? parentID : undefined)
         createEffect(() => {
           if (parent.s.accessDenied) close()
@@ -51,13 +49,8 @@ export function TranscriptButton(props: {
           <SessionTranscript chat={viewer} child={props.child} ancestors={[...(props.ancestors ?? []), parentID]} />
         )
       },
-      () => {
-        signal.removeEventListener("abort", close)
-        viewer.close()
-      },
-      id,
-      signal,
-    )
+      onClose: viewer.close,
+    })
   }
   return (
     <Button onClick={open}>
@@ -93,12 +86,7 @@ function SessionTranscript(props: { chat: ChatController; child?: boolean; ances
           <Match when={true}>
             <Show when={doc().messages.length} fallback={<p role="status">{language.t("context.noMessages")}</p>}>
               <ModuleContext.Provider value={undefined}>
-                <SessionUIProvider
-                  directory=""
-                  data={{ session: [], session_status: { [s.id]: doc().status }, session_diff: {} }}
-                >
-                  <ChatTranscript chat={chat} document={doc()} ancestors={props.ancestors} />
-                </SessionUIProvider>
+                <NexusMessageTimeline chat={chat} document={doc()} ancestors={props.ancestors} />
               </ModuleContext.Provider>
             </Show>
           </Match>

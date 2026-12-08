@@ -3,11 +3,11 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { TextInput } from "@opencode/ui/text-input"
 import { showToast } from "@opencode/ui/toast"
-import { uuid } from "@opencode/util/uuid"
-import { createEffect, createSignal, Show } from "solid-js"
+import { createSignal, onCleanup, Show } from "solid-js"
 import type { ConversationAction, ConversationOptions, ConversationTarget } from "@/nexus/chat"
 import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { readableError } from "@/shell/errors/readable"
 import { createSessionTitleRegenerator } from "./regenerate-title"
 
@@ -15,6 +15,8 @@ export function createSessionActions(chat: ChatController) {
   const language = useLanguage()
   const dialog = useDialog()
   const titles = createSessionTitleRegenerator(chat)
+  const lifetime = new AbortController()
+  onCleanup(() => lifetime.abort())
 
   function show(action: ConversationAction, target: ConversationTarget, options: ConversationOptions, name: string) {
     const selected = chat.s.id
@@ -30,19 +32,17 @@ export function createSessionActions(chat: ChatController) {
       return
     }
 
-    const layer = uuid()
-    const close = () => dialog.close(layer)
-    void dialog.show(
-      () => (
+    void openScopedDialog(dialog, {
+      signal: AbortSignal.any([chat.selectionSignal(), lifetime.signal]),
+      render: (layer) => (
         <SessionActionDialog
           action={action}
           name={name}
           title={options.title}
-          sameSelection={sameSelection()}
           canEdit={canEdit()}
-          close={close}
+          close={layer.close}
           reportError={(error) => {
-            if (dialog.active?.id === layer) return readableError(error)
+            if (layer.active()) return readableError(error)
             if (sameSelection())
               showToast({
                 variant: "error",
@@ -56,9 +56,7 @@ export function createSessionActions(chat: ChatController) {
           }}
         />
       ),
-      undefined,
-      layer,
-    )
+    })
   }
 
   return { show, titles }
@@ -68,7 +66,6 @@ function SessionActionDialog(props: {
   action: "rename" | "delete"
   name: string
   title: string
-  sameSelection: boolean
   canEdit: boolean
   close: () => void
   submit: (title: string) => Promise<boolean>
@@ -81,10 +78,6 @@ function SessionActionDialog(props: {
   const renaming = props.action === "rename"
   const label = () => language.t(`command.session.${props.action}`)
   const canSubmit = () => props.canEdit && !pending() && (!renaming || !!title().trim())
-
-  createEffect(() => {
-    if (!props.sameSelection) props.close()
-  })
 
   async function submit(event: SubmitEvent) {
     event.preventDefault()

@@ -8,6 +8,7 @@ import { useLanguage } from "../runtime/i18n/language"
 import type { ChatController } from "./controller"
 import type { Approval } from "./chat"
 import modelConfig from "../providers/models/default-config.json"
+import { ProviderModelIcon } from "../providers/provider-icon"
 
 function ModeControls(p: { chat: ChatController }) {
   const c = p.chat,
@@ -45,6 +46,7 @@ export function SendControls(p: { chat: ChatController; connectProvider: () => v
     settings = useSettings()
   const choices = () => s.choices
   const [open, setOpen] = createSignal(false)
+  const provider = () => (s.model.includes("/") ? s.model.split("/", 1)[0] : undefined)
   const actualModel = () => s.snapshot.turns.findLast((turn) => turn.responseModel)?.responseModel?.actual
   const presence = (value: string) => {
     if (value === "online" || value === "offline" || value === "not_yet_seen") return lang.t(`chat.presence.${value}`)
@@ -66,7 +68,9 @@ export function SendControls(p: { chat: ChatController; connectProvider: () => v
         }}
         trigger={
           <>
-            <Icon name="settings-gear" size="small" />
+            <Show when={provider()} fallback={<Icon name="settings-gear" size="small" />}>
+              {(id) => <ProviderModelIcon provider={{ id: id() }} />}
+            </Show>
             <span>{s.model || lang.t("chat.automatic")}</span>
           </>
         }

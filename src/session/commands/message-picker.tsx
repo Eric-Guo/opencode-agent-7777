@@ -2,9 +2,9 @@ import type { SessionMessageUser } from "@opencode/client/promise"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
-import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { matchingPickerRows, messagePickerRows } from "./message-picker-rows"
 
 function MessagePicker(props: { messages: SessionMessageUser[]; onSelect: (id: string) => void }) {
@@ -61,11 +61,9 @@ export function useMessagePicker(
   return () => {
     const signal = lifetime()
     if (!signal) return
-    const id = uuid()
-    const close = () => dialog.close(id)
-    signal.addEventListener("abort", close, { once: true })
-    void dialog.show(
-      () => (
+    void openScopedDialog(dialog, {
+      signal,
+      render: () => (
         <MessagePicker
           messages={messages()}
           onSelect={(messageID) => {
@@ -73,9 +71,6 @@ export function useMessagePicker(
           }}
         />
       ),
-      () => signal.removeEventListener("abort", close),
-      id,
-      signal,
-    )
+    })
   }
 }

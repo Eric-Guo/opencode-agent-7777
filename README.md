@@ -106,6 +106,8 @@ platform SDK through the bridge. Nexus stores credentials per provider on the ac
 and Codex device authorization. After a change, the panel reloads the Human's available, visible chat models.
 Use **Refresh models** if publication is delayed. Choosing a model returns to the current conversation or
 new-chat draft with its text and runner selection preserved.
+Run settings and the Providers panel share `src/providers/provider-icon.tsx`, which maps Nexus catalog IDs
+to the public UI artwork and displays the custom-provider icon for unrecognized IDs.
 
 Queued-message editing uses a separate composer draft in `src/session/composer/queue-edit.ts`. The ordinary draft
 retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
@@ -130,6 +132,13 @@ Nexus conversation references use public UUIDs. A bare UUID or `@session:<uuid>`
 can open a read-only transcript from the title button beside that turn. The original message keeps its text
 for copying and quoting. The viewer resolves titles through the workspace-scoped bridge and loads turns on open.
 Activity also opens linked peer transcripts and enforces the parent relationship for subagent transcripts.
+The conversation and its read-only transcripts share the data and Markdown providers in
+`src/shell/routes/session-ui-provider.tsx`. Each viewer uses its own Nexus controller, and each turn
+resolves images against its recorded answer variant.
+
+The message picker, history review, transcript viewer, and rename and delete dialogs use
+`src/shell/commands/scoped-dialog.ts` to dismiss their own layer when the owning selection expires.
+Confirmed session writes keep their captured Nexus target.
 
 **Session history** uses `src/review/history-range.tsx` to select an inclusive range of visible, delivered
 prompts. It displays each retained answer variant's recorded patches separately. Line comments carry the runner,
