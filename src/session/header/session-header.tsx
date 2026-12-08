@@ -1,4 +1,4 @@
-import { createMemo, Show, type JSX } from "solid-js"
+import { createMemo, Show, useContext, type JSX } from "solid-js"
 import { ConversationActions } from "./conversation-actions"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
@@ -10,6 +10,7 @@ import type { createChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { createSessionExporter } from "../commands/export-session"
 import { createSessionActions } from "../commands/session-actions"
+import { ModuleContext } from "@/management/context"
 import { SessionOptions } from "./session-options"
 
 export function SessionHeader(props: {
@@ -26,6 +27,7 @@ export function SessionHeader(props: {
   const chat = props.chat
   const s = chat.s
   const language = useLanguage()
+  const dock = useContext(ModuleContext)?.dock
   const actions = createSessionActions(chat)
   const target = createMemo(() => {
     if (s.id && s.connection) return { id: s.id, scope: s.connection.scope }
@@ -133,6 +135,17 @@ export function SessionHeader(props: {
         <SessionContextUsage chat={chat} exporter={props.exporter} />
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />
         {props.review}
+        <Show when={dock?.address()}>
+          <IconButton
+            data-action="open-dock"
+            icon={<Icon name="layout-right" />}
+            aria-label={language.t("dock.title")}
+            aria-expanded={dock?.visible()}
+            aria-controls="nexus-conversation-dock"
+            title={language.t("dock.title")}
+            onClick={() => dock?.open()}
+          />
+        </Show>
         <ConversationActions chat={chat} />
         <IconButton
           data-action="open-settings"

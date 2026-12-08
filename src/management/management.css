@@ -218,3 +218,77 @@
 .nexus-default-directory {
   margin-top: 12px;
 }
+
+.nexus-conversation-layout {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+.nexus-conversation-layout > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.nexus-conversation-dock {
+  position: relative;
+  display: flex;
+  flex: 0 0 min(46%, 620px);
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 8px;
+  border-inline-start: 1px solid var(--v2-border-border-muted);
+  background: var(--v2-background-bg-base);
+}
+.nexus-conversation-dock[hidden],
+.nexus-conversation-dock [role="tabpanel"][hidden] {
+  display: none;
+}
+.nexus-dock-actions,
+.nexus-dock-chooser {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nexus-dock-actions {
+  justify-content: space-between;
+}
+.nexus-dock-option {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+}
+.nexus-dock-tabs {
+  flex: 1;
+  min-height: 0;
+}
+.nexus-dock-tab-controls,
+.nexus-dock-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nexus-dock-tabs [role="tablist"] {
+  overflow-x: auto;
+}
+.nexus-dock-tabs [role="tabpanel"] {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+.nexus-dock-tabs .chat-inspect {
+  max-height: none;
+  overflow: visible;
+}
+@media (max-width: 720px) {
+  .nexus-conversation-dock {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    border: 0;
+  }
+  .nexus-conversation-layout:has(.nexus-conversation-dock:not([hidden])) > :first-child {
+    visibility: hidden;
+  }
+}
