@@ -2,7 +2,7 @@ import { For, Show, useContext } from "solid-js"
 import { ModuleContext } from "../management/context"
 import { SlotView } from "../management/slot"
 import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { ExternalLink } from "../runtime/platform/external-link"
 import { McpTargetDetails } from "./mcp-target"
@@ -14,12 +14,31 @@ import type { ChatController } from "./controller"
 import { TranscriptButton } from "../shell/routes/session-transcript"
 import type { Related, RunView, TaskView, Rounds } from "./inspection"
 
-function Task(p: { chat: ChatController; run: string; task: string; name: string; defaultOpen?: boolean }) {
+export function Task(p: {
+  chat: ChatController
+  run: string
+  task: string
+  name: string
+  defaultOpen?: boolean
+  inDock?: boolean
+}) {
   const modules = useContext(ModuleContext)
+  const dialog = useDialog()
+  const layer = useDialogLayer()
+  const openDock = (key: string) => {
+    if (layer) dialog.close()
+    modules?.dock.open(key, {
+      id: JSON.stringify([key, p.run, p.task]),
+      params: { run: p.run, task: p.task, name: p.name },
+    })
+  }
   const lang = useLanguage(),
     q = { run: p.run, key: p.task }
   return (
     <Disclosure title={p.name} defaultOpen={p.defaultOpen}>
+      <Show when={modules && !p.inDock}>
+        <Button onClick={() => openDock("nexus.task")}>{lang.t("dock.openTask")}</Button>
+      </Show>
       <DetailRead<TaskView> chat={p.chat} path={chatPath(p.chat, "task", q)} revision={p.chat.s.revision}>
         {(data) => (
           <>
@@ -30,6 +49,9 @@ function Task(p: { chat: ChatController; run: string; task: string; name: string
             <Show when={modules && !data().mcp && data().name === "terminal"}>
               <Button disabled={!p.chat.writable()} onClick={() => modules!.terminal({ run: p.run, task: p.task })}>
                 Open terminal
+              </Button>
+              <Button disabled={!p.chat.writable()} onClick={() => openDock("nexus.terminal")}>
+                {lang.t("dock.openTerminal")}
               </Button>
             </Show>
             <Show when={modules}>

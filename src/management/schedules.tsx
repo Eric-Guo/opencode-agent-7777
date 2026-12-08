@@ -17,6 +17,7 @@ export function Schedules(props: {
   client: ManagementClient
   open(workspace: string, conversation: string): void
   selected: string
+  conversation?: string
   select(id: string): void
 }) {
   const c = props.client
@@ -101,6 +102,7 @@ export function Schedules(props: {
       const page = await c.command<{ items: ScheduleRow[]; next_after: string | null }>({
         action: "schedule.list",
         workspace,
+        conversation: props.conversation,
         after: cursor,
       })
       if (workspace !== c.workspace() || props.selected) return
@@ -148,12 +150,12 @@ export function Schedules(props: {
       },
     ),
   )
-  onMount(
-    () =>
+  onMount(() => {
+    if (!props.conversation)
       void c.perform(async () => {
         set("chats", (await request<RecentPage>("/chats", c.scope())).items)
-      }),
-  )
+      })
+  })
 
   const rule = (): Rule => {
     if (s.kind === "daily") return { kind: "daily", local_time: s.local, time_zone: s.zone }
@@ -406,7 +408,7 @@ export function Schedules(props: {
               <FieldRow label="Conversation">
                 <select
                   required
-                  disabled={!!s.editing}
+                  disabled={!!s.editing || !!props.conversation}
                   value={s.conversation}
                   onChange={(e) => set("conversation", e.currentTarget.value)}
                 >
