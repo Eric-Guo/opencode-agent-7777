@@ -1,10 +1,27 @@
 # Rho WebUI behavioral review
 
 Reference: `agents/rho/rho-webui` in Cybros revision
-`357ca2a3b93a91f0438a68558f8499f065da24e5`. The reference checkout and its Ruby/JavaScript
+`1086fd4edd2930d1ce6fcb8a590bfb3156cc4f28`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
-The latest review covers the [December 7 behavioral audit](#behavioral-audit-december-7-2026).
+The latest review covers [conversation recovery and the dock](#conversation-recovery-and-dock-december-8-2026).
+
+## Conversation recovery and dock, December 8, 2026
+
+The audit started at UI `94bceeb8571d`, OpenCode `ce276b4b0937` and runtime `c070418e9c27`. The Rho WebUI tree matches the December 7 reference.
+
+| Reference | Viewer behavior |
+| --- | --- |
+| `webui/kernel/submissions.js` and `test/conversation_actions_test.js` | An uncertain conversation creation keeps its original key, workspace and first-attempt time. Retrying after 24 hours or restoring an uncertain legacy create without a timestamp preserves the draft and directs the person to recent conversations. An explicit edit starts a fresh request. The controller regression counts writes across reload and on either side of expiry. |
+| `webui/shell/dock.js` and `test/dock_test.js` | Built-in activity, usage, task, schedule and terminal views and registered extension tools open in conversation-owned tabs. The compact shell uses public OpenCode Tabs and the existing scoped readers, shared views and terminal transport. Its module API supports multiple instances, tab-specific controls, parameter updates, disposal and a close veto. Older inline dock contributions keep working. See the module examples in the [viewer README](../README.md#extension-ui-modules). |
+
+**Verification.** The reference WebUI passed 459 tests in 54 files. The viewer passed all 494 unit tests in 66 files, its TypeScript check, its production build and all 162 Playwright component tests. The build reported CSS optimization and chunk-size advisories.
+
+At 390 and 1360 pixels, the component fixtures opened distinct task and terminal addresses, switched conversations and workspaces, restored tab selection, exercised a close refusal and removed mounted content on access loss or module disable. Separate regressions check that replacing a tab's parameters removes stale keys and that a module can refresh the catalog during registration while other callers wait for it to finish.
+
+**Live viewer.** An isolated Chromium session on the running viewer deliberately lost two responses from the real create endpoint. A retry one millisecond inside the receipt window returned the same conversation ID. A reload at exactly 24 hours retained the draft and made zero additional create or input requests. Usage and Activity opened in the scratch conversation at 390 and 1360 pixels. Cleanup returned HTTP 200 and the subsequent conversation read returned 404. The original viewer and service continued running.
+
+The [runtime audit](../../nexus-runtime/PARITY.md#recovery-audit-december-8-2026) covers the other ten Rho packages and the SDK.
 
 ## Behavioral audit, December 7, 2026
 
