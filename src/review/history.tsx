@@ -2,12 +2,12 @@ import type { SessionMessageUser } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { uuid } from "@opencode/util/uuid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { ComposerCardTarget } from "@/composer/types"
 import type { ChatController } from "@/nexus/controller"
 import { AnswerReview } from "@/nexus/output-files"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { HistoryRange } from "./history-range"
 
 type Props = { chat: ChatController; prompts: SessionMessageUser[]; cardTarget?: ComposerCardTarget }
@@ -16,21 +16,15 @@ export function HistoryReviewButton(props: Props) {
   const language = useLanguage()
   const dialog = useDialog()
   function open() {
-    const owner = props.chat.selectionSignal()
-    const id = uuid()
-    const close = () => dialog.close(id)
-    owner.addEventListener("abort", close, { once: true })
-    void dialog.show(
-      () => {
+    void openScopedDialog(dialog, {
+      signal: props.chat.selectionSignal(),
+      render: ({ close }) => {
         createEffect(() => {
           if (!props.prompts.length || props.chat.s.accessDenied) close()
         })
         return <HistoryReview {...props} close={close} />
       },
-      () => owner.removeEventListener("abort", close),
-      id,
-      owner,
-    )
+    })
   }
   return (
     <Button variant="ghost-muted" aria-haspopup="dialog" onClick={open}>

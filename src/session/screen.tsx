@@ -22,10 +22,9 @@ import { DecisionDock } from "@/nexus/decision"
 import { useLanguage } from "@/runtime/i18n/language"
 import { isElectronUserAgent } from "@/runtime/platform/platform-bridge"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { SessionUIProvider } from "@/shell/routes/session-ui-provider"
+import { NexusMessageTimeline } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "./agent-welcome-compact"
 import "@/nexus/chat.css"
-import { ChatTranscript } from "@/nexus/transcript"
 import { SendControls } from "@/nexus/send-controls"
 import { useSettings } from "@/settings/model"
 import { createSessionTimelineInteraction } from "./timeline/interaction"
@@ -242,18 +241,13 @@ export default function SessionPage() {
                   </div>
                 }
               >
-                <SessionUIProvider
-                  directory=""
-                  data={{ session: [], session_status: { [s.id]: doc().status }, session_diff: {} }}
-                >
-                  <ChatTranscript
-                    chat={chat}
-                    document={doc()}
-                    cardTarget={cardTarget()}
-                    queueEdit={queue}
-                    onPointerGesture={interaction.view.markUserScroll}
-                  />
-                </SessionUIProvider>
+                <NexusMessageTimeline
+                  chat={chat}
+                  document={doc()}
+                  cardTarget={cardTarget()}
+                  queueEdit={queue}
+                  onPointerGesture={interaction.view.markUserScroll}
+                />
               </Show>
             </div>
           </ScrollView>

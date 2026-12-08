@@ -3,12 +3,23 @@ import { Match, Switch } from "solid-js"
 import customManagedProvider from "./custom-managed-provider.svg"
 import { OpenCodeLogo } from "./opencode-logo"
 
+// Nexus catalog IDs that differ from the public icon registry.
+const nexusIcons = new Map([
+  ["codex_subscription", "openai"],
+  ["openai_api", "openai"],
+  ["gemini", "google"],
+  ["kimi_code", "kimi-for-coding"],
+  ["moonshot", "moonshotai-cn"],
+  ["moonshot_global", "moonshotai"],
+])
+
 export function ProviderModelIcon(props: { provider: { id: string; canonical?: string }; class?: string }) {
   const icon = () =>
     [
       props.provider.canonical,
       props.provider.canonical?.replace(/-token-plan$/, ""),
       props.provider.id.replace(/^console-/, ""),
+      nexusIcons.get(props.provider.id),
     ].find((id) => id && id !== "synthetic" && hasProviderIcon(id))
 
   return (

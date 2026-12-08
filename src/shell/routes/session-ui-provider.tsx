@@ -2,12 +2,26 @@ import { DataProvider } from "@opencode/session-ui/context"
 import { MarkdownProvider } from "@opencode/session-ui/context/markdown"
 import { showToast } from "@opencode/ui/toast"
 import { parsePathLineSuffix } from "@opencode/util/path"
-import type { ComponentProps } from "solid-js"
+import { createMemo, type ComponentProps } from "solid-js"
+import { ChatTranscript } from "@/nexus/transcript"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createMarkdownEcharts } from "@opencode/session-ui/markdown-echarts"
 import { useSettings } from "@/settings/model"
 import { readableError } from "@/shell/errors/readable"
 import { resolveFilePath } from "@/workspaces/files/path"
+
+export function NexusMessageTimeline(props: ComponentProps<typeof ChatTranscript>) {
+  const data = createMemo<ComponentProps<typeof DataProvider>["data"]>(() => ({
+    session: [],
+    session_status: { [props.chat.s.id]: { type: props.chat.s.snapshot.busy ? "busy" : "idle" } },
+    session_diff: {},
+  }))
+  return (
+    <SessionUIProvider directory="" data={data()}>
+      <ChatTranscript {...props} />
+    </SessionUIProvider>
+  )
+}
 
 export function SessionUIProvider(props: ComponentProps<typeof DataProvider>) {
   const language = useLanguage()
