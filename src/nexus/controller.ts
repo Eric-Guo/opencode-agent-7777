@@ -88,6 +88,7 @@ type Attempt = {
   target?: string
   runner: string | null
   createKey: string
+  createStartedAt?: number
   inputKey: string
   initialModes?: ModeValues
   initializingModes?: boolean
@@ -585,12 +586,19 @@ export function createChatController(
             }
           : undefined,
         createKey: uuid(),
+        createStartedAt: s.id ? undefined : Date.now(),
         inputKey: uuid(),
       }
       const submission = attempt
       set("prepared", messageText() === submission.text)
       persist()
       if (!s.id) {
+        // Old drafts can have an uncertain create key with no record of its age.
+        const started = submission.createStartedAt
+        if (typeof started !== "number" || !Number.isFinite(started) || Date.now() - started >= 24 * 60 * 60 * 1000)
+          throw new Error(
+            "Creation is unconfirmed. Check recent conversations before editing this draft to start a new one.",
+          )
         const created = await api<{ id: string }>("/chats", c.scope, {
           title: "",
           runner: submission.runner,

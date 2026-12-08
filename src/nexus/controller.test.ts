@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, setSystemTime, test } from "bun:test"
 import { createChatController, RequestError, type request } from "./controller"
 import type { Connection, Snapshot } from "./chat"
 import { timeline } from "./timeline"
@@ -210,6 +210,54 @@ test("retry after a lost creation receipt and a lost input receipt reuses the or
   expect(inputs[0]).toBe(inputs[1])
   expect(inputs[0]).not.toBe(creates[0])
   next.close()
+})
+test.each(["expired", "legacy"])("%s creation receipts retain the draft until an explicit new attempt", async (kind) => {
+  const storage = new Map<string, string>()
+  const writes: string[] = []
+  const keys: string[] = []
+  const handler = async (path: string, body?: { key: string }) => {
+    if (body) writes.push(path)
+    if (path === "/chats" && body) {
+      keys.push(body.key)
+      throw new Error("lost create receipt")
+    }
+    return empty()
+  }
+  const start = Date.UTC(2026, 0, 1)
+  const day = 24 * 60 * 60 * 1000
+  const first = fixture(handler, storage).controller
+  const restored = fixture(handler, storage).controller
+  try {
+    setSystemTime(start)
+    await first.connect()
+    first.edit("Keep this draft")
+    await first.send()
+    if (kind === "legacy") {
+      const key = "7777.nexus.scope.draft."
+      const saved = JSON.parse(storage.get(key)!)
+      delete saved.attempt.createStartedAt
+      storage.set(key, JSON.stringify(saved))
+    } else {
+      setSystemTime(start + day - 1)
+      await first.send()
+      expect(keys).toEqual([keys[0], keys[0]])
+      setSystemTime(start + day)
+    }
+    await restored.connect()
+    writes.length = 0
+    await restored.send()
+    expect(writes).toEqual([])
+    expect(restored.s.error).toContain("recent conversations")
+    expect(restored.s.draft).toBe("Keep this draft")
+    restored.edit("Start a fresh conversation")
+    await restored.send()
+    expect(writes).toEqual(["/chats"])
+    expect(keys.at(-1)).not.toBe(keys[0])
+  } finally {
+    first.close()
+    restored.close()
+    setSystemTime()
+  }
 })
 test("a card-only retry reuses its ticket after reload and preserves newer draft edits on acceptance", async () => {
   const storage = new Map<string, string>()
