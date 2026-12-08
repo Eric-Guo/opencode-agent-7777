@@ -7,6 +7,7 @@ import type { ModelProvider, PlatformModelProviderConfiguration, PlatformDiscove
 import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
 import type { ManagementClient } from "./client"
 import { ProviderConnectionForm } from "../providers/connect/form"
+import { ProviderModelIcon } from "../providers/provider-icon"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
 import { SettingsPanelHeader } from "@/settings/section"
@@ -113,7 +114,12 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
         <For each={providers()}>
           {(row) => (
             <SettingsRow
-              title={<h3>{row.display_name || row.id}</h3>}
+              title={
+                <h3 class="flex items-center gap-2">
+                  <ProviderModelIcon provider={row} />
+                  {row.display_name || row.id}
+                </h3>
+              }
               description={
                 <>
                   <p>
@@ -172,7 +178,10 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
       <Show when={s.configuration}>
         {(configuration) => (
           <div class="nexus-card">
-            <h3>{configuration().provider.display_name || s.selected}</h3>
+            <h3 class="flex items-center gap-2">
+              <ProviderModelIcon provider={configuration().provider} />
+              {configuration().provider.display_name || s.selected}
+            </h3>
             <Button
               disabled={c.state.busy}
               onClick={() =>
