@@ -4,7 +4,6 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { TextInput } from "@opencode/ui/text-input"
 import { showToast } from "@opencode/ui/toast"
-import { uuid } from "@opencode/util/uuid"
 import { createSignal, onCleanup, Show } from "solid-js"
 import { sessionRemoved } from "@/home/sessions/switcher-compact"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -13,6 +12,7 @@ import type { ServerInfo } from "@/runtime/server/resolver-compact"
 import { currentDraft, currentRuntime, isCurrentDirectory, state } from "@/runtime/server/session-store-compact"
 import { createSessionDeleteState, transitionSessionDelete, type SessionDeleteState } from "@/session/delete-machine"
 import { sessionLabel } from "@/session/title"
+import { openScopedDialog, type ScopedDialogControls } from "@/shell/commands/scoped-dialog"
 import { readableError } from "@/shell/errors/readable"
 import { createSessionTitleRegenerator, type SessionTitleTarget } from "./regenerate-title"
 import { createSessionRenamer } from "./rename-session"
@@ -51,10 +51,7 @@ export function createSessionActions() {
     const renameBlocked = () => action === "rename" && titleRegenerator.busy(id)
     if (renameBlocked()) return
     const name = sessionLabel(session)
-    const layer = uuid()
-    const close = () => dialog.close(layer)
     const signal = AbortSignal.any([owner.signal, lifetime.signal])
-    signal.addEventListener("abort", close, { once: true })
 
     // A confirmed write belongs to this target even if navigation dismisses its dialog.
     const target = { api: owner.api, sessionID: id, lifetime: lifetime.signal, sameDirectory }
@@ -70,8 +67,8 @@ export function createSessionActions() {
               ),
             apply: () => sessionRemoved(id),
           }
-    const submit = async (title: string) => {
-      if (signal.aborted || busy() || renameBlocked() || dialog.active?.id !== layer) return
+    const submit = async (title: string, layer: ScopedDialogControls) => {
+      if (signal.aborted || busy() || renameBlocked() || !layer.active()) return
       writing = { sessionID: id, server }
       const pending = dispatch({ type: "started" })
       if (pending.status !== "loading") return
@@ -86,7 +83,7 @@ export function createSessionActions() {
       }
       if (write() !== pending) return
       const result = dispatch(outcome)
-      if (result.status === "failed" && !signal.aborted && dialog.active?.id !== layer) {
+      if (result.status === "failed" && !signal.aborted && !layer.active()) {
         showToast({
           variant: "error",
           title: language.t(action === "rename" ? "command.session.rename" : "command.session.delete"),
@@ -94,28 +91,26 @@ export function createSessionActions() {
         })
       }
       if (result.status !== "ready") return
-      close()
+      layer.close()
       if (sameDirectory()) {
         command.apply(title)
         markSaved()
       }
     }
     setWrite(action === "delete" ? createSessionDeleteState(id) : createLoadState())
-    void dialog.show(
-      () => (
+    void openScopedDialog(dialog, {
+      signal,
+      render: (layer) => (
         <SessionActionDialog
           action={action}
           name={name}
           busy={busy() || renameBlocked()}
           error={writeError()}
-          close={close}
-          submit={submit}
+          close={layer.close}
+          submit={(title) => submit(title, layer)}
         />
       ),
-      () => signal.removeEventListener("abort", close),
-      layer,
-      signal,
-    )
+    })
   }
 
   function writeError() {

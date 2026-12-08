@@ -1,7 +1,6 @@
 import type { SessionInfo } from "@opencode/client/promise"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { uuid } from "@opencode/util/uuid"
 import {
   createEffect,
   createMemo,
@@ -19,6 +18,7 @@ import { bounded } from "@/runtime/server/operation"
 import { createSessionRuntime, type SessionRuntime } from "@/runtime/server/runtime"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { readableError } from "@/shell/errors/readable"
 import { createSessionReferenceLookup, referenceAvailable, referenceRemoved } from "./session-reference-lookup"
@@ -61,14 +61,13 @@ export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefine
       dialog.closing
     )
       return
-    const id = uuid()
     opened = true
     const owner = new AbortController()
     const signal = AbortSignal.any([owner.signal, references.signal])
-    const close = () => dialog.close(id)
-    references.signal.addEventListener("abort", close, { once: true })
-    void dialog.push(
-      () => (
+    void openScopedDialog(dialog, {
+      signal: references.signal,
+      mode: "push",
+      render: () => (
         <SessionTranscriptDialog
           parent={origin}
           sessionID={sessionID}
@@ -78,14 +77,11 @@ export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefine
           signal={signal}
         />
       ),
-      () => {
+      onClose: () => {
         opened = false
-        references.signal.removeEventListener("abort", close)
         owner.abort()
       },
-      id,
-      references.signal,
-    )
+    })
   }
   return {
     child: (id: string) => open("child", id),

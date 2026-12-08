@@ -234,6 +234,12 @@ public session data and Markdown providers. One adapter supplies shell callbacks
 timeline preferences. Each view supplies the public session document for its own history, and the main timeline
 also supplies its composer actions and changed-files source.
 
+The transcript viewer, message picker, fork confirmation, and rename and delete dialogs share
+`shell/commands/scoped-dialog.ts`. The public dialog stack guards deferred opens and restores focus.
+The compact adapter closes a mounted layer when its owning signal aborts and releases its listener when the
+layer closes. Fork can settle a cancelled confirmation immediately. Confirmed session writes keep the lifetime
+of the command that started them.
+
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
 Each action owns its label, tooltip, availability and click handler.

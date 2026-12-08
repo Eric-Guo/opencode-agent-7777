@@ -233,6 +233,11 @@ server event or HTTP success within 15 seconds. Active-session deletion uses the
 activation paths. The context inspector, session menus and `/export` share a screen-owned exporter. A recent-row
 action uses the selected row's session ID.
 
+`shell/commands/scoped-dialog.ts` shares retirement across rename, delete, the message picker, fork confirmation,
+and stacked transcripts. The public `@opencode/ui/context/dialog` stack guards a deferred open with the captured
+signal and owns focus restoration. The compact adapter closes the matching layer on abort and releases its
+listener on close. The abort callback settles fork confirmation even if its layer was still waiting to open.
+
 The public timeline’s `onNavigateToSession` callback opens a subagent task or completion notice in
 `shell/routes/session-transcript.tsx`. The viewer verifies the immediate parent. The shared Markdown provider's
 `sessionTitle` and `openSession` callbacks use the same viewer for references in prompts and answers.
@@ -406,6 +411,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session dialog retirement (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck
+and the standalone, shared and browser-enabled builds. All three output sets had zero app or desktop sources
+in their maps. Browser fixtures covered cancellation during navigation, fork confirmation and reopening a loading
+transcript. The live app returned focus after cancelling Rename and Delete and dismissing Jump to message at
+`1/9`. The three-run production check passed nine-dialog history and scrolling with the same 138 requests
+across 22 endpoints as the previous build. Logs are in `node_modules/.cache/scoped-dialog-parity/`.
 
 Shared transcript wiring (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck,
 the standalone and shared builds, and a browser-enabled production build. All three output sets had zero app

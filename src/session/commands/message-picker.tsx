@@ -2,11 +2,11 @@ import type { SessionMessageInfo, SessionMessageUser } from "@opencode/client/pr
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
-import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { selectSessionUserMessages } from "@/session/session-domain"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { matchingPickerRows, messagePickerRows, type MessagePickerAction } from "./message-picker-rows"
 
 const LABELS = {
@@ -62,11 +62,9 @@ function MessagePicker(props: {
 export function useMessagePicker(action: MessagePickerAction, visibleMessages: () => SessionMessageInfo[]) {
   const dialog = useDialog()
   return (runtime: SessionRuntime, onSelect: (id: string) => void, signal = runtime.signal) => {
-    const id = uuid()
-    const close = () => dialog.close(id)
-    signal.addEventListener("abort", close, { once: true })
-    void dialog.show(
-      () => (
+    void openScopedDialog(dialog, {
+      signal,
+      render: () => (
         <MessagePicker
           action={action}
           messages={selectSessionUserMessages(visibleMessages(), (id) => !!runtime.deliveredPrompt(id))}
@@ -75,9 +73,6 @@ export function useMessagePicker(action: MessagePickerAction, visibleMessages: (
           }}
         />
       ),
-      () => signal.removeEventListener("abort", close),
-      id,
-      signal,
-    )
+    })
   }
 }
