@@ -6,26 +6,23 @@ import "./session-websearch-dock.css"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsRow } from "@/settings/row"
 import type { WebSearchRequestModel } from "./websearch"
+import { selectWebSearchDockView } from "./websearch-machine"
 
 export function SessionWebSearchDock(props: { model: WebSearchRequestModel }) {
   const language = useLanguage()
+  const view = createMemo(() => props.model.view())
   const options = createMemo(() => [
-    ...(props.model.specific() ? [] : [{ value: "random", label: language.t("session.websearch.any") }]),
-    ...props.model.options(),
+    ...(view().specific ? [] : [{ value: "random", label: language.t("session.websearch.any") }]),
+    ...view().options,
   ])
-  const current = createMemo(() => options().find((option) => option.value === props.model.selected()))
-  const busy = () => props.model.sending() || !props.model.connected()
+  const current = createMemo(() => options().find((option) => option.value === view().selected))
+  const dock = createMemo(() => selectWebSearchDockView(view(), props.model.connected(), !!current()))
   const status = () => {
-    if (props.model.sending()) return
-    if (props.model.loading()) return language.t("common.loading")
-    if (props.model.failed()) return language.t("session.websearch.failed")
-    if (props.model.loadFailed()) return language.t("session.websearch.loadFailed")
-    if (!props.model.options().length) return language.t("session.websearch.empty")
-    if (props.model.optionUnavailable()) return language.t("session.websearch.unavailable")
+    const key = dock().status
+    return key && language.t(key)
   }
-  const unavailable = () => props.model.loading() || props.model.loadFailed() || !props.model.options().length
   const submit = (selection: string | false) => {
-    if (busy()) return
+    if (dock().busy) return
     void props.model.submit(selection)
   }
 
@@ -33,7 +30,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel }) {
     <section
       data-component="session-websearch-dock"
       aria-label={language.t("session.websearch.title")}
-      aria-busy={props.model.sending()}
+      aria-busy={view().sending}
     >
       <DockShell class="websearch-body">
         <div class="websearch-setting">
@@ -48,7 +45,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel }) {
               value={(option) => option.value}
               label={(option) => option.label}
               onSelect={(option) => option && props.model.select(option.value)}
-              disabled={busy() || unavailable()}
+              disabled={dock().selectDisabled}
               placeholder={language.t("session.websearch.provider")}
               contentClass="websearch-provider-menu"
             />
@@ -58,15 +55,15 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel }) {
       <DockTray attach="top" class="websearch-footer">
         <div class="websearch-status" aria-live="polite">
           <span>{status()}</span>
-          <Show when={props.model.loadFailed()}>
-            <Button variant="ghost" size="small" onClick={props.model.retry} disabled={busy()}>
+          <Show when={dock().showRetry}>
+            <Button variant="ghost" size="small" onClick={props.model.retry} disabled={dock().busy}>
               {language.t("session.websearch.retry")}
             </Button>
           </Show>
         </div>
         <div class="websearch-actions">
-          <Show when={!props.model.specific()}>
-            <Button variant="ghost" size="small" onClick={() => submit(false)} disabled={busy()}>
+          <Show when={dock().showDisable}>
+            <Button variant="ghost" size="small" onClick={() => submit(false)} disabled={dock().busy}>
               {language.t("session.websearch.disable")}
             </Button>
           </Show>
@@ -74,10 +71,10 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel }) {
             variant="submit"
             size="small"
             onClick={() => {
-              const selected = props.model.selected()
+              const selected = view().selected
               if (selected) submit(selected)
             }}
-            disabled={busy() || unavailable() || !current()}
+            disabled={dock().enableDisabled}
           >
             {language.t("session.websearch.enable")}
           </Button>

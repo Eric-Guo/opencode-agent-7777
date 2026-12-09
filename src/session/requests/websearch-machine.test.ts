@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { FormCreated, FormInfo } from "@opencode/client/promise"
 import {
   createWebSearchState,
+  selectWebSearchDockView,
   selectWebSearchView,
   transitionWebSearch,
   WEBSEARCH_REPLIED_LIMIT,
@@ -77,6 +78,70 @@ function settled(state: WebSearchState, type: "reply.succeeded" | "reply.already
     attempt: state.attempt,
   } as const
 }
+
+describe("websearch dock controls", () => {
+  const cases = [
+    {
+      name: "loading takes precedence over a previous failure",
+      view: { loading: true, failed: true },
+      expected: { status: "common.loading", selectDisabled: true, enableDisabled: true },
+    },
+    {
+      name: "a failed lookup on an empty consent form leaves retry and decline enabled",
+      view: { loadFailed: true, options: [] },
+      expected: {
+        status: "session.websearch.loadFailed",
+        busy: false,
+        enableDisabled: true,
+        showDisable: true,
+        showRetry: true,
+      },
+    },
+    {
+      name: "a failed reply takes precedence over a failed provider lookup",
+      view: { failed: true, loadFailed: true, options: [] },
+      expected: {
+        status: "session.websearch.failed",
+        busy: false,
+        selectDisabled: true,
+        showDisable: true,
+        showRetry: true,
+      },
+    },
+    {
+      name: "sending with an empty list hides the status and locks the controls",
+      view: { sending: true, options: [] },
+      expected: { status: undefined, busy: true, enableDisabled: true, selectDisabled: true },
+    },
+    {
+      name: "an empty provider form takes precedence over a removed choice",
+      view: { specific: true, options: [], optionUnavailable: true },
+      expected: { status: "session.websearch.empty", enableDisabled: true, showDisable: false, showRetry: false },
+    },
+    {
+      name: "a replacement provider can be confirmed",
+      view: { specific: true, optionUnavailable: true },
+      expected: { status: "session.websearch.unavailable", selectDisabled: false, enableDisabled: false },
+    },
+  ]
+  test.each(cases)("$name", ({ view, expected }) => {
+    expect(selectWebSearchDockView({ ...selectWebSearchView(ready()), ...view }, true, true)).toMatchObject(expected)
+  })
+
+  test("only a connected dock with a selection can enable search", () => {
+    const view = selectWebSearchView(ready())
+    expect(selectWebSearchDockView(view, false, true)).toMatchObject({
+      busy: true,
+      selectDisabled: true,
+      enableDisabled: true,
+    })
+    expect(selectWebSearchDockView(view, true, false)).toMatchObject({
+      busy: false,
+      selectDisabled: false,
+      enableDisabled: true,
+    })
+  })
+})
 
 describe("websearch machine bug replays", () => {
   test("a dropped consent form no longer pins the dock after the handoff times out", () => {

@@ -15,17 +15,20 @@ export function useContextDialog(exporter: SessionExporter) {
   )
   const usd = createMemo(() => new Intl.NumberFormat(language.intl(), { style: "currency", currency: "USD" }))
   const cost = createMemo(() => usd().format(state.session?.cost ?? 0))
-  const open = useSessionDialog({
-    id: "compact-session-context",
+  const show = useSessionDialog({
     title: () => language.t("context.title"),
     loading: () => language.t("context.loading"),
     failed: () => language.t("context.failed"),
     containerClass: "!h-[min(80vh,640px)] !w-[min(calc(100vw_-_16px),900px)]",
-    render: (runtime) => (
-      <Show when={currentRuntime() === runtime}>
-        <SessionContextTab runtime={runtime} exporter={exporter} stats={stats()} cost={cost()} />
-      </Show>
-    ),
   })
+  const open = (returnFocus?: HTMLElement) =>
+    show(
+      (runtime) => (
+        <Show when={currentRuntime() === runtime}>
+          <SessionContextTab runtime={runtime} exporter={exporter} stats={stats()} cost={cost()} />
+        </Show>
+      ),
+      returnFocus,
+    )
   return { open, stats, cost }
 }

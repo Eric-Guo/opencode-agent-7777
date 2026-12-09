@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
-import { setupProviderSession } from "./provider-connect.fixture"
+import { enableModelManager, setupProviderSession } from "./provider-connect.fixture"
+import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 provider fixture Electron/44", locale: "en-US" })
 if (process.env.PROVIDER_TEST_DIST_URL) test.use({ baseURL: process.env.PROVIDER_TEST_DIST_URL })
@@ -71,6 +72,61 @@ test("retains manager search and returns focus through both dialog layers", asyn
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused()
   expect(f.writes).toEqual([])
 })
+
+for (const { session, dismiss } of [
+  { session: "First", dismiss: false },
+  { session: "First", dismiss: true },
+  { session: "Second", dismiss: false },
+]) {
+  test(`delayed manager in ${session} keeps the draft with Rename ${dismiss ? "closed" : "open"}`, async ({ page }) => {
+    const { errors, writes } = await setupSession(page, undefined, [], {
+      apiBasePath: "/component-tests",
+      beforeOpen: () => enableModelManager(page),
+    })
+    const managerModule = /\/(?:src\/providers\/models\/manage\.tsx|assets\/manage-[^/]+\.js)(?:\?.*)?$/
+    const release = Promise.withResolvers<void>()
+    await page.route(managerModule, async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      await page.getByRole("button", { name: "Model", exact: true }).click()
+      const loading = page.waitForRequest(managerModule)
+      await page.getByRole("button", { name: "Manage models" }).click()
+      const request = await loading
+      if (session === "Second") {
+        await page.getByRole("button", { name: "Recent sessions", exact: true }).click()
+        await page.getByRole("option", { name: /Second/ }).click()
+      }
+      const options = page.getByRole("button", { name: `Options for ${session}` })
+      await expect(options).toBeVisible()
+      const editor = page.getByRole("textbox", { name: "Message", exact: true })
+      await editor.fill("Keep this draft")
+      await options.click()
+      await page.getByRole("menuitem", { name: "Rename session" }).click()
+      const field = page.getByRole("textbox", { name: "Rename session" })
+      await expect(field).toBeFocused()
+      if (dismiss) {
+        await field.press("Escape")
+        await editor.focus()
+      }
+      release.resolve()
+      // Join the original module evaluation before checking its deferred dialog open.
+      await page.evaluate(async (url) => {
+        await import(url)
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve))
+      }, request.url())
+      await expect(dismiss ? editor : field).toBeFocused()
+      await expect(page.getByRole("dialog", { name: "Manage models" })).toHaveCount(0)
+      if (!dismiss) await field.press("Escape")
+      await expect(editor).toHaveText("Keep this draft")
+      expect(writes).toEqual([])
+      expect(errors).toEqual([])
+    } finally {
+      release.resolve()
+    }
+  })
+}
 
 test("lets the user correct a rejected key without retaining the prior secret", async ({ page }) => {
   const f = await setupProviderSession(page, [
@@ -264,6 +320,7 @@ test("adding an account keeps the earlier server credential available", async ({
   await dialog.getByLabel("API key", { exact: true }).fill("fixture-only-key")
   await f.button("Save").click()
   await f.button("Done").click()
+  await expect(f.button("Connect provider")).toBeFocused()
   await f.button("Connect provider").click()
   await dialog.getByRole("option", { name: "Example provider" }).click()
   await expect(dialog.getByText("Existing account", { exact: true })).toBeVisible()

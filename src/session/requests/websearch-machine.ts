@@ -218,6 +218,28 @@ export function selectWebSearchView(state: WebSearchState): WebSearchView {
   }
 }
 
+function dockStatus(view: WebSearchView) {
+  if (view.sending) return
+  if (view.loading) return "common.loading"
+  if (view.failed) return "session.websearch.failed"
+  if (view.loadFailed) return "session.websearch.loadFailed"
+  if (!view.options.length) return "session.websearch.empty"
+  if (view.optionUnavailable) return "session.websearch.unavailable"
+}
+
+export function selectWebSearchDockView(view: WebSearchView, connected: boolean, hasSelection: boolean) {
+  const busy = view.sending || !connected
+  const selectDisabled = busy || view.loading || view.loadFailed || !view.options.length
+  return {
+    busy,
+    selectDisabled,
+    enableDisabled: selectDisabled || !hasSelection,
+    showDisable: !view.specific,
+    showRetry: view.loadFailed,
+    status: dockStatus(view),
+  } as const
+}
+
 const FINISH: WebSearchEffect = { type: "respond.finish" }
 
 function same(state: WebSearchState): WebSearchTransition {

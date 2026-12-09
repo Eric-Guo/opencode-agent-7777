@@ -141,5 +141,5 @@ test.each(["already-settled", "failure"] as const)("an early provider is never a
   await pending
   expect(f.replies).toHaveLength(1)
   expect(f.listeners.size).toBe(0)
-  expect(f.model.failed()).toBe(outcome === "failure")
+  expect(f.model.view().failed).toBe(outcome === "failure")
 })

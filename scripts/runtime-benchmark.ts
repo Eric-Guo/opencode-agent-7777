@@ -330,6 +330,10 @@ try {
         const transcriptReads = requests[transcriptPath]
         const editor = page.getByRole("textbox", { name: "Message", exact: true })
         const ring = page.getByRole("button", { name: "View context usage", exact: true })
+        const command = page.getByRole("option", {
+          name: "/context View token usage, context capacity, and session cost",
+          exact: true,
+        })
         const indicator = ring.locator('[data-component="progress-circle"][data-appearance="indicator"]')
         const ringPercentage = () =>
           indicator.locator('[data-slot="progress-circle-progress"]').evaluate((circle) => {
@@ -344,9 +348,7 @@ try {
         await editor.fill("Keep this draft while checking usage")
         await page.getByRole("button", { name: "Add images and files", exact: true }).click()
         await page.getByRole("menuitem", { name: "Commands /", exact: true }).click()
-        await page
-          .getByRole("button", { name: "/context View token usage, context capacity, and session cost", exact: true })
-          .click()
+        await command.click()
         const details = page.getByRole("dialog", { name: "Context usage", exact: true })
         await expect(details.getByRole("status")).toContainText("No assistant usage is available")
         const stat = (label: string) =>
@@ -423,11 +425,14 @@ try {
         await expect(details).toBeHidden()
         await expect(editor).toHaveText("Keep this draft while checking usage")
         await expect(editor).toBeFocused()
+        const caret = await editor.evaluate((element) => {
+          const selection = window.getSelection()
+          return selection?.isCollapsed && element.contains(selection.focusNode) ? selection.focusOffset : undefined
+        })
+        expect(caret).toBe("Keep this draft while checking usage".length)
         await page.getByRole("button", { name: "Add images and files", exact: true }).click()
         await page.getByRole("menuitem", { name: "Commands /", exact: true }).click()
-        await page
-          .getByRole("button", { name: "/context View token usage, context capacity, and session cost", exact: true })
-          .click()
+        await command.click()
         await expect(raw).toHaveAttribute("aria-expanded", "false")
         await expect(files).toHaveCount(0)
         await details.getByRole("button", { name: "Close", exact: true }).click()

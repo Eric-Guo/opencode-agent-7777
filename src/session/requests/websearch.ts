@@ -127,14 +127,7 @@ export function createWebSearchRequest(input: {
 
   return {
     request: () => view().request,
-    options: () => view().options,
-    selected: () => view().selected,
-    specific: () => view().specific,
-    loading: () => view().loading,
-    loadFailed: () => view().loadFailed,
-    failed: () => view().failed,
-    optionUnavailable: () => view().optionUnavailable,
-    sending: () => view().sending,
+    view,
     connected: input.connected,
     select: (value: string) => dispatch({ type: "select", value }),
     retry: () => dispatch({ type: "retry" }),

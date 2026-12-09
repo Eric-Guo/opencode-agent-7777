@@ -4,6 +4,7 @@ import type { JSX } from "solid-js"
 
 export type ScopedDialogControls = {
   close: VoidFunction
+  dismiss: VoidFunction
   active: () => boolean
 }
 
@@ -18,7 +19,11 @@ export function openScopedDialog(
   },
 ) {
   const id = uuid()
-  const layer = { close: () => dialog.close(id), active: () => dialog.active?.id === id }
+  const layer = {
+    close: () => dialog.close(id),
+    dismiss: () => dialog.dismiss(id),
+    active: () => dialog.active?.id === id,
+  }
   const abort = () => {
     input.onAbort?.()
     layer.close()

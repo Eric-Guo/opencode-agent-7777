@@ -109,9 +109,11 @@ controls, including native input validation. Session and subagent requests take 
 The compact form adapter routes answers and dismissals to their owner and reconciles pending forms on reconnect.
 The production-entry fixture in `component-tests/request-routing.spec.ts` covers routing, typed replies and retry.
 Web-search consent follows `session/requests/{websearch,websearch-machine}.ts`. A local state machine tracks
-the choice and provider replies across HTTP, events and pending-form reads. The compact request model owns
-child-session routing and shared-client access. The compact dock retains its existing controls and asks for
-confirmation when a selected provider disappears. Browser coverage lives in `component-tests/websearch.spec.ts`.
+the choice and provider replies across HTTP, events and pending-form reads. Its pure `selectWebSearchDockView`
+selector chooses the status, enabled actions and visibility of Retry and Don’t use search. The dock renders
+those choices using the existing shared controls and translations. A failed lookup still lets the user decline
+consent, and a missing provider requires confirmation of a replacement. The compact request model owns
+child-session routing, deadlines and shared-client access. Browser coverage lives in `component-tests/websearch.spec.ts`.
 Composer catalog projection stays in `composer/suggestions/catalog-compact.ts`: local/server commands share
 one row builder, and context/file mentions are independent of runtime wiring. Attachment IDs reuse public
 `@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.
@@ -233,10 +235,16 @@ server event or HTTP success within 15 seconds. Active-session deletion uses the
 activation paths. The context inspector, session menus and `/export` share a screen-owned exporter. A recent-row
 action uses the selected row's session ID.
 
-`shell/commands/scoped-dialog.ts` shares retirement across rename, delete, the message picker, fork confirmation,
-and stacked transcripts. The public `@opencode/ui/context/dialog` stack guards a deferred open with the captured
-signal and owns focus restoration. The compact adapter closes the matching layer on abort and releases its
-listener on close. The abort callback settles fork confirmation even if its layer was still waiting to open.
+`shell/commands/scoped-dialog.ts` assigns a fresh ID to each Rename, Delete, message picker, fork confirmation,
+transcript, Context, Review, Manage models and Connect provider opening. The public `@opencode/ui/context/dialog`
+stack guards deferred opens and restores focus. The compact adapter closes the matching layer on abort and
+releases its listener on close. The abort callback settles fork confirmation even if its layer was still waiting
+to open. Context and Review capture the runtime and focus destination for each opening.
+
+The source-gated model manager ignores a pending import's result if its composer owner changes or another dialog opens.
+The manager pushes Connect provider as a child. Done dismisses just the active child, so the manager retains its
+search and the Connect provider button regains focus. Selecting a connected model closes the child and its
+own manager before returning focus to the composer.
 
 The public timeline’s `onNavigateToSession` callback opens a subagent task or completion notice in
 `shell/routes/session-transcript.tsx`. The viewer verifies the immediate parent. The shared Markdown provider's
@@ -411,6 +419,18 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Dialog ownership and web-search consent (2026-12-10). The source reference was OpenCode `th2.4.5`.
+All 46 web-search unit tests passed. The full Bun suite reported 781 passes and one failure. The committed-revert
+history test made an extra request for the first page, also reproduced on an untouched copy of 7777 at `4e0d4e28`.
+Typecheck and both builds passed. All 2,008 standalone and 2,035 shared source maps had zero
+`packages/app` or `packages/desktop` source modules.
+
+All 164 browser tests passed. The fixtures exercised provider and consent writes, including retries and
+confirming a replacement provider in a child session. A delayed manager import preserved the draft and focus
+when Rename opened in the same session or a new session, and when Rename closed before the import finished.
+The production Context and Review fixture passed, including restoring the composer caret after `/context`.
+In the running app on port 4777, Escape returned focus to each header trigger with the counter at `1/9`.
 
 Session dialog retirement (2026-12-08). All 806 Bun tests and 161 browser tests passed, along with typecheck
 and the standalone, shared and browser-enabled builds. All three output sets had zero app or desktop sources

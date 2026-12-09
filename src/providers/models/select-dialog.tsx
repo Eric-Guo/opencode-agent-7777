@@ -6,6 +6,7 @@ import { SearchList, type SearchListHandle } from "@opencode/ui/search-list"
 import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { abort } from "@opencode/util/abort"
 import {
   batch,
   type ComponentProps,
@@ -35,6 +36,7 @@ import { currentData, currentDirectory } from "@/runtime/server/session-store-co
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { handleDocumentSearchKeydown } from "@/shell/commands/search-keydown"
 import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { matchesModelSearch } from "./search"
 import { isFreeModel } from "./models"
 import { ModelTooltip } from "./tooltip"
@@ -54,12 +56,16 @@ export function ModelSelectorPopover(props: {
   onClose?: () => void
 }) {
   const dialog = useDialog()
-  const [opening, setOpening] = createSignal<{ owner: ConnectionOwner; controller: AbortController }>()
+  const [opening, setOpening] = createSignal<{
+    owner: ConnectionOwner
+    controller: AbortController
+    loading: boolean
+  }>()
   createComputed(() => {
     const pending = opening()
-    if (pending && !pending.owner.current()) pending.controller.abort()
+    if (pending && (!pending.owner.current() || (pending.loading && dialog.active))) abort(pending.controller)
   })
-  onCleanup(() => opening()?.controller.abort())
+  onCleanup(() => abort(opening()?.controller))
 
   const prepareManage = DEFAULT_MODEL_CONFIG.manageModels
     ? () => {
@@ -69,38 +75,41 @@ export function ModelSelectorPopover(props: {
           selection: () => props.model,
           events: sessionEvents,
         })
-        opening()?.controller.abort()
+        abort(opening()?.controller)
         if (!connection) return () => {}
         const controller = new AbortController()
-        const pending = { owner: connection, controller }
+        const pending = { owner: connection, controller, loading: true }
         setOpening(pending)
-        return (current: () => boolean) => {
-          const owned = () => current() && connection.current() && !controller.signal.aborted
-          const release = () => setOpening((value) => (value === pending ? undefined : value))
-          if (!owned()) {
-            release()
-            return
-          }
-          void import("./manage")
-            .then(({ DialogManageModels }) => {
-              if (!owned()) return
-              return dialog.show(
-                () => (
-                  <DialogManageModels
-                    model={selection}
-                    connection={connection}
-                    onCloseAutoFocus={(event) => {
-                      event.preventDefault()
-                      if (connection.current() && !dialog.active) props.onClose?.()
-                    }}
-                  />
-                ),
-                undefined,
-                undefined,
-                AbortSignal.any([connection.signal, controller.signal]),
-              )
+        const signal = AbortSignal.any([connection.signal, controller.signal])
+        const release = () => {
+          setOpening((value) => (value === pending ? undefined : value))
+        }
+        return async (current: () => boolean) => {
+          const owned = () => !signal.aborted && current() && connection.current()
+          if (!owned()) return release()
+          try {
+            const { DialogManageModels } = await import("./manage")
+            if (!owned()) return release()
+            // From here the stack owns replacement, including the manager's own provider child.
+            pending.loading = false
+            await openScopedDialog(dialog, {
+              signal,
+              onClose: release,
+              render: () => (
+                <DialogManageModels
+                  model={selection}
+                  connection={connection}
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault()
+                    if (!signal.aborted && connection.current() && !dialog.active) props.onClose?.()
+                  }}
+                />
+              ),
             })
-            .finally(release)
+          } catch (error) {
+            release()
+            throw error
+          }
         }
       }
     : undefined

@@ -234,11 +234,16 @@ public session data and Markdown providers. One adapter supplies shell callbacks
 timeline preferences. Each view supplies the public session document for its own history, and the main timeline
 also supplies its composer actions and changed-files source.
 
-The transcript viewer, message picker, fork confirmation, and rename and delete dialogs share
-`shell/commands/scoped-dialog.ts`. The public dialog stack guards deferred opens and restores focus.
-The compact adapter closes a mounted layer when its owning signal aborts and releases its listener when the
-layer closes. Fork can settle a cancelled confirmation immediately. Confirmed session writes keep the lifetime
-of the command that started them.
+The transcript viewer, message picker, fork confirmation, Rename, Delete, Context usage, Review turn changes
+and Manage models use `shell/commands/scoped-dialog.ts`. Each opening has its own ID and follows its owner's abort signal.
+The public dialog stack guards deferred opens and restores focus. The compact adapter closes the matching
+layer when its owner retires. Fork can settle a cancelled confirmation immediately. Confirmed session writes
+keep the lifetime of the command that started them.
+
+When `manageModels` is enabled, the manager lazy-loads Connect provider as a child on the same stack.
+Escape and Done return focus to Connect provider in the manager and preserve its search. Selecting a
+connected model closes both layers and focuses the composer. Browser fixtures exercise delayed manager
+loads during navigation and while a replacement dialog has focus. [Verification results](docs/code_parity.md#validation)
 
 Undo, Redo, Review and New session use the public `@opencode/ui/icon-button` control. The adapter in
 `session/header/session-header-actions.tsx` gives these four buttons their compact shape and sizing.
@@ -485,11 +490,10 @@ or Enter. Both start at the common ancestor with that base; branch review includ
 review ends at `HEAD` and excludes them. `review/parts.tsx` owns the title, description, and empty states, keeping mode
 presentation out of the rendering/lifecycle panel. `review/{machine,model,panel,parts}` follows
 the review plugin's boundaries in `packages/gui-plugins`; the compact-only `review/trigger-compact.tsx` supplies its
-header action. `shell/commands/session-dialog-compact.tsx` shares the review and context dialogs' fixed-size lazy
-loading, error boundary, dismissal and activation lifetime in place of the main app's plugin host.
-The context ring supplies its explicit focus-return target through this local adapter. Escape and Close return
-to that ring after pointer or keyboard activation, including after a command-opened dialog. Command opens keep
-the shared provider's editor/caret restoration; a replaced dialog or session cannot reclaim focus.
+header action. `shell/commands/session-dialog-compact.tsx` gives Review and Context their fixed-size shell,
+loading state and error boundary. Each opening captures its runtime and focus destination. Escape returns
+focus to the header trigger, closing a command-opened Context restores the composer caret, and adding a review
+comment focuses the draft that received it.
 The local `review/machine.ts` routes the existing event stream for the open dialog. Reconnects and the captured
 session's execution outcomes and reverts refresh the selected comparison immediately. Only VCS modes refresh on
 file events from the same directory. The driver in `review/model.ts` waits 100 ms after the last matching file event
@@ -613,6 +617,8 @@ Dismiss or a server event. The dock uses the public `DockPrompt` shell and UI co
 compact form lifecycle, including the owning directory on writes to a directory-wide form.
 
 Web-search consent follows the main app’s `session/requests/{websearch,websearch-machine}.ts` boundary.
+The pure `selectWebSearchDockView` selector chooses the status and available controls. A failed provider
+lookup leaves **Retry** and **Don’t use search** available on the consent form. The dock supplies the labels.
 The compact dock sends **Any** and **Don’t use search** in one reply. For a named provider it waits for the
 server to accept `choose` before answering the same session’s provider form. Both the event stream and the
 request store can supply that form. If it is still missing after acceptance, 7777 reads pending forms once

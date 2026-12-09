@@ -1,40 +1,40 @@
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
-import { ErrorBoundary, Suspense, createEffect, on, onCleanup, type JSX } from "solid-js"
+import { abort } from "@opencode/util/abort"
+import { ErrorBoundary, Suspense, onCleanup, type JSX } from "solid-js"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { currentRuntime } from "@/runtime/server/session-store-compact"
+import { openScopedDialog } from "./scoped-dialog"
+
+type SessionDialogBody = (runtime: SessionRuntime, closeWithFocus: (focus: VoidFunction) => void) => JSX.Element
 
 // Embedded session tools share a dialog lifecycle instead of mounting the main app's plugin host.
 export function useSessionDialog(input: {
-  id: string
   title: () => string
   loading: () => string
   failed: () => string
   containerClass: string
-  render: (runtime: SessionRuntime, closeWithFocus: (focus: VoidFunction) => void) => JSX.Element
 }) {
   const dialog = useDialog()
-  createEffect(on(currentRuntime, () => dialog.close(input.id), { defer: true }))
-  onCleanup(() => dialog.close(input.id))
+  const owner = new AbortController()
+  onCleanup(() => abort(owner))
 
-  return (returnFocus?: HTMLElement) => {
+  return (render: SessionDialogBody, returnFocus?: HTMLElement) => {
     const runtime = currentRuntime()
     if (!runtime || runtime.signal.aborted) return
+    const signal = AbortSignal.any([runtime.signal, owner.signal])
     const title = runtime.view().session.title
     let afterClose: VoidFunction | undefined
-    const closeWithFocus = (focus: VoidFunction) => {
-      afterClose = focus
-      dialog.close(input.id)
-    }
 
-    void dialog.show(
-      () => (
+    void openScopedDialog(dialog, {
+      signal,
+      render: (layer) => (
         <Dialog
           containerClass={input.containerClass}
           onCloseAutoFocus={(event) => {
             // A show following a command dialog can inherit its earlier focus origin.
             // An explicit header opener owns final focus; commands keep the provider's caret restoration.
-            if (currentRuntime() !== runtime || runtime.signal.aborted || dialog.active) return
+            if (signal.aborted || dialog.active) return
             if (afterClose) {
               event.preventDefault()
               afterClose()
@@ -67,15 +67,16 @@ export function useSessionDialog(input: {
                   </div>
                 }
               >
-                {input.render(runtime, closeWithFocus)}
+                {render(runtime, (focus) => {
+                  if (!layer.active()) return
+                  afterClose = focus
+                  layer.close()
+                })}
               </Suspense>
             </ErrorBoundary>
           </DialogBody>
         </Dialog>
       ),
-      undefined,
-      input.id,
-      runtime.signal,
-    )
+    })
   }
 }

@@ -6,11 +6,7 @@ import { setupSession } from "./session.fixture"
 const basePath = "/component-tests"
 const location = { directory: "C:\\Work\\Agent" }
 
-export async function setupProviderSession(
-  page: Page,
-  integrations: IntegrationInfo[],
-  options: { paste?: boolean } = {},
-) {
+export async function enableModelManager(page: Page) {
   // Vite serves the source-configured deployment switch as a module. Compiled opt-in
   // bundles already contain the enabled value and never request this module.
   await page.route("**/src/providers/models/default-config.json*", (route) =>
@@ -19,6 +15,14 @@ export async function setupProviderSession(
       body: `export default ${JSON.stringify({ ...modelConfig, manageModels: true })}`,
     }),
   )
+}
+
+export async function setupProviderSession(
+  page: Page,
+  integrations: IntegrationInfo[],
+  options: { paste?: boolean } = {},
+) {
+  await enableModelManager(page)
   let available = false
   let terminal = false
   let invalidKey = false

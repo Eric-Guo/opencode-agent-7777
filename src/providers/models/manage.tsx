@@ -4,7 +4,8 @@ import { Dialog, DialogBody, DialogHeader, DialogTitleGroup, type DialogProps } 
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { useFilteredList } from "@opencode/ui/hooks"
-import { createEffect, createMemo, For, onCleanup, Show, type Component } from "solid-js"
+import { abort } from "@opencode/util/abort"
+import { createComputed, createMemo, For, onCleanup, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import "@/settings/settings.css"
 import type { ModelSelectorState } from "@/providers/models/selection"
@@ -13,6 +14,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import type { ConnectionOwner } from "@/providers/connect/owner"
+import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 
 type ModelItem = ReturnType<ModelSelectorState["list"]>[number]
@@ -24,77 +26,48 @@ export const DialogManageModels: Component<{
   onCloseAutoFocus?: DialogProps["onCloseAutoFocus"]
 }> = (props) => {
   const language = useLanguage()
-  const [store, setStore] = createStore({ collapsed: {} as Record<string, boolean>, opening: false, openFailed: false })
+  const [store, setStore] = createStore({
+    collapsed: {} as Record<string, boolean>,
+    connect: "idle" as "idle" | "opening" | "failed",
+  })
   const dialog = useDialog()
   const layer = useDialogLayer()
   const connection = props.connection
-  let childAttempt = 0
-  let child: { id: string; lifetime: AbortController } | undefined
-
-  const closeChild = () => {
-    child?.lifetime.abort()
-    if (child) dialog.close(child.id)
-  }
-  if (connection && layer) {
-    const retire = () => {
-      closeChild()
-      dialog.close(layer.id)
-    }
-    const abort = () => retire()
-    connection.signal.addEventListener("abort", abort, { once: true })
-    createEffect(() => {
-      if (layer.closing()) closeChild()
-      else if (connection.signal.aborted || !connection.current()) retire()
-    })
-    onCleanup(() => {
-      connection.signal.removeEventListener("abort", abort)
-      closeChild()
-    })
-  }
+  const lifetime = new AbortController()
+  createComputed(() => {
+    if (dialog.closing) abort(lifetime)
+  })
+  onCleanup(() => abort(lifetime))
 
   const openConnect = async (opener: HTMLButtonElement) => {
-    if (!connection || !layer || !connection.current() || connection.signal.aborted || layer.closing() || child) return
-    if (dialog.active?.id !== layer.id) return
-    const pending = { id: `${layer.id}:connect:${++childAttempt}`, lifetime: new AbortController() }
-    child = pending
-    const current = () =>
-      !pending.lifetime.signal.aborted &&
-      !layer.closing() &&
-      dialog.active?.id === layer.id &&
-      connection.current() &&
-      !connection.signal.aborted
-    setStore({ opening: true, openFailed: false })
+    if (!connection || !layer || store.connect === "opening") return
+    const signal = AbortSignal.any([lifetime.signal, connection.signal])
+    const current = () => !signal.aborted && connection.current() && dialog.active?.id === layer.id
+    if (!current()) return
+    setStore("connect", "opening")
     try {
       const { DialogConnectProvider } = await import("@/providers/connect/dialog")
-      if (!current() || !opener.isConnected) {
-        if (child === pending) child = undefined
-        return
-      }
+      if (!current() || !opener.isConnected) return
       opener.focus({ preventScroll: true })
-      await dialog.push(
-        () => (
+      await openScopedDialog(dialog, {
+        mode: "push",
+        signal,
+        render: (child) => (
           <DialogConnectProvider
             owner={connection}
-            done={() => dialog.dismiss(pending.id)}
+            done={child.dismiss}
             selected={() => {
-              if (dialog.active?.id !== pending.id) return
-              dialog.close(pending.id)
+              if (!child.active()) return
+              child.close()
               dialog.close(layer.id)
             }}
           />
         ),
-        () => {
-          pending.lifetime.abort()
-          if (child === pending) child = undefined
-        },
-        pending.id,
-        pending.lifetime.signal,
-      )
+      })
     } catch {
-      if (current()) setStore("openFailed", true)
-      if (child === pending) child = undefined
+      if (current()) setStore("connect", "failed")
     } finally {
-      if (!layer.closing() && connection.current() && !connection.signal.aborted) setStore("opening", false)
+      if (!signal.aborted) setStore("connect", (state) => (state === "opening" ? "idle" : state))
     }
   }
 
@@ -177,8 +150,8 @@ export const DialogManageModels: Component<{
           <Show when={connection && !connection.signal.aborted && connection.current()}>
             <Button
               variant="neutral"
-              aria-disabled={store.opening}
-              aria-busy={store.opening}
+              aria-disabled={store.connect === "opening"}
+              aria-busy={store.connect === "opening"}
               onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
                 void openConnect(event.currentTarget)
               }
@@ -186,7 +159,7 @@ export const DialogManageModels: Component<{
               {language.t("provider.connect.title")}
             </Button>
           </Show>
-          <Show when={store.openFailed}>
+          <Show when={store.connect === "failed"}>
             <p role="alert" class="w-full text-[13px] text-v2-state-fg-danger">
               {language.t("provider.connect.loadFailed")}
             </p>
