@@ -221,10 +221,10 @@ including records beyond the nine-dialog view. Human members with read access ca
 The retained compact question widget follows the main app’s `session/requests/question-machine.ts` boundary.
 Its local machine preserves selection order and tracks custom text separately from checked options, deduplicating matching values in the reply.
 
-Animated presence follows the main app's `runtime/{presence-machine,presence,animated-presence}.ts` boundaries
-with local implementations. Pure transitions own visibility, retained values and minimum-duration attempts;
-the driver owns DOM listeners, reduced-motion observation and bounded CSS exit timers. Reappearance, replacement
-elements, identity changes and disposal retire previous exit work. Immutable snapshots stay outside Solid stores.
+The compact composer uses `@opencode/ui/motion/presence` for drag-and-drop feedback and alternate delivery controls.
+The shared lifecycle retains outgoing values, observes reduced motion, and bounds CSS exits. Reappearance,
+element replacement, identity changes, and disposal retire the previous exit.
+
 The retained attachment menu uses the compact-only `shell/commands/menu-dismiss{,-machine}.ts` adapter to bound
 close-before-action work at 600 ms while preserving the two-frame focus-settlement delay after detachment.
 Each gesture captures its original element and opening attempt, so reopening, draft/session replacement and
@@ -325,18 +325,17 @@ visible messages and content parts by object identity, so a text delta updates i
 keeps earlier charts mounted. A replacement message gets a fresh view even if it has the same ID.
 If a snapshot changes a text part to reasoning in place, the timeline uses the raw reasoning text.
 
-`shell/routes/session-ui-provider.tsx` registers the local ECharts renderer through the public
-`MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`. Shared Markdown detects completed fences
-and disposes each renderer when its block changes or leaves the timeline. The 7777 adapter in
-`session/timeline/markdown-echarts.tsx` loads ECharts for recognized charts in timeline text parts, including
-compaction summaries. Reasoning keeps its fenced code. Charts resize with their containers.
+`shell/routes/session-ui-provider.tsx` opts into `@opencode/session-ui/markdown-echarts` and supplies its translated
+labels. Shared Markdown detects completed fences and disposes each chart when its block changes or leaves the
+timeline. The shared adapter loads ECharts for recognized charts in timeline text parts, including compaction
+summaries. Reasoning keeps its fenced code. Charts resize with their containers.
 **Show source / Hide source** reveals the original highlighted JSON, and **Copy** copies that source.
 The source stays readable while a chart loads or if rendering fails.
 **Reset** recreates only that chart from its original options, clearing zoom, pan, dragged-node positions, and legend
 selections while preserving source visibility and the chosen size/proportion. The adjacent **Small / Medium / Large**
 and **Wide / Square** selectors change one chart's viewport without resetting interactions. Choices are temporary.
 
-`session/timeline/markdown-echarts-layout.ts` selects initial layouts from series types, coordinates, and density.
+The shared chart adapter selects initial layouts from series types, coordinates, and density.
 The defaults were checked against the 24 chart examples in the compact timeline:
 
 | Size   | Square                                                          | Wide                                                                              |
@@ -368,7 +367,7 @@ types and `data`, `nodes`, or a `dataset`. Other JSON remains code. A chart appe
 message finishes; incomplete JSON stays visible during streaming. Charts use a white surface with ECharts' light
 defaults while honoring supplied colors and background options.
 
-The local `markdown-echarts-options.ts` boundary passes JSON data to ECharts. In explicit `echarts` fences, a
+The shared chart parser passes JSON data to ECharts. In explicit `echarts` fences, a
 `color` value written as `function() { return undefined; }` is read as `null`, so ECharts can use its default color.
 JavaScript callbacks are never executed. Custom/plugin chart types, maps, and option wrappers (`option`, `baseOption`,
 `options`, `media`) are unsupported. Tooltip rendering uses rich text. HTML data views, navigation links, image
