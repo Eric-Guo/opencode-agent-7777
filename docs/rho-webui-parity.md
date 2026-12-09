@@ -1,10 +1,23 @@
 # Rho WebUI behavioral review
 
 Reference: `agents/rho/rho-webui` in Cybros revision
-`1086fd4edd2930d1ce6fcb8a590bfb3156cc4f28`. The reference checkout and its Ruby/JavaScript
+`30e2ddebabf1a89d78f35b13686a6d3432f0f621`. The reference checkout and its Ruby/JavaScript
 runtime are development references, not dependencies of this UI.
 
-The latest review covers [conversation recovery and the dock](#conversation-recovery-and-dock-december-8-2026).
+The latest review covers [artifact downloads and terminal Stop](#artifact-downloads-and-terminal-stop-december-8-2026).
+
+## Artifact downloads and terminal Stop, December 8, 2026
+
+Reviewed viewer `381b8ca8e383` with OpenCode `b92421c38a71` and runtime `2c07a4a6540b`. The Rho reference advanced its WebUI dependencies since the morning review. Two user-visible differences reproduced through the viewer.
+
+| Behavior | Implementation and evidence |
+| --- | --- |
+| Save the file that was previewed | Rho's `webui/kernel/artifacts.js` exposes the preview's Blob for saving. Download in `src/nexus/output-files.tsx` used to fetch the runner path again, so a file modified after Preview could produce different bytes. The row now retains the Blob while its preview is open, ties it to the connection scope and artifact address, and identifies the filename in its accessible actions. The shared session-ui image and Markdown components still render the preview. The Chromium regression checks BOM and CRLF bytes, the number of fetches, closing the preview and switching variants with the same file ID and name. |
+| Stop an attached terminal once | The initial live run showed Stopped while the Stop button was still actionable. `src/management/terminals.tsx` now disables controls when Stop succeeds and ignores an older detail or signaling update. A refused Stop remains retryable. The management component regression returns an old dispatched status after Stop and checks the mutation and signaling counts. The native PTY and existing WebRTC signaling continue to own the shell. |
+
+In isolated Chromium on the development Nexus, Preview read a runner-backed Markdown file, then the file changed on disk. At both 390 and 1360 pixels, Download saved the original bytes after a normal refresh interval, with one bytes request per preview. The live terminal replayed output after reattachment and retained the original shell PID and variable. Stop was disabled on the first visible Stopped status. A fresh read showed the canceled run and task, closed signaling and an exited shell. Reload omitted the stopped terminal.
+
+The viewer passed 497 unit tests, its TypeScript check, its production build and all 164 Playwright component tests. An overlapping Playwright run lost trace files because both invocations used the same results directory. The full rerun used its own output directory. The build reported CSS optimization and chunk-size advisories. The [runtime audit](../../nexus-runtime/PARITY.md#runtime-and-viewer-audit-december-8-2026) records the Rho, SDK and native service checks.
 
 ## Conversation recovery and dock, December 8, 2026
 

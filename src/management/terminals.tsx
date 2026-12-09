@@ -150,6 +150,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
     error: "",
     gap: "",
     control: false,
+    stopped: false,
   })
   const abort = new AbortController()
   const scope = props.client.scope()
@@ -166,6 +167,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
   let observer: ResizeObserver | undefined
 
   const send = (text: string) => {
+    if (s.stopped) return
     const control = s.control
     set("control", false)
 
@@ -212,7 +214,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
     try {
       const detail = await call<TerminalDetail>("read")
 
-      if (abort.signal.aborted) return
+      if (abort.signal.aborted || s.stopped) return
       set("detail", detail)
 
       if (terminalEnded(detail.task.status)) {
@@ -238,7 +240,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
       if (detail.writable !== false && ["running", "dispatched"].includes(detail.task.status) && !connection) {
         const { Terminal } = await import("@xterm/xterm")
 
-        if (abort.signal.aborted) return
+        if (abort.signal.aborted || s.stopped) return
         screen = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 13, rows: 24, cols: 80 })
         screen.open(element)
         program = terminalProgramStatus(screen.parser, {
@@ -253,7 +255,9 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
           iceServers: async () =>
             (await request<{ iceServers: RTCIceServer[] }>("/terminals/config", scope, undefined, abort.signal))
               .iceServers,
-          status: (status) => set("status", status),
+          status: (status) => {
+            if (!s.stopped) set("status", status)
+          },
           ended: () => program?.finish(),
           output: (bytes) => new Promise((resolve) => screen!.write(bytes, resolve)),
           gap: (bytes) => {
@@ -268,7 +272,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
         fit()
       }
     } catch (error) {
-      if (!abort.signal.aborted) {
+      if (!abort.signal.aborted && !s.stopped) {
         if (error instanceof RequestError && [401, 403, 404].includes(error.status)) {
           detach()
 
@@ -283,7 +287,26 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
       }
     }
 
-    if (!abort.signal.aborted) timer = setTimeout(() => void poll(), 1000)
+    if (!abort.signal.aborted && !s.stopped) timer = setTimeout(() => void poll(), 1000)
+  }
+
+  const canStop = () =>
+    !s.stopped &&
+    !props.client.state.busy &&
+    s.detail !== null &&
+    s.detail.writable !== false &&
+    !terminalEnded(s.detail.task.status)
+
+  const stop = async () => {
+    if (!canStop()) return
+    await props.client.perform(async () => {
+      await call("stop")
+      if (abort.signal.aborted) return
+      set({ stopped: true, status: "Stopped", error: "", control: false })
+      clearTimeout(timer)
+      program?.finish()
+      connection?.close()
+    })
   }
 
   onMount(() => {
@@ -302,7 +325,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
   return (
     <div class="nexus-card" ref={panel}>
       <p role="status">
-        {s.detail?.writable !== false && s.detail?.task.status === "needs_approval"
+        {!s.stopped && s.detail?.writable !== false && s.detail?.task.status === "needs_approval"
           ? "Terminal requires approval"
           : s.status}
       </p>
@@ -331,7 +354,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
         <p>{s.gap}</p>
       </Show>
       <div class="nexus-actions">
-        <Show when={s.detail?.task.status === "needs_approval"}>
+        <Show when={!s.stopped && s.detail?.task.status === "needs_approval"}>
           <Button
             disabled={props.client.state.busy || s.detail?.writable === false}
             onClick={() => void props.client.perform(() => call("approve"))}
@@ -339,19 +362,7 @@ export function TerminalSession(props: { client: ManagementClient; target: Targe
             Approve terminal
           </Button>
         </Show>
-        <Button
-          disabled={
-            props.client.state.busy || !s.detail || s.detail.writable === false || terminalEnded(s.detail.task.status)
-          }
-          onClick={() =>
-            void props.client.perform(async () => {
-              await call("stop")
-              program?.finish()
-              connection?.close()
-              set("status", "Stopped")
-            })
-          }
-        >
+        <Button disabled={!canStop()} onClick={() => void stop()}>
           Stop terminal
         </Button>
       </div>

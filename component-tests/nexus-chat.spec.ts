@@ -1079,6 +1079,87 @@ test("shows completed turn changes inline, keeps each variant’s files, and rem
   expect(reviewReads).toEqual(["old", "new", "new"])
 })
 
+test("downloads the exact previewed output until the preview closes or its variant changes", async ({ page }) => {
+  await mockEvents(page)
+  await page.addInitScript(() => localStorage.setItem("7777.nexus.output", JSON.stringify({ id: "chat" })))
+  let variant = "first"
+  const filename = "report.md"
+  const original = Buffer.from("\uFEFF# Original preview\r\n")
+  let bytes = original
+  const byteReads: string[] = []
+
+  await page.route("**/api/7777/**", async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname
+    const json = (data: unknown) => route.fulfill({ json: data })
+    if (path.endsWith("/connection"))
+      return json({ scope: "output", user: "Human", workspace: "Workspace", agent: "rho", model: "m", runner: "local" })
+    if (path.endsWith("/choices")) return json({ models: ["m"], runners: [], approvals: ["ask"] })
+    if (path.endsWith("/files")) return json([{ id: "report", name: filename }])
+    if (path.endsWith("/bytes")) {
+      byteReads.push(url.searchParams.get("variant")!)
+      return route.fulfill({ body: bytes, contentType: "application/octet-stream" })
+    }
+    return json({
+      busy: false,
+      pending: [],
+      decisions: [],
+      problem: null,
+      turns: [
+        {
+          id: "turn",
+          variant,
+          input: "in",
+          run: "run",
+          created: 1,
+          position: 1,
+          prompt: "Report",
+          text: `Answer from ${variant} variant`,
+          status: "completed",
+          files: true,
+        },
+      ],
+    })
+  })
+  await page.goto("/component-tests/nexus-chat.html")
+  const preview = page.getByRole("button", { name: `Preview ${filename}`, exact: true })
+  const download = page.getByRole("button", { name: `Download ${filename}`, exact: true })
+  const close = page.getByRole("button", { name: `Close preview of ${filename}`, exact: true })
+  async function savedBytes() {
+    const pending = page.waitForEvent("download")
+    await download.click()
+    const saved = await pending
+    expect(saved.suggestedFilename()).toBe(filename)
+    return readFile(await saved.path())
+  }
+
+  await preview.click()
+  await expect(page.getByRole("heading", { name: "Original preview" })).toBeVisible()
+  bytes = Buffer.from("# Updated runner file")
+  expect(await savedBytes()).toEqual(original)
+  expect(byteReads).toEqual(["first"])
+  await expect(page.getByRole("heading", { name: "Original preview" })).toBeVisible()
+
+  await close.click()
+  await expect(page.getByRole("heading", { name: "Original preview" })).toHaveCount(0)
+  expect(await savedBytes()).toEqual(bytes)
+  await preview.click()
+  await expect(page.getByRole("heading", { name: "Updated runner file" })).toBeVisible()
+
+  variant = "second"
+  bytes = Buffer.from("# Second variant runner file")
+  const files = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith("/files") && url.searchParams.get("variant") === variant
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
+  await files
+  await expect(page.getByText("Answer from second variant")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Updated runner file" })).toHaveCount(0)
+  expect(await savedBytes()).toEqual(bytes)
+  expect(byteReads).toEqual(["first", "first", "first", "second"])
+})
+
 for (const structured of [false, 0, null])
   test(`Code Mode output and structured ${structured} survive approval and reload without resubmitting`, async ({
     page,
