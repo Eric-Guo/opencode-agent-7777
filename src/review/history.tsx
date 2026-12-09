@@ -1,39 +1,37 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import type { ComposerCardTarget } from "@/composer/types"
 import type { ChatController } from "@/nexus/controller"
 import { AnswerReview } from "@/nexus/output-files"
 import { useLanguage } from "@/runtime/i18n/language"
-import { openScopedDialog } from "@/shell/commands/scoped-dialog"
+import { useSessionDialog } from "@/shell/commands/session-dialog-compact"
 import { HistoryRange } from "./history-range"
 
 type Props = { chat: ChatController; prompts: SessionMessageUser[]; cardTarget?: ComposerCardTarget }
 
 export function HistoryReviewButton(props: Props) {
   const language = useLanguage()
-  const dialog = useDialog()
-  function open() {
-    void openScopedDialog(dialog, {
-      signal: props.chat.selectionSignal(),
-      render: ({ close }) => {
-        createEffect(() => {
-          if (!props.prompts.length || props.chat.s.accessDenied) close()
-        })
-        return <HistoryReview {...props} close={close} />
-      },
-    })
-  }
+  const open = useSessionDialog(props.chat)
   return (
-    <Button variant="ghost-muted" aria-haspopup="dialog" onClick={open}>
+    <Button
+      variant="ghost-muted"
+      aria-haspopup="dialog"
+      onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+        open({
+          trigger: event.currentTarget,
+          title: () => language.t("review.mode.range"),
+          bodyClass: "min-h-0 overflow-auto",
+          render: (closeWithFocus) => <HistoryReview {...props} closeWithFocus={closeWithFocus} />,
+        })
+      }
+    >
       {language.t("review.mode.range")}
     </Button>
   )
 }
 
-function HistoryReview(props: Props & { close: VoidFunction }) {
+function HistoryReview(props: Props & { closeWithFocus: (focus: VoidFunction) => void }) {
   const language = useLanguage()
   const [selection, setSelection] = createSignal<{ from: string; to: string }>()
   const range = createMemo(() => {
@@ -55,39 +53,31 @@ function HistoryReview(props: Props & { close: VoidFunction }) {
     if (!composer) return
     return {
       add: composer.add,
-      focus: () => {
-        props.close()
-        requestAnimationFrame(composer.focus)
-      },
+      focus: () => props.closeWithFocus(composer.focus),
     }
   }
   return (
-    <Dialog size="x-large" fit>
-      <DialogHeader>
-        <DialogTitleGroup title={language.t("review.mode.range")} description={props.chat.s.snapshot.detail?.title} />
-      </DialogHeader>
-      <DialogBody class="min-h-0 overflow-auto">
-        <HistoryRange prompts={props.prompts} {...range()} select={(from, to) => setSelection({ from, to })} />
-        <For each={changes()} fallback={<p>{language.t("review.empty.range")}</p>}>
-          {(turn) => (
-            <Show when={turn.variant} keyed>
-              {(variant) => (
-                <section class="mt-4">
-                  <h3 class="truncate">{turn.prompt || turn.id}</h3>
-                  <AnswerReview
-                    chat={props.chat}
-                    query={{ turn: turn.id, variant }}
-                    cardTarget={target()}
-                    valid={() => changes().some((current) => current.id === turn.id && current.variant === variant)}
-                    inline
-                    history
-                  />
-                </section>
-              )}
-            </Show>
-          )}
-        </For>
-      </DialogBody>
-    </Dialog>
+    <>
+      <HistoryRange prompts={props.prompts} {...range()} select={(from, to) => setSelection({ from, to })} />
+      <For each={changes()} fallback={<p>{language.t("review.empty.range")}</p>}>
+        {(turn) => (
+          <Show when={turn.variant} keyed>
+            {(variant) => (
+              <section class="mt-4">
+                <h3 class="truncate">{turn.prompt || turn.id}</h3>
+                <AnswerReview
+                  chat={props.chat}
+                  query={{ turn: turn.id, variant }}
+                  cardTarget={target()}
+                  valid={() => changes().some((current) => current.id === turn.id && current.variant === variant)}
+                  inline
+                  history
+                />
+              </section>
+            )}
+          </Show>
+        )}
+      </For>
+    </>
   )
 }
