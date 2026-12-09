@@ -336,6 +336,65 @@ browserSuite(import.meta.path, () => {
     ).toEqual([null, "36", null])
   })
 
+  test("a stale older page cannot exhaust the replacement head's cursor", async () => {
+    const f = fixture()
+    const requested = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<ReturnType<typeof historyPage>>()
+    f.read((url) => {
+      if (!url.pathname.endsWith("/message")) return
+      if (!url.searchParams.has("cursor")) return { data: [user(25), user(24)], cursor: { next: "older" } }
+      requested.resolve()
+      return held.promise
+    })
+    const refreshing = f.runtime.refreshMessages()
+    await requested.promise
+
+    f.read((url) => {
+      if (!url.pathname.endsWith("/message")) return
+      if (!url.searchParams.has("cursor")) return { data: [user(19), user(18)], cursor: { next: "older" } }
+      return { data: Array.from({ length: 10 }, (_, i) => user(17 - i)), cursor: { next: "unneeded" } }
+    })
+    f.emit("session.revert.committed", { to: user(20).id })
+    await f.runtime.data.session.message.sync("session")
+    held.resolve({ data: [user(23)], cursor: {} })
+    await refreshing
+
+    const timeline = createCompactTimelineModel({
+      sessionID: () => "session",
+      messages: () => f.runtime.view().sessionMessages,
+      loading: () => f.runtime.view().messagesLoading,
+    })
+    expect(timeline.visibleMessages().map((row) => row.id)).toEqual(
+      Array.from({ length: 9 }, (_, i) => user(11 + i).id),
+    )
+    expect(
+      f.requests.filter((url) => url.pathname.endsWith("/message")).map((url) => url.searchParams.get("cursor")),
+    ).toEqual([null, "older", null, "older"])
+  })
+
+  test("a committed revert during the initial head read starts one fresh read", async () => {
+    const f = fixture()
+    const requested = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<ReturnType<typeof historyPage>>()
+    f.read((url) => {
+      if (!url.pathname.endsWith("/message")) return
+      requested.resolve()
+      return held.promise
+    })
+    const refreshing = f.runtime.refreshMessages()
+    await requested.promise
+    f.read(undefined)
+    f.snapshot([user(1)])
+    f.emit("session.revert.committed", { to: user(2).id })
+    held.resolve({ data: [user(3), user(2)], cursor: { next: "stale" } })
+    await refreshing
+
+    expect(f.rows()).toEqual([user(1)])
+    expect(
+      f.requests.filter((url) => url.pathname.endsWith("/message")).map((url) => url.searchParams.get("cursor")),
+    ).toEqual([null, null])
+  })
+
   test("a server revert schedules hydration when the visible window is short", async () => {
     const f = fixture()
     f.read((url) => (url.pathname.endsWith("/message") ? historyPage(url) : undefined))

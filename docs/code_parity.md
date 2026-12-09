@@ -420,6 +420,11 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
 
+Committed-revert history (2026-12-10). When a commit interrupted pagination, the runtime cancelled the
+older page load and filled the visible window with a single post-commit first-page read plus any required cursor pages.
+All 782 Bun tests, typecheck and the standalone build passed. The production history fixture showed the
+expected nine turns and a `9/9` counter on reopening, Undo and Redo.
+
 Dialog ownership and web-search consent (2026-12-10). The source reference was OpenCode `th2.4.5`.
 All 46 web-search unit tests passed. The full Bun suite reported 781 passes and one failure. The committed-revert
 history test made an extra request for the first page, also reproduced on an untouched copy of 7777 at `4e0d4e28`.

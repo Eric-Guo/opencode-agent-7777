@@ -90,22 +90,20 @@ export function createSessionRuntime(input: {
       setMachine(next)
       clearTimeout(refreshTimer)
       if (next.status === "scheduled") {
-        refreshTimer = setTimeout(() => {
-          void refreshMessages().catch(() => {})
-        }, next.delay)
+        refreshTimer = setTimeout(() => dispatch({ type: "refresh", limit: FETCH_MESSAGE_LIMIT }), next.delay)
       }
       if (next.status === "loading" && (previous.status !== "loading" || previous.attempt !== next.attempt)) {
         input.historyError?.()
         data.session.pending.invalidate(id)
-        data.session.message.invalidate(id)
         void bounded(
           async (signal) => {
             const started = sessionData.revision()
+            const pages = AbortSignal.any([signal, sessionData.historyPageSignal()])
             await Promise.all([data.session.pending.sync(id), data.session.message.sync(id)])
             signal.throwIfAborted()
             sessionData.acknowledgePending(started)
-            while (needsOlderDialogs()) {
-              await data.session.message.loadMore(id, { signal })
+            while (!pages.aborted && needsOlderDialogs()) {
+              await data.session.message.loadMore(id, { signal: pages })
               signal.throwIfAborted()
             }
           },
@@ -126,12 +124,17 @@ export function createSessionRuntime(input: {
     }
     const refreshMessages = (limit = FETCH_MESSAGE_LIMIT): Promise<void> => {
       if (machine().status === "disposed") return Promise.resolve()
+      data.session.message.invalidate(id)
       waiter ??= Promise.withResolvers<void>()
       const promise = waiter.promise
       dispatch({ type: "refresh", limit })
       return promise
     }
-    const schedule = (delay = 120) => dispatch({ type: "schedule", delay })
+    const scheduleHydration = (delay = 120) => dispatch({ type: "schedule", delay })
+    const schedule = (delay?: number) => {
+      data.session.message.invalidate(id)
+      scheduleHydration(delay)
+    }
     onCleanup(() => {
       dispatch({ type: "disposed" })
       abort.abort()
@@ -154,7 +157,7 @@ export function createSessionRuntime(input: {
       apply(event) {
         if (!sessionData.mutations.apply(event)) return false
         if (event.type === "session.revert.staged" && !loading() && needsOlderDialogs()) schedule()
-        if (event.type === "session.revert.committed" && (loading() || needsOlderDialogs())) schedule()
+        if (event.type === "session.revert.committed" && (loading() || needsOlderDialogs())) scheduleHydration()
         return true
       },
     }

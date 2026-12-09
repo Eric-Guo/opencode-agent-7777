@@ -7,6 +7,7 @@ import type {
   SessionMessageInfo,
   SessionStatus,
 } from "@opencode/client/promise"
+import { abort } from "@opencode/util/abort"
 import { batch, createMemo, onCleanup, type Accessor } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { boundedReadClient } from "./read-client"
@@ -42,6 +43,7 @@ export function createSessionData(input: {
   let revision = 0
   let statusRevision = 0
   let sessionRevision = 0
+  let historyPages = new AbortController()
   const [local, setLocal] = createStore({ status: undefined as SessionStatus | undefined })
   const pending = createSessionPending(() => data.session.pending.list(id))
   const cache = createSessionMessageCache({
@@ -148,6 +150,7 @@ export function createSessionData(input: {
     events,
     view,
     messages: cache.messages,
+    historyPageSignal: () => historyPages.signal,
     revision: () => revision,
     acknowledgePending: pending.acknowledge,
     mutations: {
@@ -206,6 +209,13 @@ export function createSessionData(input: {
           }
           const inbox = pending.apply(event, revision)
           const missing = !inbox?.superseded && cache.apply(event, revision, inbox?.delivered)
+          if (event.type === "session.revert.committed") {
+            // An old loadMore must not publish its cursor over the replacement history.
+            abort(historyPages)
+            historyPages = new AbortController()
+            // The shared reducer may start the new head read during event delivery.
+            data.session.message.invalidate(id)
+          }
           publishEvent(event)
           return missing || inbox?.refresh
         })
