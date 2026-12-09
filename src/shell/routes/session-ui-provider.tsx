@@ -1,5 +1,6 @@
 import type { SessionInfo, SessionStatus } from "@opencode/client/promise"
 import { DataProvider, type NavigateToSessionFn, type TurnDiffSource } from "@opencode/session-ui/context"
+import { createMarkdownEcharts } from "@opencode/session-ui/markdown-echarts"
 import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { showToast } from "@opencode/ui/toast"
 import { parsePathLineSuffix } from "@opencode/util/path"
@@ -10,7 +11,6 @@ import { readLocalImage } from "@/runtime/server/image"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { sessionDirectory } from "@/session/directory"
-import { createMarkdownEcharts } from "@/session/timeline/markdown-echarts"
 import { CompactMessageTimeline, type TimelineContentProps } from "@/session/timeline/message-timeline-compact"
 import { useSettings } from "@/settings/model"
 import { readableError } from "@/shell/errors/readable"
@@ -91,7 +91,7 @@ export function SessionUIProvider(
 ) {
   const language = useLanguage()
   const settings = useSettings()
-  const codeBlocks = createMarkdownEcharts()
+  const codeBlocks = createMarkdownEcharts(language.t)
   const directory = createMemo(() => props.directory)
   const readImage = createMemo<ReadMarkdownImage | undefined>(() => {
     const runtime = props.runtime

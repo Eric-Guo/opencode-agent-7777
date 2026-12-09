@@ -1,8 +1,8 @@
+import { createAnimatedPresence } from "@opencode/ui/motion/presence"
 import { Icon } from "@opencode/ui/icon"
 import { Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createAnimatedPresence } from "@/runtime/animated-presence"
 
 export function ComposerDropzone(props: { active: boolean; identity?: () => unknown }) {
   const language = useLanguage()

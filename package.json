@@ -25,7 +25,6 @@
     "@opencode/ui": "workspace:*",
     "@opencode/util": "workspace:*",
     "@solid-primitives/event-listener": "catalog:",
-    "echarts": "6.1.0",
     "effect": "catalog:",
     "solid-js": "catalog:",
     "solid-presence": "0.2.0"

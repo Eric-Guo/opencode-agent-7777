@@ -29,9 +29,9 @@ messages and exports from the runtime that opened it. The compact adapter owns t
 The dialog follows the GUI plugin's timestamp definitions. **Session Created** uses the session's creation time,
 and **Last Activity** uses the creation time of the assistant step selected for usage.
 
-Timeline charts use the public `MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`.
-Shared Markdown owns fence completion, source copying and block disposal. The 7777 renderer handles ECharts
-options, chart controls and resizing in timeline text parts. Its former timeline-wide DOM observer is removed.
+Timeline charts opt into `@opencode/session-ui/markdown-echarts` through `MarkdownCodeBlocks`.
+Shared Markdown owns fence completion, source copying and block disposal. The chart adapter owns ECharts options,
+controls and resizing in timeline text parts. The renderer supplies translated labels.
 
 The same provider passes workspace image reads and the saved code-wrap preference to shared Markdown. The local
 `runtime/server/image.ts` maps decoded paths to the session client's file API using public artifact MIME and
@@ -363,11 +363,11 @@ The compact picker uses public `@opencode/session-ui/pierre/media` helpers to no
 filename extensions. Its own attachment policy supplies format fallbacks and bounds content inspection.
 `runtime/persistence/base64.ts` reconstructs data URLs for draft restoration and queued-prompt requests.
 
-Animated presence follows local `runtime/{presence-machine,presence,animated-presence}.ts`, matching the main
-app's machine/driver boundary. Visibility, retained values and minimum-duration attempts are pure transitions;
-DOM listeners, reduced-motion observation and timers stay in the driver. CSS animation and transition exits have
-computed deadlines with 50 ms grace, including a 250 ms base for animations with no duration. Reappearance,
-identity/element changes and disposal retire old exits. Existing component styles and accessor contracts remain.
+The compact composer uses `@opencode/ui/motion/presence` for drag-and-drop feedback and alternate delivery controls.
+The shared lifecycle retains outgoing values and observes reduced motion. The CSS exit falls back to its computed
+duration plus 50 ms of grace, using a 250 ms base for animations with no duration. Reappearance, identity or
+element changes, and disposal retire the previous exit.
+
 The compact-only `shell/commands/menu-dismiss{,-machine}.ts` shares close ownership between the model picker
 and attachment menu: detach, retain the existing two-frame focus delay, then act once, with a 600 ms deadline.
 Gesture-time captures prevent late attachment completion from acquiring a newer opening. Reopening, draft/session

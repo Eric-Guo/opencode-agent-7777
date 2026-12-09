@@ -389,18 +389,17 @@ Solid tracks each visible message and content part by object identity. A text de
 so earlier messages and their charts keep their views. A replacement message gets a fresh view even if it has
 the same ID. If a snapshot changes a part from text to reasoning in place, the timeline uses the raw reasoning text.
 
-`shell/routes/session-ui-provider.tsx` registers the local ECharts renderer through the public
-`MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`. Shared Markdown detects completed fences
-and disposes each renderer when its block changes or leaves the timeline. The 7777 adapter in
-`session/timeline/markdown-echarts.tsx` loads ECharts for recognized charts in timeline text parts, including
-compaction summaries. Reasoning keeps its fenced code. Charts resize with their containers.
+`shell/routes/session-ui-provider.tsx` opts into `@opencode/session-ui/markdown-echarts` and supplies its translated
+labels. Shared Markdown detects completed fences and disposes each chart when its block changes or leaves the
+timeline. The shared adapter loads ECharts for recognized charts in timeline text parts, including compaction
+summaries. Reasoning keeps its fenced code. Charts resize with their containers.
 **Show source / Hide source** reveals the original highlighted JSON, and **Copy** copies that source.
 The source stays readable while a chart loads or if rendering fails.
 **Reset** recreates only that chart from its original options, clearing zoom, pan, dragged-node positions, and legend
 selections while preserving source visibility and the chosen size/proportion. The adjacent **Small / Medium / Large**
 and **Wide / Square** selectors change one chart's viewport without resetting interactions. Choices are temporary.
 
-`session/timeline/markdown-echarts-layout.ts` selects initial layouts from series types, coordinates, and density.
+The shared chart adapter selects initial layouts from series types, coordinates, and density.
 The defaults were checked against the 24 chart examples in the compact timeline:
 
 | Size   | Square                                                          | Wide                                                                              |
@@ -432,7 +431,7 @@ types and `data`, `nodes`, or a `dataset`. Other JSON remains code. A chart appe
 message finishes; incomplete JSON stays visible during streaming. Charts use a white surface with ECharts' light
 defaults while honoring supplied colors and background options.
 
-The local `markdown-echarts-options.ts` boundary passes JSON data to ECharts. In explicit `echarts` fences, a
+The shared chart parser passes JSON data to ECharts. In explicit `echarts` fences, a
 `color` value written as `function() { return undefined; }` is read as `null`, so ECharts can use its default color.
 JavaScript callbacks are never executed. Custom/plugin chart types, maps, and option wrappers (`option`, `baseOption`,
 `options`, `media`) are unsupported. Tooltip rendering uses rich text. HTML data views, navigation links, image
@@ -993,13 +992,11 @@ for files whose bytes are already encoded.
 Cancellation during the read or digest discards the pending attachment. Admission checks, duplicate detection
 and the embedded drop scope stay in the composer.
 
-Animated presence follows the main app's `runtime/{presence-machine,presence,animated-presence}.ts` boundaries
-with local implementations. The pure machine owns visibility, retained values and minimum-duration attempts;
-the driver owns DOM listeners, reduced-motion observation and bounded exit timers. Completed or cancelled CSS
-animations/transitions release their element; missing events fall back to the computed duration plus 50 ms
-(250 ms base when an animation has no duration). Reappearance, replacement elements, identity changes and disposal
-retire previous exit work. Immutable snapshots stay outside Solid stores. Existing drop feedback and alternate
-delivery styles remain owned by their components; no app-source imports or shared exports are introduced.
+The compact composer uses `@opencode/ui/motion/presence` for drag-and-drop feedback and alternate delivery controls.
+The shared lifecycle owns visibility, retained values, and minimum-duration attempts. Completed or cancelled CSS
+animations and transitions release their element. Missing events fall back to the computed duration plus 50 ms
+of grace, using a 250 ms base for animations with no duration. Reappearance, element replacement, identity
+changes, and disposal retire the previous exit.
 
 The compact-only `shell/commands/menu-dismiss{,-machine}.ts` adapter shares deferred close work between the model
 picker and attachment menu. Like the main app's model drawer it bounds close-before-action work, here at 600 ms,
