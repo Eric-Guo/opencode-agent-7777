@@ -1,4 +1,4 @@
-import { For, Show, lazy, onCleanup, type Accessor } from "solid-js"
+import { For, Show, createMemo, lazy, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { FileMedia, type FileMediaOptions } from "@opencode/session-ui/file-media"
@@ -26,52 +26,76 @@ const images: Record<string, string> = {
 }
 
 export function FileRow(p: { chat: ChatController; query: Record<string, string>; file: OutputFile }) {
+  const scope = createMemo(() => p.chat.s.connection?.scope)
+  const path = createMemo(() => chatPath(p.chat, "bytes", { ...p.query, file: p.file.id }))
+  const name = createMemo(() => p.file.name)
+  const owner = createMemo(() => {
+    const current = scope()
+    if (current) return { scope: current, path: path(), name: name() }
+  })
+  return (
+    <Show when={owner()} keyed>
+      {(file) => <OwnedFileRow {...file} />}
+    </Show>
+  )
+}
+
+function OwnedFileRow(p: { scope: string; path: string; name: string }) {
   const lang = useLanguage()
   const [s, set] = createStore({
     busy: false,
     error: "",
-    media: undefined as FileMediaOptions["current"],
-    markdown: undefined as string | undefined,
+    preview: undefined as { blob: Blob; media?: FileMediaOptions["current"]; markdown?: string } | undefined,
   })
   const abort = new AbortController()
-  const clear = () => set({ media: undefined, markdown: undefined })
-  const previewing = () => s.media !== undefined || s.markdown !== undefined
+  const ext = p.name.split(".").at(-1)?.toLowerCase() ?? ""
+  const image = images[ext]
 
   onCleanup(() => abort.abort())
-  const ext = () => p.file.name.split(".").at(-1)?.toLowerCase() ?? ""
+
+  function save(blob: Blob) {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = p.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   async function open(download: boolean) {
     if (s.busy) return
-    clear()
+    if (download && s.preview) {
+      save(s.preview.blob)
+      return
+    }
     set({ busy: true, error: "" })
     try {
-      const scope = p.chat.s.connection!.scope
-      const res = await fetch("/api/7777" + chatPath(p.chat, "bytes", { ...p.query, file: p.file.id }), {
-        headers: { "x-7777-scope": encodeURIComponent(scope) },
+      const res = await fetch("/api/7777" + p.path, {
+        headers: { "x-7777-scope": encodeURIComponent(p.scope) },
         signal: abort.signal,
       })
       if (!res.ok) throw new Error((await res.json()).error)
       const blob = await res.blob()
       if (abort.signal.aborted) return
-      if (!download && blob.size > 10 * 1024 * 1024) throw new Error(lang.t("chat.previewTooLarge"))
       if (download) {
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement("a")
-        a.href = url
-        a.download = p.file.name
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
-      } else if (images[ext()]) {
+        save(blob)
+        return
+      }
+      if (blob.size > 10 * 1024 * 1024) throw new Error(lang.t("chat.previewTooLarge"))
+      if (image) {
         const bytes = await blob.arrayBuffer()
-
         if (!abort.signal.aborted)
-          set("media", {
-            content: bytesToBase64(new Uint8Array(bytes)),
-            encoding: "base64",
-            mimeType: "image/" + images[ext()],
+          set("preview", {
+            blob,
+            media: {
+              content: bytesToBase64(new Uint8Array(bytes)),
+              encoding: "base64",
+              mimeType: "image/" + image,
+            },
           })
       } else {
-        const value = await blob.text()
-        if (!abort.signal.aborted) set("markdown", value)
+        const markdown = await blob.text()
+        if (!abort.signal.aborted) set("preview", { blob, markdown })
       }
     } catch (e) {
       if (!abort.signal.aborted) set("error", e instanceof Error ? e.message : lang.t("chat.attachError"))
@@ -82,24 +106,28 @@ export function FileRow(p: { chat: ChatController; query: Record<string, string>
   return (
     <div class="chat-file">
       <div class="chat-row">
-        <strong>{p.file.name}</strong>
-        <Show when={images[ext()] || ["md", "markdown"].includes(ext())}>
-          <Button disabled={s.busy} onClick={() => (previewing() ? clear() : void open(false))}>
-            {lang.t(previewing() ? "chat.closePreview" : "chat.preview")}
+        <strong>{p.name}</strong>
+        <Show when={image || ["md", "markdown"].includes(ext)}>
+          <Button
+            aria-label={lang.t(s.preview ? "chat.closeFilePreview" : "chat.previewFile", { name: p.name })}
+            disabled={s.busy}
+            onClick={() => (s.preview ? set("preview", undefined) : void open(false))}
+          >
+            {lang.t(s.preview ? "chat.closePreview" : "chat.preview")}
           </Button>
         </Show>
-        <Button disabled={s.busy} onClick={() => void open(true)}>
+        <Button aria-label={lang.t("chat.downloadFile", { name: p.name })} disabled={s.busy} onClick={() => void open(true)}>
           {lang.t("chat.download")}
         </Button>
       </div>
       <Show when={s.error}>
         <p role="alert">{s.error}</p>
       </Show>
-      <Show when={s.media !== undefined}>
-        <FileMedia media={{ path: p.file.name, current: s.media }} fallback={() => null} />
+      <Show when={s.preview?.media !== undefined}>
+        <FileMedia media={{ path: p.name, current: s.preview?.media }} fallback={() => null} />
       </Show>
-      <Show when={s.markdown !== undefined}>
-        <Markdown text={s.markdown!} />
+      <Show when={s.preview?.markdown !== undefined}>
+        <Markdown text={s.preview!.markdown!} />
       </Show>
     </div>
   )

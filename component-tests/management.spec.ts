@@ -2449,6 +2449,63 @@ test("terminal attach leaves failed and late ICE configuration without a peer", 
   }
 })
 
+test("accepted terminal Stop ignores late detail and refused Stop can be retried", async ({ page }) => {
+  await page.clock.install()
+  const pendingRead = Promise.withResolvers<void>()
+  const deliverRead = Promise.withResolvers<void>()
+  let reads = 0
+  let stops = 0
+  let realtime = 0
+  await fixture(page, () => ({ runners: [] }))
+  await page.route("**/api/7777/terminals", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: [{ run: "run", task: "terminal", status: "running" }], next: null } })
+    const input = route.request().postDataJSON() as Command
+    if (input.action === "read") {
+      if (++reads === 1) return route.fulfill({ json: { task: { status: "needs_approval" }, writable: true } })
+      pendingRead.resolve()
+      await deliverRead.promise
+      return route.fulfill({ json: { task: { status: "dispatched" }, writable: true } })
+    }
+    if (input.action === "stop") {
+      if (++stops === 1) return route.fulfill({ status: 503, json: { error: "Stop unavailable" } })
+      return route.fulfill({ json: { status: "canceled" } })
+    }
+    if (input.action === "realtime") realtime++
+    return route.fulfill({ json: { status: "active" } })
+  })
+  await openSettingsSection(page, "Terminals")
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Attach", exact: true }).click()
+  const stop = dialog.getByRole("button", { name: "Stop terminal", exact: true })
+  await stop.click()
+  await expect(dialog.getByText("Stop unavailable", { exact: true })).toBeVisible()
+  await expect(stop).toBeEnabled()
+
+  await pendingRead.promise
+  await stop.click()
+  const status = dialog.getByRole("status")
+  await expect(status).toHaveText("Stopped")
+  await expect(stop).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Approve terminal" })).toHaveCount(0)
+  await stop.dispatchEvent("click")
+  const late = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/terminals") &&
+      response.request().method() === "POST" &&
+      response.request().postDataJSON()?.action === "read",
+  )
+  deliverRead.resolve()
+  await (await late).finished()
+  await page.clock.runFor(1100)
+  await expect(status).toHaveText("Stopped")
+  await expect(stop).toBeDisabled()
+  await expect(dialog.locator(".xterm")).toHaveCount(0)
+  expect(stops).toBe(2)
+  expect(reads).toBe(2)
+  expect(realtime).toBe(0)
+})
+
 test("terminal viewers follow write access and disable controls when access is revoked", async ({ page }) => {
   const state = { writable: false, unavailable: false }
   const signals: string[] = []
