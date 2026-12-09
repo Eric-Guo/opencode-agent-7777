@@ -14,9 +14,9 @@ The [README](../README.md#code-layout-parity-review) owns detailed boundaries an
 | `@opencode/gui-plugins` | Display-only context ring |
 | `@opencode/ui`, `@opencode/util` | Controls, typeahead navigation, tooltips, image previews, touch visibility, scrolling, i18n, paths and titles |
 
-Timeline charts use the public `MarkdownCodeBlocks` API from `@opencode/session-ui/context/markdown`.
-Shared Markdown owns fence completion, source copying and block disposal. The 7777 renderer handles ECharts
-options, chart controls and resizing in timeline text parts. Its former timeline-wide DOM observer is removed.
+Timeline charts opt into `@opencode/session-ui/markdown-echarts` through `MarkdownCodeBlocks`.
+Shared Markdown owns fence completion, source copying and block disposal. The chart adapter owns ECharts options,
+controls and resizing in timeline text parts. The renderer supplies translated labels.
 The shared renderer also applies the saved code-wrap preference and owns image loading, cancellation and URL cleanup.
 Nexus uses `server/outputs.ts` for local Markdown images, with the same runner binding and path checks as file downloads.
 `runtime/i18n/language-context.ts` keeps the language provider stable when translation labels reload during development.
@@ -97,11 +97,11 @@ picker tokens are released once, even for late selections, and cleanup does not 
 filtering, duplicate detection, RPC schemas and persistence stay local and unchanged. Tests cover stale results,
 partial failures, cancellation, timeout/retry, send admission, caret preservation and native undo/redo.
 
-Animated presence follows local `runtime/{presence-machine,presence,animated-presence}.ts`, matching the main
-app's machine/driver boundary. Visibility, retained values and minimum-duration attempts are pure transitions;
-DOM listeners, reduced-motion observation and timers stay in the driver. CSS animation and transition exits have
-computed deadlines with 50 ms grace, including a 250 ms base for animations with no duration. Reappearance,
-identity/element changes and disposal retire old exits. Existing component styles and accessor contracts remain.
+The compact composer uses `@opencode/ui/motion/presence` for drag-and-drop feedback and alternate delivery controls.
+The shared lifecycle retains outgoing values and observes reduced motion. The CSS exit falls back to its computed
+duration plus 50 ms of grace, using a 250 ms base for animations with no duration. Reappearance, identity or
+element changes, and disposal retire the previous exit.
+
 The compact-only `shell/commands/menu-dismiss{,-machine}.ts` retains attachment-menu close ownership:
 detach, retain the existing two-frame focus delay, then act once, with a 600 ms deadline.
 Gesture-time captures prevent late attachment completion from acquiring a newer opening. Reopening, draft/session
