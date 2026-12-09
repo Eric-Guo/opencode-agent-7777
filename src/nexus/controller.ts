@@ -148,6 +148,7 @@ export function createChatController(
   let modeRead = 0
   let choicesRead: AbortController | undefined
   let selectionReads = new AbortController()
+  let historyReads = new AbortController()
   let transcript: { parent?: string } | undefined
   let modelEdited = false
   let runnerEdited = false
@@ -220,6 +221,13 @@ export function createChatController(
     persist()
   }
   const path = () => "/chats/" + encodeURIComponent(s.id)
+  function retireHistory() {
+    historyReads.abort()
+    historyReads = new AbortController()
+    refreshJob = undefined
+    dirty = false
+    set("loadingHistory", false)
+  }
   function clearStream() {
     version++
     selectionReads.abort()
@@ -231,14 +239,15 @@ export function createChatController(
     source?.close()
     source = undefined
     streamReady = undefined
-    refreshJob = undefined
-    dirty = false
+    retireHistory()
   }
   function refresh() {
-    if (!s.id) return Promise.resolve()
+    if (!s.id || selectionReads.signal.aborted) return Promise.resolve()
+    clearTimeout(invalidate)
+    invalidate = undefined
     dirty = true
     if (refreshJob) return refreshJob
-    const owner = version
+    const signal = historyReads.signal
     refreshJob = (async () => {
       try {
         do {
@@ -250,11 +259,11 @@ export function createChatController(
               : transcript
                 ? "?view=transcript"
                 : "")
-          const data = await api<Snapshot>(target, s.connection!.scope, undefined, selectionReads.signal)
-          if (owner !== version) return
-          if (s.snapshot.expanded) {
+          const data = await api<Snapshot>(target, s.connection!.scope, undefined, signal)
+          if (signal.aborted) return
+          if (s.snapshot.expanded && data.hasOlder !== false && data.turns.length) {
             data.turns = [
-              ...s.snapshot.turns.filter((turn) => turn.position < (data.turns[0]?.position ?? Infinity)),
+              ...s.snapshot.turns.filter((turn) => turn.position < data.turns[0].position),
               ...data.turns,
             ]
             data.expanded = true
@@ -267,13 +276,14 @@ export function createChatController(
           set("revision", (n) => n + 1)
         } while (dirty)
       } catch (err) {
-        if (owner === version) {
+        if (!signal.aborted) {
           if (err instanceof RequestError && [401, 403, 404, 410].includes(err.status)) {
             set({ hydrated: false, accessDenied: true, connected: false })
             clearInterval(poll)
             poll = undefined
             source?.close()
             source = undefined
+            retireHistory()
             if (transcript) selectionReads.abort()
           }
 
@@ -281,7 +291,7 @@ export function createChatController(
           refreshErrorRevision = errorRevision
         }
       } finally {
-        if (owner === version) refreshJob = undefined
+        if (!signal.aborted) refreshJob = undefined
       }
     })()
     return refreshJob
@@ -329,8 +339,11 @@ export function createChatController(
         void refresh()
       }
     })
-    events.addEventListener("refresh", () => {
-      if (owner !== version || invalidate !== undefined) return
+    events.addEventListener("refresh", (event) => {
+      if (owner !== version) return
+      // Nexus can delete the newest turn while a snapshot or an older page is in flight.
+      if (event.data === JSON.stringify("turn_deleted")) retireHistory()
+      if (invalidate !== undefined) return
       // Several lifecycle events can describe one materialization. Read the resulting state once.
       invalidate = setTimeout(() => {
         invalidate = undefined
@@ -677,17 +690,17 @@ export function createChatController(
     }
   }
   async function earlier(beforePrepend?: () => (() => void) | undefined) {
-    if (!s.id || !s.connection || s.loadingHistory || !s.hasOlder) return
-    const owner = version
+    if (!s.id || !s.connection || s.accessDenied || s.loadingHistory || !s.hasOlder) return
+    const signal = historyReads.signal
     set("loadingHistory", true)
     try {
       const page = await api<TurnPage>(
         path() + "/history?before=" + (s.snapshot.turns[0]?.position ?? 2147483647),
         s.connection.scope,
         undefined,
-        selectionReads.signal,
+        signal,
       )
-      if (owner !== version) return
+      if (signal.aborted) return
       const turns = [
         ...new Map(
           [...page.items.map((turn) => projectTurn(turn)), ...s.snapshot.turns].map((turn) => [turn.id, turn]),
@@ -698,9 +711,9 @@ export function createChatController(
       set("hasOlder", page.before_position !== null && page.items.length === HISTORY_PAGE_SIZE)
       restorePosition?.()
     } catch (error) {
-      if (owner === version) fail(error)
+      if (!signal.aborted) fail(error)
     } finally {
-      if (owner === version) set("loadingHistory", false)
+      if (!signal.aborted) set("loadingHistory", false)
     }
   }
   async function command(action: string, body: unknown, signal?: AbortSignal) {

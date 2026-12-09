@@ -6,6 +6,7 @@ import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { showToast } from "@opencode/ui/toast"
 import { HistoryReviewButton } from "@/review/history"
+import { SessionContextUsage } from "@/context/indicator"
 import { SessionHeader } from "./header/session-header"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
@@ -57,8 +58,8 @@ export default function SessionPage() {
       .slice(-HISTORY_DIALOG_LIMIT)
       .filter((message) => delivered.has(message.id))
   })
-  const jumpOwner = () => (s.hydrated && !s.accessDenied ? exportOwner() : undefined)
-  const openJump = useMessagePicker(jumpOwner, jumpPrompts, interaction.actions.jumpToMessage)
+  const sessionToolsOwner = () => (s.hydrated && !s.accessDenied ? exportOwner() : undefined)
+  const openJump = useMessagePicker(sessionToolsOwner, jumpPrompts, interaction.actions.jumpToMessage)
   const runExport = () => {
     if (!s.id) {
       showToast({ title: language.t("toast.session.export.noSession") })
@@ -196,13 +197,18 @@ export default function SessionPage() {
             onSettings={() => navigation.openPage(s.connection ? "Preferences" : "Settings")}
             chat={chat}
             exporter={exporter}
+            contextUsage={
+              <Show when={sessionToolsOwner()?.id}>
+                <SessionContextUsage chat={chat} exporter={exporter} />
+              </Show>
+            }
             review={
-              <Show when={jumpOwner() && jumpPrompts().length}>
+              <Show when={sessionToolsOwner() && jumpPrompts().length}>
                 <HistoryReviewButton chat={chat} prompts={jumpPrompts()} cardTarget={cardTarget()} />
               </Show>
             }
             dialogCount={visiblePrompts().length}
-            onJumpToMessage={jumpOwner() && jumpPrompts().length ? openJump : undefined}
+            onJumpToMessage={sessionToolsOwner() && jumpPrompts().length ? openJump : undefined}
             windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
             browser={browser.api ? { open: browser.open(), toggle: browser.toggle } : undefined}
           />
@@ -343,7 +349,7 @@ export default function SessionPage() {
                     onClick={editor.openHistory}
                   />
                 </Show>
-                <SendControls chat={chat} connectProvider={() => navigation.openPage("Providers")} />
+                <SendControls chat={chat} connectProvider={() => navigation.openPage("Providers", "", "composer")} />
               </Show>
             }
             labels={{

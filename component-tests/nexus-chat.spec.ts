@@ -246,13 +246,13 @@ test("exports a read-only conversation and retires a pending export when the con
   await page.keyboard.press("Escape")
   await ring.click()
   await expect(contextExport).toBeDisabled()
-  await page.keyboard.press("Escape")
 
   await page.evaluate(() => {
     location.hash = "/workspaces/shared/conversations/second"
   })
   const second = optionsFor(page, "Second")
   await expect(second).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Context usage" })).toHaveCount(0)
   release()
   await second.click()
   await exportItem.click()
