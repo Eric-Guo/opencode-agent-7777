@@ -105,7 +105,8 @@ With `manageModels` enabled, **Run settings → Connect provider** opens the Nex
 platform SDK through the bridge. Nexus stores credentials per provider on the account and supports API keys
 and Codex device authorization. After a change, the panel reloads the Human's available, visible chat models.
 Use **Refresh models** if publication is delayed. Choosing a model returns to the current conversation or
-new-chat draft with its text and runner selection preserved.
+new-chat draft with its text and runner selection preserved. Escape and Back also return focus to the composer
+when the Providers panel was opened from Run settings.
 Run settings and the Providers panel share `src/providers/provider-icon.tsx`, which maps Nexus catalog IDs
 to the public UI artwork and displays the custom-provider icon for unrecognized IDs.
 
@@ -126,7 +127,8 @@ Nexus question forms in `src/nexus/decision.tsx` keep the SDK's string, number, 
 fields. Collapse and expand the form using its header. Digits 1–9 select options in a focused choice field,
 Ctrl/Cmd+Enter submits, and the platform Back shortcut focuses the previous field. In-memory drafts follow the
 connection, conversation, run and task when switching chats. An accepted answer or a refreshed pending-task list
-clears a resolved draft.
+clears a resolved draft. The Nexus SDK supplies pending asks and approvals through run decisions. The web-search
+consent and provider-selection forms on `main` use a separate OpenCode API.
 
 Nexus conversation references use public UUIDs. A bare UUID or `@session:<uuid>` in a prompt or answer
 can open a read-only transcript from the title button beside that turn. The original message keeps its text
@@ -136,8 +138,10 @@ The conversation and its read-only transcripts share the data and Markdown provi
 `src/shell/routes/session-ui-provider.tsx`. Each viewer uses its own Nexus controller, and each turn
 resolves images against its recorded answer variant.
 
-The message picker, history review, transcript viewer, and rename and delete dialogs use
+The message picker, Context usage, history review, transcript viewer, and rename and delete dialogs use
 `src/shell/commands/scoped-dialog.ts` to dismiss their own layer when the owning selection expires.
+Context usage and history review share `src/shell/commands/session-dialog-compact.tsx`. Closing either returns
+focus to its header button. Adding a review comment returns focus to the draft that received it.
 Confirmed session writes keep their captured Nexus target.
 
 **Session history** uses `src/review/history-range.tsx` to select an inclusive range of visible, delivered
@@ -149,9 +153,11 @@ The Nexus renderer uses the compact Tailwind source exclusions from `main`. When
 the two sibling renderers, it applies those exclusions to both entries.
 
 `src/nexus/controller.ts` bounds JSON reads through the scoped Nexus bridge, including response decoding.
-Conversation changes cancel pending snapshot, mode and history reads. The workspace model catalog stays
-available across conversation switches. Recorded changes in `src/nexus/output-files.tsx` have a 15-second
-inline deadline and a 30-second deadline when opened manually. Retry reads the same answer variant.
+Conversation changes cancel pending snapshot, mode and history reads. A Nexus `turn_deleted` event cancels
+outstanding snapshot and older-page reads. The next snapshot uses the bridge’s latest-nine dialog window.
+The workspace model catalog stays available across conversation switches. Recorded changes in
+`src/nexus/output-files.tsx` have a 15-second inline deadline and a 30-second deadline when opened manually.
+Retry reads the same answer variant.
 
 Select assistant text and choose **Quote in follow-up**, or press Tab and Enter to add the selection.
 The action follows the selection back into view after scrolling. Escape dismisses it until the selection changes.

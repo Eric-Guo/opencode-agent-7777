@@ -164,6 +164,7 @@ export function Management(props: {
           select={props.navigation.openPage}
           close={() => {
             props.navigation.openPage("")
+            if (props.navigation.settingsOpener() === "composer") return props.focusComposer()
             conversation
               .querySelector<HTMLButtonElement>('[data-action="open-settings"]')
               ?.focus({ preventScroll: true })

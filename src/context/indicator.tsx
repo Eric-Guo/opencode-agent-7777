@@ -1,12 +1,11 @@
 import { ContextUsage } from "@opencode/gui-plugins/context/context-usage"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { createMemo, For, Show, useContext } from "solid-js"
+import { createMemo, For, useContext } from "solid-js"
 import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { createSessionExporter } from "@/session/commands/export-session"
 import { ModuleContext } from "@/management/context"
+import { useSessionDialog } from "@/shell/commands/session-dialog-compact"
 import { SessionContextTab } from "./tab"
 
 export function SessionContextUsage(props: {
@@ -14,7 +13,7 @@ export function SessionContextUsage(props: {
   exporter: ReturnType<typeof createSessionExporter>
 }) {
   const language = useLanguage()
-  const dialog = useDialog()
+  const open = useSessionDialog(props.chat)
   const modules = useContext(ModuleContext)
   const state = props.chat.s
   const detail = () => state.snapshot.detail
@@ -53,61 +52,47 @@ export function SessionContextUsage(props: {
     },
   ] as const
 
-  function openContext() {
-    const id = state.id
-    const scope = state.connection?.scope
-    const title = detail()?.title
-    void dialog.show(() => (
-      <Dialog size="x-large" fit>
-        <DialogHeader>
-          <DialogTitleGroup title={language.t("context.title")} description={title || undefined} />
-        </DialogHeader>
-        <DialogBody>
-          <Show when={state.id === id && state.connection?.scope === scope && state.hydrated}>
-            <ModuleContext.Provider value={modules}>
-              <SessionContextTab chat={props.chat} exporter={props.exporter} />
-            </ModuleContext.Provider>
-          </Show>
-        </DialogBody>
-      </Dialog>
-    ))
-  }
-
   return (
-    <Show when={state.id && state.hydrated}>
-      <Tooltip
-        value={
-          <div class="flex min-w-36 flex-col gap-2">
-            <For each={rows}>
-              {(row) => (
-                <div class="flex min-w-0 items-center gap-4">
-                  <span class="shrink-0 text-v2-text-text-muted">{labels()[row.label]}</span>
-                  <span class="ml-auto min-w-0 truncate text-right text-v2-text-text-base">{row.value()}</span>
-                </div>
-              )}
-            </For>
-          </div>
-        }
-        placement="bottom"
+    <Tooltip
+      value={
+        <div class="flex min-w-36 flex-col gap-2">
+          <For each={rows}>
+            {(row) => (
+              <div class="flex min-w-0 items-center gap-4">
+                <span class="shrink-0 text-v2-text-text-muted">{labels()[row.label]}</span>
+                <span class="ml-auto min-w-0 truncate text-right text-v2-text-text-base">{row.value()}</span>
+              </div>
+            )}
+          </For>
+        </div>
+      }
+      placement="bottom"
+    >
+      <button
+        type="button"
+        class="flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        aria-label={labels().view}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          open({
+            trigger: event.currentTarget,
+            title: () => language.t("context.title"),
+            render: () => (
+              <ModuleContext.Provider value={modules}>
+                <SessionContextTab chat={props.chat} exporter={props.exporter} />
+              </ModuleContext.Provider>
+            ),
+          })
+        }}
       >
-        <button
-          type="button"
-          class="flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          aria-label={labels().view}
-          aria-haspopup="dialog"
-          onClick={(event) => {
-            event.currentTarget.focus({ preventScroll: true })
-            openContext()
-          }}
-        >
-          <ContextUsage
-            variant="indicator"
-            tokens={tokens()}
-            contextLimit={context()?.window_tokens ?? undefined}
-            labels={labels()}
-          />
-        </button>
-      </Tooltip>
-    </Show>
+        <ContextUsage
+          variant="indicator"
+          tokens={tokens()}
+          contextLimit={context()?.window_tokens ?? undefined}
+          labels={labels()}
+        />
+      </button>
+    </Tooltip>
   )
 }

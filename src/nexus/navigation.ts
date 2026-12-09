@@ -45,6 +45,7 @@ function readAddress(): Address {
 export function createNavigation(chat: ChatController) {
   const [s, set] = createStore({ page: "", item: "", applying: true })
   const owner = { revision: 0 }
+  let settingsOpener: "header" | "composer" = "header"
   onCleanup(() => owner.revision++)
 
   const workspace = () => workspaceFromScope(chat.s.connection?.scope)
@@ -52,6 +53,7 @@ export function createNavigation(chat: ChatController) {
   const apply = async () => {
     const revision = ++owner.revision
     const address = readAddress()
+    if (!s.page || !address.page) settingsOpener = "header"
     set("applying", true)
     const target = address.workspace ?? storageGet("7777.nexus.workspace") ?? undefined
 
@@ -120,10 +122,12 @@ export function createNavigation(chat: ChatController) {
   return {
     page: () => s.page,
     item: () => s.item,
-    openPage(page: string, item = "") {
+    openPage(page: string, item = "", opener: typeof settingsOpener = "header") {
       owner.revision++
+      if (!s.page) settingsOpener = opener
       set({ page, item, applying: false })
     },
+    settingsOpener: () => settingsOpener,
     reconnect,
     async open(workspace: string, conversation = "") {
       const revision = ++owner.revision
