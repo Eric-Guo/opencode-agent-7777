@@ -4,7 +4,6 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
-import { SessionContextUsage } from "@/context/indicator"
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import type { createChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -18,6 +17,7 @@ export function SessionHeader(props: {
   exporter: ReturnType<typeof createSessionExporter>
   workspacePicker: JSX.Element
   onSettings: () => void
+  contextUsage: JSX.Element
   dialogCount: number
   review?: JSX.Element
   onJumpToMessage?: () => void
@@ -132,7 +132,7 @@ export function SessionHeader(props: {
           aria-label={language.t("session.new")}
           onClick={() => chat.select("")}
         />
-        <SessionContextUsage chat={chat} exporter={props.exporter} />
+        {props.contextUsage}
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />
         {props.review}
         <Show when={dock?.address()}>

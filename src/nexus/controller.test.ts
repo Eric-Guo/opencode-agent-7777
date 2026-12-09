@@ -107,6 +107,64 @@ test("a live invalidation during a decision read refreshes the selected conversa
   }
 })
 
+test("deleting the newest turn retires an in-flight snapshot and page and reads the new head once", async () => {
+  const staleHead = Promise.withResolvers<Snapshot>()
+  const stalePage = Promise.withResolvers<unknown>()
+  const signals: AbortSignal[] = []
+  let phase: "initial" | "reading" | "deleted" = "initial"
+  let replacementReads = 0
+  const oldHead = {
+    ...empty(),
+    hasOlder: true,
+    turns: [
+      {
+        id: "gone",
+        position: 2,
+        created: 0,
+        prompt: "Old",
+        text: "",
+        input: null,
+        variant: null,
+        run: null,
+        status: "completed",
+      },
+    ],
+  }
+  const { controller: chat, sources } = fixture(async (path, _body, signal) => {
+    if (phase === "initial") return oldHead
+    if (phase === "reading") {
+      signals.push(signal!)
+      return path.includes("/history?") ? stalePage.promise : staleHead.promise
+    }
+    replacementReads++
+    return { ...empty(), hasOlder: false }
+  })
+  try {
+    await chat.connect()
+    chat.select("current")
+    await chat.refresh()
+    phase = "reading"
+    const head = chat.refresh()
+    const page = chat.earlier()
+    phase = "deleted"
+    sources[0].dispatchEvent(new Event("refresh"))
+    sources[0].dispatchEvent(new MessageEvent("refresh", { data: JSON.stringify("turn_deleted") }))
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true])
+    await chat.refresh()
+    staleHead.resolve(oldHead)
+    stalePage.resolve({ items: [], before_position: null })
+    await Promise.all([head, page])
+    await Bun.sleep(70)
+    expect(replacementReads).toBe(1)
+    expect(chat.s.snapshot.turns).toEqual([])
+    expect(chat.s.snapshot.expanded).toBeUndefined()
+    expect(chat.s.hasOlder).toBe(false)
+    expect(chat.s.loadingHistory).toBe(false)
+  } finally {
+    chat.close()
+  }
+})
+
 test("earlier history expands the dialog window, survives refresh, and is fenced on conversation switch", async () => {
   const page = Promise.withResolvers<unknown>()
   let pendingRead: AbortSignal | undefined
