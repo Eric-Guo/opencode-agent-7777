@@ -107,6 +107,87 @@ test("a live invalidation during a decision read refreshes the selected conversa
   }
 })
 
+test.each(["chat", "transcript"] as const)("a newer turn wins over an outstanding %s snapshot", async (view) => {
+  const turn = {
+    id: "turn",
+    variant: "variant",
+    status: "running",
+    position: 1,
+    created: 0,
+    input: null,
+    run: null,
+    prompt: null,
+    text: "",
+  }
+  const initial = () => ({ ...empty(), busy: true, turns: [{ ...turn }] })
+  const stale = Promise.withResolvers<Snapshot>()
+  const fresh = Promise.withResolvers<Snapshot>()
+  const reads = [stale, fresh]
+  let hold = false
+  const { controller: chat, sources } = fixture(async () => (hold ? reads.shift()!.promise : initial()))
+  try {
+    await chat.connect()
+    if (view === "chat") chat.select("current")
+    else chat.observeTranscript(connection, "child", "current")
+    await chat.refresh()
+    hold = true
+    const refreshing = chat.refresh()
+    const completed = { ...turn, status: "completed", text: "Final answer" }
+    sources[0].dispatchEvent(
+      new MessageEvent("frame", {
+        data: JSON.stringify({
+          type: "turn",
+          turn_public_id: turn.id,
+          variant_public_id: turn.variant,
+          turn: completed,
+        }),
+      }),
+    )
+    stale.resolve(initial())
+    await Bun.sleep(0)
+    expect(reads).toHaveLength(0)
+    expect(chat.s.snapshot.turns[0].status).toBe("completed")
+    expect(chat.s.snapshot.turns[0].text).toBe("Final answer")
+    fresh.resolve({ ...empty(), turns: [completed] })
+    await refreshing
+    expect(chat.s.snapshot.busy).toBe(false)
+  } finally {
+    chat.close()
+  }
+})
+
+test.each(["snapshot", "failure"])(
+  "a late %s keeps the transcript status until its queued refresh",
+  async (outcome) => {
+    const stale = Promise.withResolvers<Snapshot>()
+    const fresh = Promise.withResolvers<Snapshot>()
+    const reads = [stale, fresh]
+    let hold = false
+    const { controller: chat, sources } = fixture(async () =>
+      hold ? reads.shift()!.promise : { ...empty(), busy: true },
+    )
+    try {
+      chat.observeTranscript(connection, "other")
+      await chat.refresh()
+      hold = true
+      const refreshing = chat.refresh()
+      sources[0].dispatchEvent(new MessageEvent("refresh", { data: JSON.stringify("turn_status") }))
+      void chat.refresh()
+      if (outcome === "snapshot") stale.resolve(empty())
+      else stale.reject(new Error("Old status request failed"))
+      await Bun.sleep(0)
+      expect(chat.s.error).toBe("")
+      expect(chat.s.snapshot.busy).toBe(true)
+      expect(reads).toHaveLength(0)
+      fresh.resolve(empty())
+      await refreshing
+      expect(chat.s.snapshot.busy).toBe(false)
+    } finally {
+      chat.close()
+    }
+  },
+)
+
 test("deleting the newest turn retires an in-flight snapshot and page and reads the new head once", async () => {
   const staleHead = Promise.withResolvers<Snapshot>()
   const stalePage = Promise.withResolvers<unknown>()
