@@ -7,9 +7,10 @@ import { mockEvents } from "./session.fixture"
 const optionsFor = (page: Page, title: string) => page.getByRole("button", { name: `Options for ${title}`, exact: true })
 const sessionItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true })
 
-test("limits the approval menu and displays an input validation message", async ({ page }) => {
+test("refreshes approval options and displays an input validation message", async ({ page }) => {
   await mockEvents(page)
   const message = "Approval mode can only tighten the Agent's declared approval mode (bypass → ask → rules)"
+  let modes = ["ask", "rules"]
   await page.route("**/api/7777/**", (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith("/connection"))
@@ -17,7 +18,7 @@ test("limits the approval menu and displays an input validation message", async 
         json: { scope: "approvals", user: "Human", agent: "OpenCode", workspace: "Shared", model: "m", runner: "r" },
       })
     if (path.endsWith("/choices"))
-      return route.fulfill({ json: { models: [], runners: [], approvals: ["ask", "rules"] } })
+      return route.fulfill({ json: { models: [], runners: [], approvals: modes } })
     if (path.endsWith("/prepare")) return route.fulfill({ json: { ticket: "prepared" } })
     if (path.endsWith("/inputs")) return route.fulfill({ status: 400, json: { error: message } })
     return route.fulfill({
@@ -35,9 +36,24 @@ test("limits the approval menu and displays an input validation message", async 
   const settings = page.getByRole("button", { name: "Run settings", exact: true })
   await settings.click()
   const approvals = page.getByRole("combobox", { name: "Permissions", exact: true })
+  const closeSettings = page
+    .getByRole("dialog", { name: "Run settings" })
+    .getByRole("button", { name: "Close", exact: true })
   await expect(approvals.locator("option")).toHaveText(["Ask before changes", "Rules only"])
   await expect(approvals).toHaveValue("ask")
-  await page.getByRole("dialog", { name: "Run settings" }).getByRole("button", { name: "Close", exact: true }).click()
+  await closeSettings.click()
+
+  modes = ["ask", "rules", "bypass"]
+  await settings.click()
+  await expect(approvals.locator("option")).toHaveText(["Ask before changes", "Rules only", "Bypass permissions"])
+  await approvals.selectOption("bypass")
+  await closeSettings.click()
+
+  modes = ["ask", "rules"]
+  await settings.click()
+  await expect(approvals.locator("option")).toHaveText(["Ask before changes", "Rules only"])
+  await expect(approvals).toHaveValue("ask")
+  await closeSettings.click()
 
   const composer = page.getByRole("textbox", { name: "Message", exact: true })
   await composer.fill("Check this input")

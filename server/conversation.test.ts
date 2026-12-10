@@ -60,37 +60,39 @@ test("the settings bridge returns every catalog tool in kernel order for the act
   }
 })
 
-test("new-chat choices resolve the operator runner and expose its identity and presence", async () => {
+test("composer choices read the saved approval mode and the operator runner", async () => {
   let selection: string | null = "remote"
-  let approvalMode: string | null = null
+  let approvalMode: "ask" | "rules" | "bypass" | undefined
+  let presetReads = 0
   const backend = {
     connection: { scope: "scope" },
     client: { models: { list: async () => [] } },
     native: {
       manage: async ({ payload }: { payload: { action: string; name?: string; input?: unknown } }) => {
         if (payload.action === "application.defaults")
-          return { available: true, code_mode_available: true, code_mode: true, subagent: true }
-        if (payload.action === "preset.list")
+          return {
+            available: true,
+            code_mode_available: true,
+            code_mode: true,
+            subagent: true,
+            approval_mode: approvalMode,
+          }
+        if (payload.action === "preset.list") {
+          presetReads++
           return {
             main_preset_public_id: "main",
-            default_bot_preset_public_id: "bot",
+            default_bot_preset_public_id: "main",
             presets: [
               {
                 public_id: "main",
                 name: "Main",
-                description: "Main Agent",
-                role: null,
-                configuration: { approval_mode: approvalMode },
-              },
-              {
-                public_id: "bot",
-                name: "Bot",
-                description: "Bot",
+                description: "Main",
                 role: null,
                 configuration: { approval_mode: "bypass" },
               },
             ],
           }
+        }
         expect(payload).toEqual({ action: "extension.call", name: "runners", input: {} })
         return {
           selection,
@@ -107,12 +109,13 @@ test("new-chat choices resolve the operator runner and expose its identity and p
   try {
     expect(await (await send("/choices")).json()).toMatchObject({
       defaultRunner: "remote",
-      approvals: ["ask", "rules"],
+      approvals: ["ask", "rules", "bypass"],
       runners: [
         { id: "local", name: "local", own: true, presence: "online" },
         { id: "remote", name: "Build host", own: false, presence: "offline" },
       ],
     })
+    approvalMode = "ask"
     selection = null
     expect(await (await send("/choices")).json()).toMatchObject({ defaultRunner: "local" })
     for (const [mode, allowBypass, approvals] of [
@@ -120,11 +123,13 @@ test("new-chat choices resolve the operator runner and expose its identity and p
       ["rules", true, ["rules"]],
       ["bypass", true, ["ask", "rules", "bypass"]],
       ["bypass", false, ["ask", "rules"]],
+      ["ask", true, ["ask", "rules"]],
     ] as const) {
       approvalMode = mode
       policy.allowBypass = allowBypass
       expect(await (await send("/choices")).json()).toMatchObject({ approvals })
     }
+    expect(presetReads).toBe(1)
   } finally {
     await close()
   }
