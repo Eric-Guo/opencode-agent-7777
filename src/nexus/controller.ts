@@ -159,6 +159,7 @@ export function createChatController(
   let streamReady: Promise<void> | undefined
   let invalidate: ReturnType<typeof setTimeout> | undefined
   let refreshJob: Promise<void> | undefined
+  let turnRevision = 0
   let dirty = false
   let errorRevision = 0
   let refreshErrorRevision: number | undefined
@@ -241,6 +242,40 @@ export function createChatController(
     streamReady = undefined
     retireHistory()
   }
+  async function readSnapshot(signal: AbortSignal) {
+    const revision = turnRevision
+    try {
+      const target =
+        path() +
+        (transcript?.parent ? "?parent=" + encodeURIComponent(transcript.parent) : transcript ? "?view=transcript" : "")
+      const data = await api<Snapshot>(target, s.connection!.scope, undefined, signal)
+      if (signal.aborted || revision !== turnRevision) return
+      if (s.snapshot.expanded && data.hasOlder !== false && data.turns.length) {
+        data.turns = [...s.snapshot.turns.filter((turn) => turn.position < data.turns[0].position), ...data.turns]
+        data.expanded = true
+      } else set("hasOlder", data.hasOlder ?? true)
+      if (!modelEdited && !attempt)
+        set("model", data.turns.findLast((turn) => turn.responseModel)?.responseModel?.selected ?? "")
+      set("snapshot", reconcile(data, { key: "id" }))
+      if (refreshErrorRevision === errorRevision) set("error", "")
+      set({ hydrated: true, accessDenied: false })
+      set("revision", (n) => n + 1)
+    } catch (err) {
+      if (signal.aborted) return
+      if (err instanceof RequestError && [401, 403, 404, 410].includes(err.status)) {
+        set({ hydrated: false, accessDenied: true, connected: false })
+        clearInterval(poll)
+        poll = undefined
+        source?.close()
+        source = undefined
+        retireHistory()
+        if (transcript) selectionReads.abort()
+      } else if (revision !== turnRevision) return
+
+      fail(err)
+      refreshErrorRevision = errorRevision
+    }
+  }
   function refresh() {
     if (!s.id || selectionReads.signal.aborted) return Promise.resolve()
     clearTimeout(invalidate)
@@ -252,44 +287,8 @@ export function createChatController(
       try {
         do {
           dirty = false
-          const target =
-            path() +
-            (transcript?.parent
-              ? "?parent=" + encodeURIComponent(transcript.parent)
-              : transcript
-                ? "?view=transcript"
-                : "")
-          const data = await api<Snapshot>(target, s.connection!.scope, undefined, signal)
-          if (signal.aborted) return
-          if (s.snapshot.expanded && data.hasOlder !== false && data.turns.length) {
-            data.turns = [
-              ...s.snapshot.turns.filter((turn) => turn.position < data.turns[0].position),
-              ...data.turns,
-            ]
-            data.expanded = true
-          } else set("hasOlder", data.hasOlder ?? true)
-          if (!modelEdited && !attempt)
-            set("model", data.turns.findLast((turn) => turn.responseModel)?.responseModel?.selected ?? "")
-          set("snapshot", reconcile(data, { key: "id" }))
-          if (refreshErrorRevision === errorRevision) set("error", "")
-          set({ hydrated: true, accessDenied: false })
-          set("revision", (n) => n + 1)
-        } while (dirty)
-      } catch (err) {
-        if (!signal.aborted) {
-          if (err instanceof RequestError && [401, 403, 404, 410].includes(err.status)) {
-            set({ hydrated: false, accessDenied: true, connected: false })
-            clearInterval(poll)
-            poll = undefined
-            source?.close()
-            source = undefined
-            retireHistory()
-            if (transcript) selectionReads.abort()
-          }
-
-          fail(err)
-          refreshErrorRevision = errorRevision
-        }
+          await readSnapshot(signal)
+        } while (!signal.aborted && dirty)
       } finally {
         if (!signal.aborted) refreshJob = undefined
       }
@@ -332,6 +331,7 @@ export function createChatController(
       updateLive(live, frame)
       set("live", reconcile(live))
       if (frame.turn) {
+        turnRevision++
         const index = s.snapshot.turns.findIndex(
           (t) => t.id === frame.turn!.id && t.variant === frame.variant_public_id,
         )
@@ -341,6 +341,7 @@ export function createChatController(
     })
     events.addEventListener("refresh", (event) => {
       if (owner !== version) return
+      if (event.data === JSON.stringify("turn_status")) turnRevision++
       // Nexus can delete the newest turn while a snapshot or an older page is in flight.
       if (event.data === JSON.stringify("turn_deleted")) retireHistory()
       if (invalidate !== undefined) return
