@@ -1,8 +1,21 @@
+import type { SessionMessageInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
+import { forkMessageRows, matchingForkRows } from "./fork-message-rows"
+import { useMessagePicker } from "./message-picker"
+
+export function useForkDialog(visibleMessages: () => readonly SessionMessageInfo[]) {
+  return useMessagePicker(visibleMessages, {
+    title: "command.session.fork",
+    empty: "dialog.fork.empty",
+    noMatches: "dialog.fork.search.empty",
+    rows: forkMessageRows,
+    match: matchingForkRows,
+  })
+}
 
 export function useForkConfirmation() {
   const dialog = useDialog()

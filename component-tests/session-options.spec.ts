@@ -872,6 +872,26 @@ test("the fork command searches the visible prompts and forks once from an attac
   }
 })
 
+test("the fork picker closes when its session retires", async ({ page }) => {
+  const { emitEvents, writes, errors } = await setupSession(
+    page,
+    [{ type: "session.deleted", data: { sessionID: "ses_0" } }],
+    forkHistory,
+  )
+  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("menuitem", { name: /Commands/ }).click()
+  await page.getByRole("option", { name: /^\/fork / }).click()
+  const picker = page.getByRole("dialog", { name: "Fork from message" })
+  await picker.getByRole("combobox").fill("Review")
+  await expect(picker.getByRole("option")).toHaveText(["Review @agent"])
+
+  emitEvents()
+  await expect(page.getByRole("button", { name: "Options for Second" })).toBeVisible()
+  await expect(picker).toHaveCount(0)
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test("typing /fork keeps attached files and excludes pending and reverted prompts", async ({ page }) => {
   // A steer lives in the inbox until delivered. A matching transcript row acknowledges delivery.
   const { sessions, writes } = await setupSession(page, undefined, [forkHistory[0], forkHistory[2], forkHistory[3]])

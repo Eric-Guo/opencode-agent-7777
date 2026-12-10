@@ -23,7 +23,7 @@ import {
 } from "@/session/screen-layout-compact"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
-import { useMessagePicker } from "@/session/commands/message-picker"
+import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-message"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 
 export function SessionPage() {
@@ -41,7 +41,7 @@ export function SessionPage() {
     userDialogCount: timeline.userDialogCount,
   })
   const interaction = createSessionTimelineInteraction({ identity: currentRuntime })
-  const pickMessage = useMessagePicker("jump", timeline.visibleMessages)
+  const pickMessage = useJumpToMessageDialog(timeline.visibleMessages)
   const openJump = () => {
     const runtime = currentRuntime()
     if (runtime && !state.recentSessionSwitchingID) pickMessage(runtime, interaction.actions.jumpToMessage)

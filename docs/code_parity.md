@@ -263,21 +263,19 @@ Closing a nested transcript returns focus to its opener. Read failures and delet
 public data and Markdown providers. Each view supplies its own session document and navigation callbacks.
 The shared compact wiring applies reasoning and tool expansion preferences and binds shell reads to the displayed runtime.
 
-The public timeline’s **Fork from here** action and the local `/fork` picker share
-`session/{fork-machine,fork}.ts`. The picker uses the public `SearchList` and the existing nine-dialog projection.
-It searches delivered user messages in memory. The active directory’s command catalog determines whether
-`/fork` opens the picker or runs a deployment-defined command. Both fork entry points use the public session
-client, share prompt reconstruction with Undo, and protect edits made before or during creation.
+The public timeline’s **Fork from here** action and `/fork` share `session/{fork-machine,fork}.ts`.
+The active directory’s command catalog determines whether `/fork` opens the local picker or runs a
+deployment-defined command. Both fork entry points use the public session client, share prompt reconstruction
+with Undo, and protect edits made before or during creation.
 
-The header's **current/9** counter opens **Jump to message**. It shares the local
-`session/commands/message-picker.tsx` dialog with `/fork`. Both pickers and the review range use the
-delivered-prompt filter in `session/session-domain.ts` over the visible history.
-The local `session/commands/message-picker-rows.ts` separates row preparation from filtering
-so each query reuses the decoded prompt metadata. Fork filters the preview label with literal internal whitespace.
-The local `session/commands/jump-to-message.ts` matches each prompt's display text, inline
-and server-reference filenames, quotes, file comments and note labels. It returns the first matching excerpt
-per prompt and keeps the original preview for an empty query. Selecting a result focuses and scrolls
-the embedded transcript through `session/timeline/interaction.ts`. Search and selection run in memory.
+The header's **current/9** counter opens **Jump to message** through `session/commands/dialog-jump-to-message.tsx`.
+`session/commands/fork-dialog.tsx` opens the fork picker and confirms draft replacement. Both adapters use the
+local `message-picker.tsx` with the public `SearchList` and `Dialog` controls, scoped to the session activation.
+Both pickers and the review range use the delivered-prompt filter in `session/session-domain.ts` over the nine
+visible dialogs and a shared label fallback. Fork prepares rows in `fork-message-rows.ts` and searches labels with
+literal internal whitespace. `jump-to-message.ts` normalizes whitespace and returns the first matching excerpt
+from display text, inline and server-reference filenames, quotes, file comments and note labels. Selecting a
+Jump result focuses and scrolls the embedded transcript through `session/timeline/interaction.ts`.
 
 Transport scheduling follows local `runtime/server/{request-queue-machine,request-queue}.ts` boundaries.
 The pure machine owns slots, FIFO eligibility, request IDs and stall warnings; the driver retains fetch, abort signals,
@@ -427,6 +425,13 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Jump and Fork dialog boundaries (2026-12-11). All 789 Bun tests, 168 browser tests, typecheck and both builds
+passed. The browser fixture checked fork creation from an attachment-only prompt and closure when the active
+session retired. The 2,008 standalone and 2,036 shared source maps contained zero app or desktop sources.
+In a fresh in-app tab on port 4777, both pickers found the active prompt. Escape returned focus to the header
+counter from Jump and the composer from Fork, with the same draft and session Ready at `1/9`.
+Logs and the source map audit are in `node_modules/.cache/message-picker-parity/`.
 
 Queued-prompt panel extraction (2026-12-11). All 789 Bun tests, 167 browser tests, typecheck and both builds passed.
 The baseline queue fixture timed out once waiting for the second keyboard announcement after a failed reorder.

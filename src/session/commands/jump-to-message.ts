@@ -1,10 +1,31 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { attached } from "@opencode/session-ui/message-file"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import type { SessionUserPresentation } from "@opencode/session-ui/timeline"
 import { getFilename } from "@opencode/util/path"
+import { messagePickerLabel } from "./message-picker-rows"
+
+type JumpRow = { id: string; fields: readonly string[] }
+
+export function jumpMessageRows(messages: readonly SessionMessageUser[], attachment: string) {
+  return messages.toReversed().map((message): JumpRow => {
+    const presentation = readPromptPresentation(message.metadata)
+    // Jump uses explicit display text even when the rest of the card metadata is incomplete.
+    const label = messagePickerLabel(message, message.metadata?.displayText, attachment)
+    return { id: message.id, fields: jumpSearchFields(label, message.files, presentation, attachment) }
+  })
+}
+
+export function matchingJumpRows(rows: readonly JumpRow[], query: string) {
+  const normalized = query.trim().toLowerCase().replace(/\s+/g, " ")
+  return rows.flatMap(({ id, fields }) => {
+    const label = matchingJumpSnippet(fields, normalized)
+    return label === undefined ? [] : [{ id, label }]
+  })
+}
 
 // The first field is the empty-query preview. Each card supplies its own search excerpt.
-export function jumpSearchFields(
+function jumpSearchFields(
   label: string,
   files: SessionMessageUser["files"],
   presentation: SessionUserPresentation | undefined,
@@ -30,7 +51,7 @@ export function jumpSearchFields(
   return fields.filter(Boolean).map((text) => text.replace(/\s+/g, " ").trim())
 }
 
-export function matchingJumpSnippet(fields: readonly string[], search: string) {
+function matchingJumpSnippet(fields: readonly string[], search: string) {
   for (const text of fields) {
     const match = text.toLowerCase().indexOf(search)
     if (match < 0) continue

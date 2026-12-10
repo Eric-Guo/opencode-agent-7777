@@ -11,8 +11,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { bounded } from "@/runtime/server/operation"
 import { currentRuntime, setState, state } from "@/runtime/server/session-store-compact"
 import { readableError } from "@/shell/errors/readable"
-import { useForkConfirmation } from "./commands/fork-dialog"
-import { useMessagePicker } from "./commands/message-picker"
+import { useForkConfirmation, useForkDialog } from "./commands/fork-dialog"
 import { createForkState, FORK_TIMEOUT_MS, transitionFork, type ForkEvent } from "./fork-machine"
 
 const sameDraft = Schema.toEquivalence(PromptDraft)
@@ -22,7 +21,7 @@ export function createSessionFork(input: {
   visibleMessages: () => SessionMessageInfo[]
 }) {
   const confirm = useForkConfirmation()
-  const pick = useMessagePicker("fork", input.visibleMessages)
+  const pick = useForkDialog(input.visibleMessages)
   const language = useLanguage()
   // Each activation owns its admission lock, dialogs and request, including a return to the same session.
   return createMemo(() => {
