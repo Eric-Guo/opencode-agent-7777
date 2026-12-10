@@ -27,6 +27,7 @@ import {
 } from "./chat"
 
 const root = "/api/7777"
+const DEFAULT_APPROVALS: readonly Approval[] = ["ask", "rules"]
 const Refusal = Schema.fromJsonString(
   Schema.Struct({
     error: Schema.optional(Schema.Union([Schema.String, Schema.Struct({ message: Schema.optional(Schema.String) })])),
@@ -168,6 +169,10 @@ export function createChatController(
     set("error", err instanceof Error ? err.message : String(err))
   }
   const storageKey = () => "7777.nexus." + s.connection?.scope
+  const availableApproval = (approval: Approval) => {
+    const approvals = s.choices?.approvals ?? DEFAULT_APPROVALS
+    return approvals.includes(approval) ? approval : (approvals[0] ?? "rules")
+  }
   const messageText = () => textWithCards(s.draft, s.cards)
   const hasDraft = () => !!s.draft.trim() || s.cards.length > 0
   const persist = () => {
@@ -207,10 +212,7 @@ export function createChatController(
       cards,
       model: entry.model ?? "",
       runner: attempt ? attempt.runner : (entry.runner ?? null),
-      approval:
-        !attempt && s.choices && !s.choices.approvals.includes(approval)
-          ? (s.choices.approvals[0] ?? "rules")
-          : approval,
+      approval: !attempt && s.choices ? availableApproval(approval) : approval,
     })
   }
   function configure(value: { model?: string; runner?: string | null; approval?: Approval }) {
@@ -363,32 +365,28 @@ export function createChatController(
     void refresh()
   }
 
-  function loadChoices(c: Connection, modelsOnly = false) {
+  function loadChoices(c: Connection, refresh = false) {
     choicesRead?.abort()
     const read = new AbortController()
     choicesRead = read
-    if (!modelsOnly) set("choices", undefined)
+    if (!refresh) set("choices", undefined)
     const loading = api<Choices>("/choices", c.scope, undefined, read.signal)
       .then((choices) => {
         if (read.signal.aborted || s.connection?.scope !== c.scope || !Array.isArray(choices.models)) return
-        if (modelsOnly && s.choices) {
-          set("choices", "models", choices.models)
-          return
-        }
         set("choices", choices)
-        if (!s.id && !attempt) {
+        if (!refresh && !s.id && !attempt) {
           const selected = runnerEdited ? s.runner : choices.defaultRunner
           set("runner", choices.runners.find((r) => r.id === selected)?.id ?? null)
         }
 
-        if (!attempt && !choices.approvals.includes(s.approval)) set("approval", choices.approvals[0] ?? "rules")
+        if (!attempt) set("approval", availableApproval(s.approval))
       })
       .catch((err) => {
         if (!read.signal.aborted && s.connection?.scope === c.scope) throw err
       })
-    // The provider panel reports its own refresh failures. A new chat still waits for the latest choices read.
+    // Management panels report their own refresh failures. A new chat waits for the latest choices read.
     choicesReady = loading.catch((err) => {
-      if (!modelsOnly) fail(err)
+      if (!refresh) fail(err)
     })
     return loading
   }
@@ -475,7 +473,10 @@ export function createChatController(
     }
   }
   function draftChanged() {
-    if (!s.sending && s.prepared) attempt = undefined
+    if (!s.sending && s.prepared) {
+      attempt = undefined
+      if (s.choices) set("approval", availableApproval(s.approval))
+    }
     set("prepared", !!attempt && attempt.text === messageText())
     persist()
   }
@@ -576,10 +577,11 @@ export function createChatController(
     const delivery = running || (now && latestSteer()) ? (now ? "steer_now" : preference) : "queue"
     set({ sending: true, submitting: true, error: "" })
     try {
-      if (!s.id && !attempt) {
-        await choicesReady
-        if (!s.choices?.modes?.available)
+      if (!attempt) {
+        if (!s.id || !s.choices) await choicesReady
+        if (!s.id && !s.choices?.modes?.available)
           throw new Error("Cannot prepare a reply until OpenCode provides its input policy.")
+        set("approval", availableApproval(s.approval))
       }
       const initial = !s.id ? modes() : null
       attempt ??= {
@@ -750,7 +752,7 @@ export function createChatController(
     removeCard,
     send,
     configure,
-    refreshModels: () => s.connection && loadChoices(s.connection, true),
+    refreshChoices: () => s.connection && loadChoices(s.connection, true),
     async schedulePreferences(id: string) {
       const current = id === s.id
       const draft = current ? s : savedDraft(id)

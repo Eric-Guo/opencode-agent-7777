@@ -7,6 +7,45 @@ import { mockEvents } from "./session.fixture"
 const optionsFor = (page: Page, title: string) => page.getByRole("button", { name: `Options for ${title}`, exact: true })
 const sessionItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true })
 
+test("limits the approval menu and displays an input validation message", async ({ page }) => {
+  await mockEvents(page)
+  const message = "Approval mode can only tighten the Agent's declared approval mode (bypass → ask → rules)"
+  await page.route("**/api/7777/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/connection"))
+      return route.fulfill({
+        json: { scope: "approvals", user: "Human", agent: "OpenCode", workspace: "Shared", model: "m", runner: "r" },
+      })
+    if (path.endsWith("/choices"))
+      return route.fulfill({ json: { models: [], runners: [], approvals: ["ask", "rules"] } })
+    if (path.endsWith("/prepare")) return route.fulfill({ json: { ticket: "prepared" } })
+    if (path.endsWith("/inputs")) return route.fulfill({ status: 400, json: { error: message } })
+    return route.fulfill({
+      json: {
+        turns: [],
+        pending: [],
+        busy: false,
+        decisions: [],
+        problem: null,
+        detail: { title: "Shared", owned: false, archived: false, writable: true },
+      },
+    })
+  })
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/chat")
+  const settings = page.getByRole("button", { name: "Run settings", exact: true })
+  await settings.click()
+  const approvals = page.getByRole("combobox", { name: "Permissions", exact: true })
+  await expect(approvals.locator("option")).toHaveText(["Ask before changes", "Rules only"])
+  await expect(approvals).toHaveValue("ask")
+  await page.getByRole("dialog", { name: "Run settings" }).getByRole("button", { name: "Close", exact: true }).click()
+
+  const composer = page.getByRole("textbox", { name: "Message", exact: true })
+  await composer.fill("Check this input")
+  await page.getByRole("button", { name: "Send", exact: true }).click()
+  await expect(page.getByText(message, { exact: true })).toBeVisible()
+  await expect(composer).toHaveText("Check this input")
+})
+
 test("resizes the Browser beside the conversation and keeps the timeline inset", async ({ page }) => {
   await mockEvents(page)
   await page.setViewportSize({ width: 1200, height: 800 })
