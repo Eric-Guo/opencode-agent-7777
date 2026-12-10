@@ -516,6 +516,11 @@ discards the stale page and the runtime starts again at the latest messages. The
 `createData` instance from `@opencode/client/solid` inside that root and guards session snapshots.
 Shared data owns durable session records, messages, pending inbox snapshots and location catalogs.
 
+The main session and read-only transcripts use the runtime’s `refreshStatus` to read their own entry from
+`session.active()`. A successful read sets a missing entry to idle. A failed activation read falls back to idle,
+while a transcript keeps its last status. A newer execution event or optimistic status update takes precedence
+over an outstanding read, and disposing the runtime cancels it.
+
 `runtime/server/global-sync/session-cache-pending.ts` reconciles HTTP admissions, promotions and removals with
 the shared inbox. An inbox event acknowledges its own ID, accounting for moves and withdrawals confirmed
 after that admission. A successful hydration acknowledges receipts recorded

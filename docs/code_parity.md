@@ -295,6 +295,10 @@ The first greeting reconciles both pending request lists with the active directo
 and the idle deadline. Hydration scheduling, loading and coalescing follow `refresh-machine.ts`. Drivers own
 controllers, timers and caller settlement. Machine snapshots live outside mutable Solid stores.
 
+Session activation and transcript refresh share `SessionRuntime.refreshStatus`. The runtime owns the bounded
+`session.active()` read and its status revision check. On failure, activation falls back to idle and a read-only
+transcript retains its last status.
+
 The compact runtime keeps HTTP queue receipts in `runtime/server/global-sync/session-cache-pending.ts`.
 It reconciles them with the public client's inbox by ID and by the revision at which a snapshot started.
 The message cache uses the same queue edit to hide removed prompts and show readmitted ones. The data adapter
@@ -419,6 +423,12 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session status reads (2026-12-10). All 782 Bun tests, the eight transcript and session-reference browser tests,
+typecheck and both builds passed. The standalone and shared source maps contained zero app or desktop source modules.
+The three-run benchmark recorded 87 requests across the same 17 endpoints before and after, including six status reads.
+Median entry, switch and streaming times went from 165.5, 81.6 and 88.3 ms to 167.5, 79.1 and 90.9 ms.
+On port 4777, dismissing Jump to message returned focus to the counter with the session Ready at `1/9`.
 
 Committed-revert history (2026-12-10). When a commit interrupted pagination, the runtime cancelled the
 older page load and filled the visible window with a single post-commit first-page read plus any required cursor pages.

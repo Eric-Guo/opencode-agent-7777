@@ -16,12 +16,10 @@ import { refreshPermissions } from "@/session/requests/permission-sync-compact"
 import { prompt, readPromptDraft, type PromptDraft } from "@/composer/persistence-singleton"
 import { refreshForms } from "@/session/requests/form-sync-compact"
 import { createDirectorySdk } from "@/runtime/server/directory-client-compact"
-import { createServerSdk, type OpencodeClient } from "@/runtime/server/client-compact"
+import { createServerSdk } from "@/runtime/server/client-compact"
 import {
-  idleStatus,
   currentRuntime,
   currentDraft,
-  setSessionStatus,
   setSessionClient,
   setSessionDraft,
   setState,
@@ -31,21 +29,6 @@ import { resolveServer, type ServerInfo } from "@/runtime/server/resolver-compac
 import { sessionDirectory } from "@/session/directory"
 import { loadDefaultSessionDirectory, restoreSession } from "./session-load-current"
 import { refreshRecentSessions } from "@/home/sessions/directory-sync-recent-compact"
-
-export function refreshSessionStatus(activeClient: OpencodeClient, session: NonNullable<typeof state.session>) {
-  const runtime = currentRuntime()
-  const revision = runtime?.statusRevision()
-  const current = () =>
-    currentRuntime() === runtime && runtime?.statusRevision() === revision && state.session?.id === session.id
-  return bounded((signal) => activeClient.session.active({ signal }), { signal: runtime?.signal })
-    .then((active) => {
-      if (!current()) return
-      setSessionStatus(active[session.id] ? { type: "busy" } : idleStatus)
-    })
-    .catch(() => {
-      if (current()) setSessionStatus(idleStatus)
-    })
-}
 
 const activationStates = new WeakMap<object, LoadState>()
 const activationRetries = new WeakMap<object, () => Promise<void>>()
@@ -71,7 +54,7 @@ export function activateSession(
     setState("questionResponding", undefined)
   })
   setSessionClient(activeClient, session)
-  const runtime = currentRuntime()
+  const owner = currentRuntime()!
   if (options.created) {
     setState("status", "ready")
     if (state.modelStatus !== "ready") void refreshModels(activeClient, session)
@@ -79,7 +62,6 @@ export function activateSession(
   }
   prompt.restore(draft)
   setState("submitting", false)
-  const owner = runtime!
   const hydrate = () => {
     activationStates.set(owner, transitionLoad(activationStates.get(owner) ?? createLoadState(), { type: "started" }))
     const attempt = activationStates.get(owner)!.attempt
@@ -87,15 +69,15 @@ export function activateSession(
     return bounded(
       () =>
         Promise.all([
-          refreshSessionStatus(activeClient, session).then(() => {
+          owner.refreshStatus("idle").then(() => {
             if (
-              currentRuntime() === runtime &&
+              currentRuntime() === owner &&
               activationStates.get(owner)?.status === "loading" &&
               activationStates.get(owner)?.attempt === attempt
             )
               setState("status", "ready")
           }),
-          runtime?.refreshMessages(FETCH_MESSAGE_LIMIT),
+          owner.refreshMessages(FETCH_MESSAGE_LIMIT),
           refreshModels(activeClient, session),
           refreshPermissions(),
           refreshForms(),

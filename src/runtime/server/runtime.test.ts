@@ -875,6 +875,18 @@ browserSuite(import.meta.path, () => {
     },
   )
 
+  test.each(["snapshot", "failure"] as const)("a late status %s keeps the newer execution event", async (outcome) => {
+    const f = fixture()
+    const held = Promise.withResolvers<unknown>()
+    f.read((url) => (url.pathname === "/api/session/active" ? held.promise : undefined))
+    const reading = f.runtime.refreshStatus("idle")
+    f.emit("session.execution.started", {})
+    if (outcome === "snapshot") held.resolve({ data: {} })
+    else held.reject(new Error("disconnected"))
+    await reading
+    expect(f.runtime.view().sessionStatus).toEqual({ type: "busy" })
+  })
+
   test("session refresh cannot overwrite a newer successful revert", async () => {
     const f = fixture()
     const held = Promise.withResolvers<unknown>()

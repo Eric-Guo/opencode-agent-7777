@@ -34,6 +34,7 @@ export type SessionRuntime = {
   alive: () => boolean
   pendingRevision: () => number
   pendingStatus: ReturnType<typeof createSessionData>["mutations"]["pendingStatus"]
+  refreshStatus: (onFailure: "idle" | "preserve") => Promise<void>
   refreshMessages: (limit?: number) => Promise<void>
   schedule: (delay?: number) => void
   setSession: (info: SessionInfo) => void
@@ -152,6 +153,15 @@ export function createSessionRuntime(input: {
       publish,
       view,
       alive: () => !abort.signal.aborted,
+      async refreshStatus(onFailure) {
+        const revision = sessionData.mutations.statusRevision()
+        const active = await bounded((signal) => input.client.session.active({ signal }), { signal: abort.signal }).catch(
+          () => undefined,
+        )
+        if (abort.signal.aborted || revision !== sessionData.mutations.statusRevision() || !data.session.get(id)) return
+        if (active === undefined && onFailure === "preserve") return
+        sessionData.mutations.setStatus({ type: active && Object.hasOwn(active, id) ? "busy" : "idle" })
+      },
       refreshMessages,
       schedule,
       apply(event) {

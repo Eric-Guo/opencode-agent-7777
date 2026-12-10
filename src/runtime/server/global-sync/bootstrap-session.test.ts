@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import type { SessionInfo as Session } from "@opencode/client/promise"
-import { refreshSessionStatus } from "@/runtime/server/global-sync/bootstrap-session"
 import { recoverDeletedSession } from "@/session/recovery-compact"
 import {
   idleStatus,
@@ -41,7 +40,7 @@ browserSuite(import.meta.path, () => {
   afterEach(() => {
     setSessionClient(undefined)
     setState("session", undefined)
-    setState("sessionStatus", idleStatus)
+    setState("sessionStatus", { type: "idle" })
   })
 
   describe("single-session bootstrap status hydration", () => {
@@ -58,25 +57,27 @@ browserSuite(import.meta.path, () => {
       expect(state.sessionStatus).toEqual({ type: "idle" })
     })
 
-    test("ignores old status reads after events and after returning to the same session", async () => {
+    test("ignores old status reads after an optimistic update and after returning to the same session", async () => {
       const held = Promise.withResolvers<Record<string, { type: "running" }>>()
       const client = { session: { active: () => held.promise } } as unknown as OpencodeClient
       const active = session()
       setSessionClient(client, active)
-      const reading = refreshSessionStatus(client, active)
+      const previous = currentRuntime()!
+      const reading = previous.refreshStatus("idle")
       setSessionStatus({ type: "busy" })
       held.resolve({})
       await reading
       expect(state.sessionStatus).toEqual({ type: "busy" })
       const again = Promise.withResolvers<Record<string, { type: "running" }>>()
       client.session.active = () => again.promise
-      const stale = refreshSessionStatus(client, active)
-      const previous = currentRuntime()
+      const stale = previous.refreshStatus("idle")
       setSessionClient(client, session("elsewhere"))
       setSessionClient(client, active)
-      expect(previous?.alive()).toBe(false)
-      again.resolve({ session: { type: "running" } })
+      expect(previous.alive()).toBe(false)
       await stale
+      expect(previous.view().sessionStatus).toEqual({ type: "busy" })
+      again.resolve({ session: { type: "running" } })
+      await again.promise
       expect(state.sessionStatus).toEqual({ type: "idle" })
     })
 
@@ -86,22 +87,30 @@ browserSuite(import.meta.path, () => {
       setState("session", activeSession)
 
       setSessionClient(client, activeSession)
-      await refreshSessionStatus(client, activeSession)
+      await currentRuntime()!.refreshStatus("idle")
 
       expect(client.requests).toEqual([{}])
       expect(state.sessionStatus).toEqual({ type: "busy" })
     })
 
-    test("falls back to idle when the active session has no server status", async () => {
-      const activeSession = session()
+    test("a successful snapshot missing this session clears even a preserved status", async () => {
+      setSessionClient(statusClient({ other: { type: "running" } }), session())
+      setSessionStatus({ type: "busy" })
+      await currentRuntime()!.refreshStatus("preserve")
+      expect(state.sessionStatus).toEqual({ type: "idle" })
+    })
+
+    test("a failed read preserves transcript status and falls back to idle for activation", async () => {
       const client = statusClient({})
-      setState("session", activeSession)
-      setState("sessionStatus", { type: "busy" })
+      client.session.active = () => Promise.reject(new Error("disconnected"))
+      setSessionClient(client, session())
+      const runtime = currentRuntime()!
+      setSessionStatus({ type: "retry", attempt: 2, message: "retry", next: 300 })
 
-      setSessionClient(client, activeSession)
-      await refreshSessionStatus(client, activeSession)
-
-      expect(state.sessionStatus).toEqual(idleStatus)
+      await runtime.refreshStatus("preserve")
+      expect(state.sessionStatus).toEqual({ type: "retry", attempt: 2, message: "retry", next: 300 })
+      await runtime.refreshStatus("idle")
+      expect(state.sessionStatus).toEqual({ type: "idle" })
     })
   })
 

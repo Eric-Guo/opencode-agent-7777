@@ -195,14 +195,7 @@ function TranscriptTimeline(
   })
   const refresh = () => {
     void transcript.refreshMessages().catch(() => {})
-    const revision = transcript.statusRevision()
-    void bounded((signal) => transcript.api.session.active({ signal }), { signal: transcript.signal }).then(
-      (active) => {
-        if (transcript.alive() && transcript.statusRevision() === revision)
-          transcript.setStatus({ type: active[transcript.id] ? "busy" : "idle" })
-      },
-      () => {},
-    )
+    void transcript.refreshStatus("preserve")
   }
   onCleanup(
     sessionEvents.listen((event) => {
