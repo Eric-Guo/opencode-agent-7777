@@ -203,7 +203,9 @@ and checks delivery before restoring an edit for retry. Escape restores the prio
 Queue editing and Undo use the same check for whether stored cards reproduce the full model-visible text.
 
 The compact queue panel supports pointer and keyboard reordering. The controller captures the session activation
-and row order at pickup. The local `session/composer/queue-edit.ts` driver uses public prompt and inbox APIs to
+and row order at pickup. The local `session/composer/queue-panel-machine.ts` selects keyboard destinations and
+maps drop positions to that captured order. The panel commits a keyboard move once its target is mounted.
+The local `session/composer/queue-edit.ts` driver uses public prompt and inbox APIs to
 replace the changed suffix. It checks the admitted payloads before withdrawing originals and reconciles
 partial failures against inbox and delivery evidence. The machine keeps the requested order visible while the
 rewrite runs. Row actions target the surviving inbox IDs after settlement.
@@ -425,6 +427,12 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Queued-prompt panel extraction (2026-12-11). All 789 Bun tests, 167 browser tests, typecheck and both builds passed.
+The baseline queue fixture timed out once waiting for the second keyboard announcement after a failed reorder.
+The focused and full browser runs passed that case after extraction. All 2,008 standalone and 2,035 shared source
+maps were checked for app and desktop modules, with zero matches. A read-only smoke check in a fresh in-app
+browser tab on port 4777 showed Ready at `1/9`. Evidence is in `node_modules/.cache/queue-panel-parity/`.
 
 Title regeneration (2026-12-11). All 786 Bun tests and 31 session-options browser tests passed, including lost
 write responses, late responses after retirement, and a shared loading toast for concurrent sessions. Typecheck

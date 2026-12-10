@@ -811,7 +811,9 @@ The editor owns caret reveal, popup sizing and focus restoration. The attachment
 nested scroll ownership. Only the timeline keeps
 `ScrollView` for its keyboard navigation and custom thumb. No main-app source or new shared exports are required.
 
-Queued-prompt undo, editing and reordering follow the main app's `session/composer/{queue,queue-machine,queue-panel,controller}` boundaries.
+Queued-prompt undo, editing and reordering follow the main app's `session/composer/{queue,queue-machine,queue-panel,queue-panel-machine,controller}` boundaries.
+The local queue panel machine translates pointer and keyboard drops from stable display keys to captured inbox IDs.
+The panel handles drag sensors, focus, scrolling and announcements.
 The queue machine projects the preview and attachment count for each inbox item. The controller keeps the
 focused action with its row across inbox refreshes and maps reordered prompts to their replacement inbox IDs.
 The local implementation restores text, inline attachments, and file, agent, and skill mentions into the single

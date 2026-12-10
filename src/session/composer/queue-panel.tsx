@@ -19,6 +19,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionQueueView } from "./queue"
+import { beginQueueGesture, dropQueueGesture, moveQueueKeyboard, type QueueGesture } from "./queue-panel-machine"
 
 export function SessionQueuePanel(props: { queue: SessionQueueView }) {
   return (
@@ -32,9 +33,7 @@ function QueueList(props: { queue: SessionQueueView }) {
   const language = useLanguage()
   const instructions = createUniqueId()
   let list!: HTMLDivElement
-  let pickup:
-    | { attempt: NonNullable<ReturnType<SessionQueueView["beginReorder"]>>; keys: string[]; keyboardIndex?: number }
-    | undefined
+  let pickup: { attempt: NonNullable<ReturnType<SessionQueueView["beginReorder"]>>; gesture: QueueGesture } | undefined
   let disposed = false
 
   onCleanup(() => {
@@ -57,7 +56,7 @@ function QueueList(props: { queue: SessionQueueView }) {
   }
 
   const position = (key: unknown) => {
-    const keys = pickup?.keys
+    const keys = pickup?.gesture.keys
     const index = keys?.findIndex((id) => id === key) ?? -1
     if (!keys || index < 0) return
     return language.t("session.queue.reorderPosition", { position: index + 1, count: keys.length })
@@ -107,54 +106,48 @@ function QueueList(props: { queue: SessionQueueView }) {
             return
           }
           const keys = props.queue.rows().map((row) => row.key)
-          const source = keys.findIndex((key) => key === event.operation.source?.id)
-          if (source < 0) {
+          const gesture = beginQueueGesture(
+            attempt.before,
+            keys,
+            event.operation.source?.id,
+            event.operation.activatorEvent instanceof KeyboardEvent,
+          )
+          if (!gesture) {
             event.preventDefault()
             return
           }
-          pickup = {
-            attempt,
-            keys,
-            keyboardIndex: event.operation.activatorEvent instanceof KeyboardEvent ? source : undefined,
-          }
+          pickup = { attempt, gesture }
         }}
         onDragStart={({ operation }, manager) => {
           const source = operation.source
-          if (pickup?.keyboardIndex === undefined || !source?.element) return
+          if (pickup?.gesture.keyboardIndex === undefined || !source?.element) return
           manager.collisionObserver.disable()
           // The default keyboard sensor needs a measured source even without floating feedback.
           manager.dragOperation.shape = new DOMRectangle(source.element)
           source.status = "dragging"
         }}
         onDragMove={(event, manager) => {
-          if (pickup?.keyboardIndex === undefined) return
+          if (pickup?.gesture.keyboardIndex === undefined) return
           // Keep the focused handle in its row while the keyboard chooses a destination.
           event.preventDefault()
-          const next = pickup.keyboardIndex + Math.sign(event.by?.y ?? 0)
-          const key = pickup.keys[next]
-          if (key === undefined || next === pickup.keyboardIndex) return
-          const target = manager.registry.droppables.get(key)?.element
+          const move = moveQueueKeyboard(pickup.gesture, event.by?.y ?? 0)
+          if (!move) return
+          const target = manager.registry.droppables.get(move.key)?.element
           if (!target) return
-          pickup.keyboardIndex = next
+          pickup.gesture = move.gesture
           target.scrollIntoView({ block: "nearest" })
-          void manager.actions.setDropTarget(key)
+          void manager.actions.setDropTarget(move.key)
         }}
         onDragEnd={({ canceled, operation }, manager) => {
-          const gesture = pickup
+          const active = pickup
           pickup = undefined
-          if (!gesture) return
-          if (gesture.keyboardIndex !== undefined) {
+          if (!active) return
+          if (active.gesture.keyboardIndex !== undefined) {
             if (operation.source) operation.source.status = "idle"
             manager.collisionObserver.enable()
           }
-          if (canceled) return
-          const { attempt, keys, keyboardIndex } = gesture
-          const from = keys.findIndex((key) => key === operation.source?.id)
-          const to = keyboardIndex ?? keys.findIndex((key) => key === operation.target?.id)
-          if (from < 0 || to < 0 || from === to) return
-          const after = [...attempt.before]
-          after.splice(to, 0, ...after.splice(from, 1))
-          void attempt.reorder(after)
+          const after = dropQueueGesture(active.gesture, operation.source?.id, operation.target?.id, canceled)
+          if (after) void active.attempt.reorder(after)
         }}
       >
         <div ref={list} class="flex max-h-[134px] flex-col gap-px overflow-y-auto">
