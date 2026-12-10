@@ -34,7 +34,7 @@ import {
   type Backend,
 } from "./nexus"
 import { openReply, sealReply } from "./reply"
-import { approvalChoices, defaultModes, readModes, updateModes } from "./input-policy"
+import { approvalChoices, defaultInputPolicy, readModes, updateModes } from "./input-policy"
 import { HISTORY_PAGE_SIZE, projectFrame, type Choices, type Resolution } from "../src/nexus/chat"
 
 const root = "/api/7777"
@@ -191,11 +191,10 @@ export function middleware(
       }
 
       if (route === "/choices" && req.method === "GET") {
-        const [models, catalog, modes, approvals] = await Promise.all([
+        const [models, catalog, { approval_mode, ...modes }] = await Promise.all([
           b.client.models.list({ workload: "text_generation" }),
           b.native.manage({ payload: { action: "extension.call", name: "runners", input: {} } }),
-          defaultModes(b),
-          approvalChoices(b, config.allowBypass !== false),
+          defaultInputPolicy(b),
         ])
 
         const runners = Schema.decodeUnknownSync(
@@ -220,7 +219,7 @@ export function middleware(
             own: row.own,
             presence: row.presence,
           })),
-          approvals,
+          approvals: await approvalChoices(b, approval_mode, config.allowBypass !== false),
           modes,
         } satisfies Choices)
       }

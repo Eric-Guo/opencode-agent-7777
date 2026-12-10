@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { Client } from "@cybros/agent"
 import { RealtimeClient } from "@cybros/agent/realtime"
 import { manage } from "./management"
-import { defaultModes } from "./input-policy"
+import { defaultInputPolicy } from "./input-policy"
 import { nexusService } from "./native"
 import { terminal } from "./terminal"
 import type { Backend } from "./nexus"
@@ -382,7 +382,7 @@ test("management binds Human platform calls and workspace reads without exposing
     status: 400,
     message: "Unknown adaptation row: retired",
   })
-  expect(await defaultModes(b)).toEqual({
+  expect(await defaultInputPolicy(b)).toEqual({
     code_mode: false,
     subagent: false,
     available: true,

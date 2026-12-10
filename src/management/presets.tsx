@@ -135,10 +135,7 @@ export function Presets(props: { client: ManagementClient }) {
                               ? { action: "preset.duplicate", id: entry.public_id, name: entry.name + " copy" }
                               : { action: `preset.${action}`, id: entry.public_id },
                           )
-                          await Promise.all([
-                            refresh(),
-                            action === "select-main" || action === "remove" ? c.chat.refreshChoices() : undefined,
-                          ])
+                          await refresh()
                         })
                       }
                     >
@@ -201,10 +198,7 @@ export function Presets(props: { client: ManagementClient }) {
               )
 
               edit(entry)
-              await Promise.all([
-                refresh(),
-                entry.public_id === s.catalog?.main_preset_public_id ? c.chat.refreshChoices() : undefined,
-              ])
+              await refresh()
             })
           }}
         >
