@@ -138,6 +138,11 @@ The conversation and its read-only transcripts share the data and Markdown provi
 `src/shell/routes/session-ui-provider.tsx`. Each viewer uses its own Nexus controller, and each turn
 resolves images against its recorded answer variant.
 
+Chats and read-only transcripts refresh status through the conversation snapshot in `src/nexus/controller.ts`.
+A new selection starts idle. If a later read fails, the controller keeps the last known status.
+A Nexus `turn_status` event or a streamed turn supersedes a snapshot already in flight. The next snapshot
+reads the active turn and, for an interactive chat, pending inputs and decisions. Access refusals still close the feed.
+
 The message picker, Context usage, history review, transcript viewer, and rename and delete dialogs use
 `src/shell/commands/scoped-dialog.ts` to dismiss their own layer when the owning selection expires.
 Context usage and history review share `src/shell/commands/session-dialog-compact.tsx`. Closing either returns
