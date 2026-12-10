@@ -121,6 +121,7 @@ export function createChatController(
   const [s, set] = createStore({
     connection: undefined as Connection | undefined,
     choices: undefined as Choices | undefined,
+    loadingChoices: false,
     draftModes: {} as Partial<ModeValues>,
     savedModes: undefined as ConversationModes | null | undefined,
     model: "",
@@ -170,7 +171,7 @@ export function createChatController(
   }
   const storageKey = () => "7777.nexus." + s.connection?.scope
   const availableApproval = (approval: Approval) => {
-    const approvals = s.choices?.approvals ?? DEFAULT_APPROVALS
+    const approvals = s.choices?.approvals.length ? s.choices.approvals : DEFAULT_APPROVALS
     return approvals.includes(approval) ? approval : (approvals[0] ?? "rules")
   }
   const messageText = () => textWithCards(s.draft, s.cards)
@@ -369,12 +370,14 @@ export function createChatController(
     choicesRead?.abort()
     const read = new AbortController()
     choicesRead = read
+    const initializeRunner = !refresh || !s.choices
     if (!refresh) set("choices", undefined)
+    set("loadingChoices", true)
     const loading = api<Choices>("/choices", c.scope, undefined, read.signal)
       .then((choices) => {
         if (read.signal.aborted || s.connection?.scope !== c.scope || !Array.isArray(choices.models)) return
         set("choices", choices)
-        if (!refresh && !s.id && !attempt) {
+        if (initializeRunner && !s.id && !attempt) {
           const selected = runnerEdited ? s.runner : choices.defaultRunner
           set("runner", choices.runners.find((r) => r.id === selected)?.id ?? null)
         }
@@ -382,7 +385,12 @@ export function createChatController(
         if (!attempt) set("approval", availableApproval(s.approval))
       })
       .catch((err) => {
-        if (!read.signal.aborted && s.connection?.scope === c.scope) throw err
+        if (read.signal.aborted || s.connection?.scope !== c.scope) return
+        if (s.choices) set("choices", "approvals", [])
+        throw err
+      })
+      .finally(() => {
+        if (choicesRead === read) set("loadingChoices", false)
       })
     // Management panels report their own refresh failures. A new chat waits for the latest choices read.
     choicesReady = loading.catch((err) => {
@@ -578,7 +586,7 @@ export function createChatController(
     set({ sending: true, submitting: true, error: "" })
     try {
       if (!attempt) {
-        if (!s.id || !s.choices) await choicesReady
+        if (!s.id || !s.choices || s.loadingChoices) await choicesReady
         if (!s.id && !s.choices?.modes?.available)
           throw new Error("Cannot prepare a reply until OpenCode provides its input policy.")
         set("approval", availableApproval(s.approval))

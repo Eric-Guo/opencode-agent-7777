@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show } from "solid-js"
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
 import { Popover } from "@opencode/ui/popover"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
@@ -46,6 +46,15 @@ export function SendControls(p: { chat: ChatController; connectProvider: () => v
     settings = useSettings()
   const choices = () => s.choices
   const [open, setOpen] = createSignal(false)
+  createEffect(
+    on(open, (shown) => {
+      if (!shown) return
+      const refresh = () => void c.refreshChoices()?.catch(() => {})
+      refresh()
+      window.addEventListener("focus", refresh)
+      onCleanup(() => window.removeEventListener("focus", refresh))
+    }),
+  )
   const provider = () => (s.model.includes("/") ? s.model.split("/", 1)[0] : undefined)
   const actualModel = () => s.snapshot.turns.findLast((turn) => turn.responseModel)?.responseModel?.actual
   const presence = (value: string) => {
@@ -131,9 +140,17 @@ export function SendControls(p: { chat: ChatController; connectProvider: () => v
           <Show when={!s.snapshot.detail?.bot} fallback={<p>Permissions and tools follow this Bot's Preset.</p>}>
             <label>
               {lang.t("chat.permissions")}
-              <select value={s.approval} onChange={(e) => c.configure({ approval: e.currentTarget.value as Approval })}>
-                <For each={choices()?.approvals ?? (["ask", "rules"] as const)}>
-                  {(mode) => <option value={mode}>{lang.t(`chat.${mode}`)}</option>}
+              <select
+                disabled={s.loadingChoices || !choices()?.approvals.length}
+                value={s.approval}
+                onChange={(e) => c.configure({ approval: e.currentTarget.value as Approval })}
+              >
+                <For each={s.loadingChoices ? [] : choices()?.approvals}>
+                  {(mode) => (
+                    <option value={mode} selected={mode === s.approval}>
+                      {lang.t(`chat.${mode}`)}
+                    </option>
+                  )}
                 </For>
               </select>
             </label>
