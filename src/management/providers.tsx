@@ -45,7 +45,7 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
   const refreshModels = async () => {
     set("modelsReady", false)
     if (c.scope() !== scope) return
-    await c.chat.refreshModels()
+    await c.chat.refreshChoices()
     set("modelsReady", true)
   }
   const refresh = async () => {
