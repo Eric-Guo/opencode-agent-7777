@@ -15,6 +15,7 @@ import { terminal } from "./terminal"
 import { isIP } from "node:net"
 import type { Connect } from "vite"
 import { APIError } from "@cybros/agent"
+import { isConflictError, isInvalidRequestError } from "@opencode/client/promise"
 import { Schema } from "effect"
 import {
   BridgeError,
@@ -33,7 +34,7 @@ import {
   type Backend,
 } from "./nexus"
 import { openReply, sealReply } from "./reply"
-import { defaultModes, readModes, updateModes } from "./input-policy"
+import { approvalChoices, defaultModes, readModes, updateModes } from "./input-policy"
 import { HISTORY_PAGE_SIZE, projectFrame, type Choices, type Resolution } from "../src/nexus/chat"
 
 const root = "/api/7777"
@@ -190,10 +191,11 @@ export function middleware(
       }
 
       if (route === "/choices" && req.method === "GET") {
-        const [models, catalog, modes] = await Promise.all([
+        const [models, catalog, modes, approvals] = await Promise.all([
           b.client.models.list({ workload: "text_generation" }),
           b.native.manage({ payload: { action: "extension.call", name: "runners", input: {} } }),
           defaultModes(b),
+          approvalChoices(b, config.allowBypass !== false),
         ])
 
         const runners = Schema.decodeUnknownSync(
@@ -218,7 +220,7 @@ export function middleware(
             own: row.own,
             presence: row.presence,
           })),
-          approvals: config.allowBypass === false ? ["ask", "rules"] : ["ask", "rules", "bypass"],
+          approvals,
           modes,
         } satisfies Choices)
       }
@@ -444,18 +446,29 @@ export function middleware(
         }
         if (submission.approval === "bypass" && config.allowBypass === false)
           throw new BridgeError(403, "This installation requires approval.")
+        if (action === "inputs") {
+          if (typeof body.ticket !== "string") throw new BridgeError(400, "Prepare the reply before sending.")
+          openReply((b.memberToken ?? config.token)!, b.connection.scope, info, submission, body.ticket)
+        }
+        const result = await b.native
+          .manage({
+            payload: { action: action === "prepare" ? "application.prepare" : "application.submit", ...command },
+            ...headers,
+          })
+          .catch((error: unknown) => {
+            if (isInvalidRequestError(error)) throw new BridgeError(400, error.message)
+            if (isConflictError(error)) throw new BridgeError(409, error.message)
+            throw error
+          })
         if (action === "prepare") {
-          await b.native.manage({ payload: { action: "application.prepare", ...command }, ...headers })
           return json(res, 200, {
             ticket: sealReply((b.memberToken ?? config.token)!, b.connection.scope, info, submission),
           })
         }
-        if (typeof body.ticket !== "string") throw new BridgeError(400, "Prepare the reply before sending.")
-        openReply((b.memberToken ?? config.token)!, b.connection.scope, info, submission, body.ticket)
-        const result = Schema.decodeUnknownSync(Schema.Struct({ input: Schema.Struct({ public_id: Schema.String }) }))(
-          await b.native.manage({ payload: { action: "application.submit", ...command }, ...headers }),
+        const receipt = Schema.decodeUnknownSync(Schema.Struct({ input: Schema.Struct({ public_id: Schema.String }) }))(
+          result,
         )
-        return json(res, 202, { id: result.input.public_id })
+        return json(res, 202, { id: receipt.input.public_id })
       }
       if (["stop", "rename", "archive", "restore"].includes(action!) && !canManage(b, info))
         throw new BridgeError(403, "This Human needs write access to the conversation.")

@@ -36,7 +36,7 @@ function fixture(
               { id: "runner", name: "Laptop", own: true, presence: "online" },
               { id: "remote", name: "Remote", own: false, presence: "online" },
             ],
-            approvals: ["ask"],
+            approvals: ["ask", "rules"],
             modes: { code_mode: true, subagent: false, available: true, code_mode_available: true },
           }
         : handle(path, body, signal)) as typeof request
@@ -64,6 +64,51 @@ test("a draft with an unavailable runner leaves the selector empty", async () =>
     await chat.connect()
     expect(chat.s.choices?.runners).toHaveLength(2)
     expect(chat.s.runner).toBeNull()
+    chat.close()
+  }
+})
+
+test("editing a prepared Bypass draft uses Ask for the new submission", async () => {
+  const saved = new Map([
+    [
+      "7777.nexus.scope.draft.chat",
+      JSON.stringify({
+        text: "Original draft",
+        approval: "bypass",
+        attempt: {
+          text: "Original draft",
+          model: null,
+          approval: "bypass",
+          runner: "runner",
+          createKey: "original-chat",
+          inputKey: "original-input",
+          ticket: "original-ticket",
+        },
+      }),
+    ],
+  ])
+  const submissions: unknown[] = []
+  const { controller: chat } = fixture(async (path, body) => {
+    if (path.endsWith("/prepare")) return { ticket: "new-ticket" }
+    if (path.endsWith("/inputs")) {
+      submissions.push(body)
+      throw new RequestError(400, "Approval mode can only tighten the Agent's declared approval mode")
+    }
+    return empty()
+  }, saved)
+  try {
+    await chat.connect(undefined, "chat")
+    await chat.refresh()
+    expect(chat.s.prepared).toBe(true)
+    await chat.send()
+    expect(submissions[0]).toMatchObject({ approval: "bypass", ticket: "original-ticket" })
+    expect(chat.s.error).toContain("Approval mode can only tighten")
+
+    chat.edit("Updated draft")
+    expect(chat.s.approval).toBe("ask")
+    await chat.send()
+    expect(submissions[1]).toMatchObject({ approval: "ask", ticket: "new-ticket" })
+  } finally {
     chat.close()
   }
 })
