@@ -21,6 +21,7 @@ export function SessionHeader(props: {
   dialogCount: number
   review?: JSX.Element
   onJumpToMessage?: () => void
+  onForkFromMessage?: () => void
   windowDrag: boolean
   browser?: { open: boolean; toggle(): void }
 }) {
@@ -121,6 +122,7 @@ export function SessionHeader(props: {
               busy={s.sending}
               exporter={props.exporter}
               actions={actions}
+              onFork={props.onForkFromMessage}
             />
           )}
         </Show>

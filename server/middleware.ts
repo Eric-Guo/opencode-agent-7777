@@ -374,6 +374,14 @@ export function middleware(
           res.off("close", close)
         }
       }
+      if (action === "fork") {
+        if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to fork this conversation.")
+        const { conversation } = await chat.fork(
+          { turn_public_id: field(body.turn, "turn"), variant_public_id: field(body.variant, "variant") },
+          { idempotencyKey: field(body.key, "idempotency key"), signal: AbortSignal.timeout(25_000) },
+        )
+        return json(res, 201, { id: conversation.public_id })
+      }
       if (action === "memory") {
         if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to change memory bindings.")
         const decoded = Schema.decodeUnknownOption(MemoryChange, { onExcessProperty: "error" })(body)

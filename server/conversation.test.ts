@@ -906,3 +906,42 @@ test("Nexus title generation uses a private side, keeps concurrent renames and r
     await close()
   }
 })
+
+test("forks the chosen Nexus turn and variant only with write access", async () => {
+  const info = {
+    public_id: "chat",
+    workspace_public_id: "w",
+    answering_user_public_id: "agent",
+    metadata: {},
+    access: { default: "full" },
+  }
+  const forks: unknown[] = []
+  const chat = {
+    fetch: async () => info,
+    fork: async (input: unknown, options: { idempotencyKey: string }) => {
+      forks.push([input, options.idempotencyKey])
+      return { conversation: { public_id: "child" } }
+    },
+  }
+  const backend = {
+    workspaceActive: true,
+    workspaceID: "w",
+    agentID: "agent",
+    connection: { scope: "scope" },
+    workspace: { conversation: () => chat },
+  } as unknown as Backend
+  const { send, close } = await bridge(backend)
+  const path = "/chats/chat/fork"
+  const body = { turn: "turn", variant: "variant", key: "fork-key" }
+  try {
+    const response = await send(path, body)
+    expect(response.status).toBe(201)
+    expect(await response.json()).toEqual({ id: "child" })
+    expect((await send(path, { ...body, variant: "" })).status).toBe(400)
+    info.access.default = "read"
+    expect((await send(path, body)).status).toBe(403)
+    expect(forks).toEqual([[{ turn_public_id: "turn", variant_public_id: "variant" }, "fork-key"]])
+  } finally {
+    await close()
+  }
+})

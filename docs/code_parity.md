@@ -28,12 +28,14 @@ in `src/nexus/activity.tsx` when the reader opens **Tools and activity**. The Ne
 `@opencode/ui/collapsible` for nested activity and on-demand reviews. It applies preference changes while preserving
 manual expansion across conversation refreshes. Detail reads mount and dispose with the shared content.
 
-The session header and recent-session menus share the title regeneration action. The Nexus bridge runs a raw
-title request in a temporary side conversation and saves the result using the source conversation’s lock version.
+The session header and recent-session menus share the title regeneration action and its scoped attempt machine.
+The Nexus bridge runs a raw title request in a temporary side conversation and saves the result using the source
+conversation’s lock version.
 
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
-The jump dialog uses the public search list for navigation. Local `session/commands/message-picker-rows.ts`
-prepares previews and filters the loaded, delivered prompts in memory using the existing jump snippet rules.
+Jump and Fork share the public search list through `session/commands/message-picker.tsx`. The local Jump search
+finds snippets in delivered prompts and their cards. Fork uses Nexus turn and variant IDs for completed turns.
+The queue panel machine reads the Nexus input IDs that the sortable list also uses as row keys.
 
 Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
 and history share one text/mention builder; DOM clipboard and caret behavior stay in `composer/editor/dom.ts`.

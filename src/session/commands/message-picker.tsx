@@ -3,20 +3,34 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
-import { useLanguage } from "@/runtime/i18n/language"
+import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
-import { matchingPickerRows, messagePickerRows } from "./message-picker-rows"
+import type { MessagePickerRow } from "./message-picker-rows"
 
-function MessagePicker(props: { messages: SessionMessageUser[]; onSelect: (id: string) => void }) {
+type MessagePickerOptions<Row> = {
+  title: TranslationKey
+  empty: TranslationKey
+  noMatches: TranslationKey
+  rows: (messages: readonly SessionMessageUser[], attachment: string) => readonly Row[]
+  match: (rows: readonly Row[], query: string) => MessagePickerRow[]
+}
+
+function MessagePicker<Row>(props: {
+  options: MessagePickerOptions<Row>
+  messages: readonly SessionMessageUser[]
+  onSelect: (id: string) => void
+  close: () => void
+  active: () => boolean
+}) {
   const language = useLanguage()
-  const dialog = useDialog()
+  const title = () => language.t(props.options.title)
   const [query, setQuery] = createSignal("")
-  const rows = createMemo(() => messagePickerRows(props.messages, language.t("ui.message.attachment.alt")))
-  const matches = createMemo(() => matchingPickerRows(rows(), query()))
+  const rows = createMemo(() => props.options.rows(props.messages, language.t("ui.message.attachment.alt")))
+  const matches = createMemo(() => props.options.match(rows(), query()))
   return (
     <Dialog fit>
       <DialogHeader>
-        <DialogTitleGroup title={language.t("dialog.jump.title")} />
+        <DialogTitleGroup title={title()} />
       </DialogHeader>
       <DialogBody class="min-h-0 !p-0">
         <SearchList
@@ -25,11 +39,11 @@ function MessagePicker(props: { messages: SessionMessageUser[]; onSelect: (id: s
           query={query()}
           onQuery={setQuery}
           placeholder={language.t("common.search.placeholder")}
-          label={language.t("dialog.jump.title")}
-          empty={language.t(rows().length ? "dialog.jump.noMatches" : "dialog.jump.empty")}
+          label={title()}
+          empty={language.t(rows().length ? props.options.noMatches : props.options.empty)}
           onSelect={(row) => {
-            if (dialog.closing) return
-            dialog.close()
+            if (!props.active()) return
+            props.close()
             props.onSelect(row.id)
           }}
         >
@@ -46,10 +60,11 @@ function MessagePicker(props: { messages: SessionMessageUser[]; onSelect: (id: s
   )
 }
 
-export function useMessagePicker(
+export function useMessagePicker<Row>(
   owner: Accessor<unknown>,
-  messages: Accessor<SessionMessageUser[]>,
+  messages: Accessor<readonly SessionMessageUser[]>,
   onSelect: (id: string) => void,
+  options: MessagePickerOptions<Row>,
 ) {
   const dialog = useDialog()
   const lifetime = createMemo(() => {
@@ -63,9 +78,12 @@ export function useMessagePicker(
     if (!signal) return
     void openScopedDialog(dialog, {
       signal,
-      render: () => (
+      render: (layer) => (
         <MessagePicker
+          options={options}
           messages={messages()}
+          active={() => layer.active() && !dialog.closing}
+          close={layer.close}
           onSelect={(messageID) => {
             if (!signal.aborted) onSelect(messageID)
           }}
