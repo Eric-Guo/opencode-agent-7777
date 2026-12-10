@@ -62,6 +62,7 @@ test("the settings bridge returns every catalog tool in kernel order for the act
 
 test("new-chat choices resolve the operator runner and expose its identity and presence", async () => {
   let selection: string | null = "remote"
+  let approvalMode: string | null = null
   const backend = {
     connection: { scope: "scope" },
     client: { models: { list: async () => [] } },
@@ -69,6 +70,27 @@ test("new-chat choices resolve the operator runner and expose its identity and p
       manage: async ({ payload }: { payload: { action: string; name?: string; input?: unknown } }) => {
         if (payload.action === "application.defaults")
           return { available: true, code_mode_available: true, code_mode: true, subagent: true }
+        if (payload.action === "preset.list")
+          return {
+            main_preset_public_id: "main",
+            default_bot_preset_public_id: "bot",
+            presets: [
+              {
+                public_id: "main",
+                name: "Main",
+                description: "Main Agent",
+                role: null,
+                configuration: { approval_mode: approvalMode },
+              },
+              {
+                public_id: "bot",
+                name: "Bot",
+                description: "Bot",
+                role: null,
+                configuration: { approval_mode: "bypass" },
+              },
+            ],
+          }
         expect(payload).toEqual({ action: "extension.call", name: "runners", input: {} })
         return {
           selection,
@@ -80,10 +102,12 @@ test("new-chat choices resolve the operator runner and expose its identity and p
       },
     },
   } as unknown as Backend
-  const { send, close } = await bridge(backend)
+  const policy = { allowBypass: true }
+  const { send, close } = await bridge(backend, policy)
   try {
     expect(await (await send("/choices")).json()).toMatchObject({
       defaultRunner: "remote",
+      approvals: ["ask", "rules"],
       runners: [
         { id: "local", name: "local", own: true, presence: "online" },
         { id: "remote", name: "Build host", own: false, presence: "offline" },
@@ -91,6 +115,16 @@ test("new-chat choices resolve the operator runner and expose its identity and p
     })
     selection = null
     expect(await (await send("/choices")).json()).toMatchObject({ defaultRunner: "local" })
+    for (const [mode, allowBypass, approvals] of [
+      ["ask", true, ["ask", "rules"]],
+      ["rules", true, ["rules"]],
+      ["bypass", true, ["ask", "rules", "bypass"]],
+      ["bypass", false, ["ask", "rules"]],
+    ] as const) {
+      approvalMode = mode
+      policy.allowBypass = allowBypass
+      expect(await (await send("/choices")).json()).toMatchObject({ approvals })
+    }
   } finally {
     await close()
   }
@@ -402,10 +436,7 @@ test("queued text updates use the reviewed Nexus input and leave its other field
     },
   }
   const { send, close } = await bridge({
-    workspaceID: "w",
-    workspaceActive: true,
-    agentID: "agent",
-    connection: { scope: "scope" },
+    workspaceID: "w", workspaceActive: true, agentID: "agent", connection: { scope: "scope" },
     workspace: { conversation: () => chat },
   } as unknown as Backend)
   const save = (body: object = {}) => send("/chats/a/edit-input", { id: "queued", version: 3, text: "After", ...body })
@@ -451,7 +482,10 @@ test("reordering uses the complete reviewed principal queue and preserves input 
     },
   }
   const { send, close } = await bridge({
-    workspaceID: "w", workspaceActive: true, agentID: "agent", connection: { scope: "scope" },
+    workspaceID: "w",
+    workspaceActive: true,
+    agentID: "agent",
+    connection: { scope: "scope" },
     client: { work: { attention: async () => ({ items: [] }) } },
     workspace: { conversation: () => chat },
   } as unknown as Backend)
@@ -611,6 +645,7 @@ test("context inspection returns only system text and reads raw records within t
 test("the bridge prepares and submits through runtime admission with Human authority and no client tool policy", async () => {
   let access = "full",
     owned = false
+  let admissionError: Error | undefined
   const commands: unknown[] = [],
     patches: unknown[] = []
   const info = (id: string) => ({
@@ -637,6 +672,7 @@ test("the bridge prepares and submits through runtime admission with Human autho
     native: {
       manage: async (input: { payload: { action: string } }) => {
         commands.push(input)
+        if (admissionError) throw admissionError
         return input.payload.action === "application.prepare" ? null : { input: { public_id: "receipt" } }
       },
       modes(input: unknown) {
@@ -718,6 +754,19 @@ test("the bridge prepares and submits through runtime admission with Human autho
     policy.allowBypass = false
     expect((await send("/chats/a/inputs", { ...bypass, ...receipt })).status).toBe(403)
     expect(commands).toHaveLength(6)
+
+    const message = "Approval mode can only tighten the Agent's declared approval mode (bypass → ask → rules)"
+    admissionError = Object.assign(new Error(message), { _tag: "InvalidRequestError" })
+    for (const response of [await send("/chats/a/prepare", body), await send("/chats/a/inputs", { ...body, ticket })]) {
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ error: message })
+    }
+    admissionError = new Error("Unexpected transport failure")
+    const unavailable = await send("/chats/a/inputs", { ...body, ticket })
+    expect(unavailable.status).toBe(503)
+    expect(await unavailable.json()).toEqual({
+      error: "Could not complete the Nexus request. Check the OpenCode Nexus connection.",
+    })
   } finally {
     await close()
   }
