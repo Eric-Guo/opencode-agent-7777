@@ -21,6 +21,7 @@ export function SessionOptions(
     exporter: ReturnType<typeof createSessionExporter>
     actions: ReturnType<typeof createSessionActions>
     onSelect?: () => void
+    onFork?: () => void
   }>,
 ) {
   const language = useLanguage()
@@ -121,6 +122,16 @@ export function SessionOptions(
             <Menu.Item disabled={props.exporter.running()} onSelect={() => select("export")}>
               {language.t("command.session.export")}
             </Menu.Item>
+            <Show when={props.onFork}>
+              <Menu.Item
+                onSelect={() => {
+                  finishSelection()
+                  props.onFork?.()
+                }}
+              >
+                {language.t("command.session.fork")}
+              </Menu.Item>
+            </Show>
             <SessionCopyMenu
               target={props.target}
               title={options()?.title ?? props.storedTitle}

@@ -17,6 +17,7 @@ import { showToast } from "@opencode/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ChatController } from "@/nexus/controller"
 import type { Snapshot } from "@/nexus/chat"
+import { beginQueueGesture, dropQueueGesture, moveQueueKeyboard, type QueueGesture } from "./queue-panel-machine"
 
 type QueueProps = { chat: ChatController; editing: boolean; edit: (id: string) => void }
 
@@ -32,7 +33,7 @@ function QueueList(props: QueueProps) {
   const language = useLanguage()
   const instructions = createUniqueId()
   let list!: HTMLDivElement
-  let pickup: { owner: AbortSignal; keys: string[]; keyboardIndex?: number } | undefined
+  let pickup: { owner: AbortSignal; gesture: QueueGesture } | undefined
   let disposed = false
 
   onCleanup(() => {
@@ -56,7 +57,7 @@ function QueueList(props: QueueProps) {
   }
 
   const position = (key: unknown) => {
-    const keys = pickup?.keys
+    const keys = pickup?.gesture.before
     const index = keys?.findIndex((id) => id === key) ?? -1
     if (!keys || index < 0) return
     return language.t("session.queue.reorderPosition", { position: index + 1, count: keys.length })
@@ -104,63 +105,58 @@ function QueueList(props: QueueProps) {
             event.preventDefault()
             return
           }
-          const keys = props.chat.s.snapshot.pending.map((row) => row.id)
-          const source = keys.findIndex((key) => key === event.operation.source?.id)
-          if (source < 0) {
+          const gesture = beginQueueGesture(
+            props.chat.s.snapshot.pending.map((row) => row.id),
+            event.operation.source?.id,
+            event.operation.activatorEvent instanceof KeyboardEvent,
+          )
+          if (!gesture) {
             event.preventDefault()
             return
           }
-          pickup = {
-            owner: props.chat.selectionSignal(),
-            keys,
-            keyboardIndex: event.operation.activatorEvent instanceof KeyboardEvent ? source : undefined,
-          }
+          pickup = { owner: props.chat.selectionSignal(), gesture }
         }}
         onDragStart={({ operation }, manager) => {
           const source = operation.source
-          if (pickup?.keyboardIndex === undefined || !source?.element) return
+          if (pickup?.gesture.keyboardIndex === undefined || !source?.element) return
           manager.collisionObserver.disable()
           // The default keyboard sensor needs a measured source even without floating feedback.
           manager.dragOperation.shape = new DOMRectangle(source.element)
           source.status = "dragging"
         }}
         onDragMove={(event, manager) => {
-          if (pickup?.keyboardIndex === undefined) return
+          if (pickup?.gesture.keyboardIndex === undefined) return
           // Keep the focused handle in its row while the keyboard chooses a destination.
           event.preventDefault()
-          const next = pickup.keyboardIndex + Math.sign(event.by?.y ?? 0)
-          const key = pickup.keys[next]
-          if (key === undefined || next === pickup.keyboardIndex) return
-          const target = manager.registry.droppables.get(key)?.element
+          const move = moveQueueKeyboard(pickup.gesture, event.by?.y ?? 0)
+          if (!move) return
+          const target = manager.registry.droppables.get(move.key)?.element
           if (!target) return
-          pickup.keyboardIndex = next
+          pickup.gesture = move.gesture
           target.scrollIntoView({ block: "nearest" })
-          void manager.actions.setDropTarget(key)
+          void manager.actions.setDropTarget(move.key)
         }}
         onDragEnd={({ canceled, operation }, manager) => {
-          const gesture = pickup
+          const drop = pickup
           pickup = undefined
-          if (!gesture) return
+          if (!drop) return
+          const { owner, gesture } = drop
           if (gesture.keyboardIndex !== undefined) {
             if (operation.source) operation.source.status = "idle"
             manager.collisionObserver.enable()
           }
-          if (canceled) return
-          const { owner, keys, keyboardIndex } = gesture
-          if (owner.aborted || !enabled()) return
-          const from = keys.findIndex((key) => key === operation.source?.id)
-          const to = keyboardIndex ?? keys.findIndex((key) => key === operation.target?.id)
-          if (from < 0 || to < 0 || from === to) return
+          if (owner.aborted || !enabled() || operation.source?.id !== gesture.source) return
+          const after = dropQueueGesture(gesture, operation.target?.id, canceled)
+          if (!after) return
+          const { before } = gesture
           const current = props.chat.s.snapshot.pending
-          if (current.length !== keys.length || current.some((row, index) => row.id !== keys[index])) {
+          if (current.length !== before.length || current.some((row, index) => row.id !== before[index])) {
             showToast({ variant: "error", title: language.t("session.queue.reorderChanged") })
             return
           }
-          const after = [...keys]
-          after.splice(to, 0, ...after.splice(from, 1))
           void props.chat.command(
             "reorder-inputs",
-            { before: keys, after },
+            { before, after },
             AbortSignal.any([owner, AbortSignal.timeout(30_000)]),
           )
         }}

@@ -30,7 +30,8 @@ import { SendControls } from "@/nexus/send-controls"
 import { useSettings } from "@/settings/model"
 import { createSessionTimelineInteraction } from "./timeline/interaction"
 import { createSessionExporter } from "./commands/export-session"
-import { useMessagePicker } from "./commands/message-picker"
+import { useJumpToMessageDialog } from "./commands/dialog-jump-to-message"
+import { createSessionFork } from "./fork"
 import { BrowserPane, createSessionBrowser } from "./browser/pane"
 import { SessionQueuePanel } from "./composer/queue-panel"
 import { createQueueEdit } from "./composer/queue-edit"
@@ -58,8 +59,9 @@ export default function SessionPage() {
       .slice(-HISTORY_DIALOG_LIMIT)
       .filter((message) => delivered.has(message.id))
   })
-  const sessionToolsOwner = () => (s.hydrated && !s.accessDenied ? exportOwner() : undefined)
-  const openJump = useMessagePicker(sessionToolsOwner, jumpPrompts, interaction.actions.jumpToMessage)
+  const sessionToolsOwner = createMemo(() => (s.hydrated && !s.accessDenied ? exportOwner() : undefined))
+  const openJump = useJumpToMessageDialog(sessionToolsOwner, jumpPrompts, interaction.actions.jumpToMessage)
+  const fork = createSessionFork(chat, sessionToolsOwner, jumpPrompts)
   const runExport = () => {
     if (!s.id) {
       showToast({ title: language.t("toast.session.export.noSession") })
@@ -209,6 +211,7 @@ export default function SessionPage() {
             }
             dialogCount={visiblePrompts().length}
             onJumpToMessage={sessionToolsOwner() && jumpPrompts().length ? openJump : undefined}
+            onForkFromMessage={fork.available() ? fork.open : undefined}
             windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
             browser={browser.api ? { open: browser.open(), toggle: browser.toggle } : undefined}
           />

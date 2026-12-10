@@ -114,12 +114,13 @@ Queued-message editing uses a separate composer draft in `src/session/composer/q
 retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
 its reviewed lock version. A text-only update preserves the input's attachments, delivery mode and captured policy.
 The sortable panel in `src/session/composer/queue-panel.tsx` uses all waiting person and agent inputs, including
-steers and attachment-only messages. The bridge checks the order seen at pickup, then calls the Nexus SDK's
-`inputs.reorder` with the requested IDs. Nexus keeps each input's identity and excludes kernel-generated rows.
+steers and attachment-only messages. `queue-panel-machine.ts` computes drag destinations from the Nexus input
+IDs captured at pickup. The panel and bridge reject a stale order before the bridge calls the SDK's `inputs.reorder`.
+Nexus keeps each input's identity and excludes kernel-generated rows.
 
 **Regenerate title** is available in the header and in Recent sessions for writable, active Nexus conversations.
-`src/session/commands/regenerate-title.ts` tracks the selected conversation while the bridge asks the configured
-title model for a name. With automatic titles disabled or set to follow the current model, a manual request uses
+`src/session/commands/regenerate-title-machine.ts` tracks attempts by Nexus connection scope and conversation.
+With automatic titles disabled or set to follow the current model, a manual request uses
 the conversation’s latest response model or the connection default. `server/regenerate-title.ts` runs the request
 in a temporary side conversation with the source’s access settings. A concurrent manual rename takes precedence. Confirming deletion cancels a pending title request.
 
@@ -143,7 +144,12 @@ A new selection starts idle. If a later read fails, the controller keeps the las
 A Nexus `turn_status` event or a streamed turn supersedes a snapshot already in flight. The next snapshot
 reads the active turn and, for an interactive chat, pending inputs and decisions. Access refusals still close the feed.
 
-The message picker, Context usage, history review, transcript viewer, and rename and delete dialogs use
+Jump and **Fork from message** share `src/session/commands/message-picker.tsx`. Jump searches previews, attachment
+names and draft cards. Fork searches the prompts of completed Nexus turns in the same latest-nine window. In the
+active conversation's options, selecting a prompt creates a child through the Nexus SDK using its turn and variant
+IDs. The child includes the selected reply and the source conversation keeps its own unsent draft.
+
+The message pickers, Context usage, history review, transcript viewer, and rename and delete dialogs use
 `src/shell/commands/scoped-dialog.ts` to dismiss their own layer when the owning selection expires.
 Context usage and history review share `src/shell/commands/session-dialog-compact.tsx`. Closing either returns
 focus to its header button. Adding a review comment returns focus to the draft that received it.

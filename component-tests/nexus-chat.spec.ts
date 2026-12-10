@@ -1558,6 +1558,59 @@ test("session menus target the chosen row and confirm deletion without replacing
   expect(writes).toEqual(["rename other", "regenerate other", "delete other", "delete current"])
 })
 
+test("title regeneration keeps the shared notice until both Nexus conversations finish", async ({ page }) => {
+  await mockEvents(page)
+  const chats = new Map([
+    ["first", { title: "First", done: Promise.withResolvers<void>() }],
+    ["second", { title: "Second", done: Promise.withResolvers<void>() }],
+  ])
+  const started: string[] = []
+  await page.route("**/api/7777/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const [resource, id, action] = path.slice("/api/7777/".length).split("/")
+    const json = (body: unknown) => route.fulfill({ json: body })
+    if (resource === "connection")
+      return json({ scope: "titles", user: "Human", workspace: "Shared", agent: "OpenCode", model: "m" })
+    if (resource === "choices") return json({ models: [], runners: [], approvals: ["ask"] })
+    if (resource !== "chats") return json([])
+    if (!id) {
+      const items = [...chats].map(([id, chat]) => ({ id, title: chat.title, time: { created: 2 } }))
+      return json({ items, next: null })
+    }
+    const chat = chats.get(id)!
+    if (action === "regenerate-title") {
+      expect(route.request().postDataJSON()).toEqual({ title: chat.title })
+      started.push(id)
+      await chat.done.promise
+      chat.title += " renamed"
+      return json({ changed: true, title: chat.title })
+    }
+    const detail = { title: chat.title, version: 1, archived: false, owned: false, writable: true }
+    if (action === "options") return json(detail)
+    return json({ turns: [], pending: [], busy: false, decisions: [], detail })
+  })
+
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/first")
+  await optionsFor(page, "First").click()
+  await sessionItem(page, "Regenerate title").click()
+  await expect.poll(() => started).toEqual(["first"])
+  await optionsFor(page, "First").click()
+  await expect(sessionItem(page, "Generating title…")).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Recent sessions", exact: true }).click()
+  await optionsFor(page, "Second").click()
+  await sessionItem(page, "Regenerate title").click()
+  await expect.poll(() => started).toEqual(["first", "second"])
+
+  const loading = page.getByRole("region", { name: /Notifications/ }).getByText("Generating title…", { exact: true })
+  chats.get("second")!.done.resolve()
+  await expect(page.getByText("Second renamed", { exact: true })).toBeVisible()
+  await expect(loading).toBeVisible()
+  chats.get("first")!.done.resolve()
+  await expect(optionsFor(page, "First renamed")).toBeVisible()
+  await expect(loading).toBeHidden()
+})
+
 test("shows the captured pin beside the fallback route and keeps edits made while sending", async ({ page }) => {
   await mockEvents(page)
   const pending = Promise.withResolvers<void>()
@@ -1968,6 +2021,83 @@ test("HTTP recovery updates idle metadata and access without stream events and s
 
   await page.clock.fastForward(9000)
   expect(state.reads).toBe(reads)
+})
+
+test("Jump and Fork share the picker while a Nexus fork preserves the source draft", async ({ page }) => {
+  await mockEvents(page)
+  const selected = {
+    id: "completed",
+    position: 1,
+    variant: "answer-variant",
+    prompt: "A completed question",
+    text: "The completed reply",
+    status: "completed",
+    created: 1000,
+  }
+  const unfinished = {
+    ...selected,
+    id: "unfinished",
+    position: 2,
+    prompt: "An unfinished question",
+    text: "",
+    status: "running",
+  }
+  const forks: unknown[] = []
+  const scope = JSON.stringify(["account", "human", "shared", "agent"])
+  await page.route("**/api/7777/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/connection"))
+      return route.fulfill({ json: { scope, workspace: "Shared", agent: "Agent", model: "m" } })
+    if (path.endsWith("/choices"))
+      return route.fulfill({ json: { models: [], runners: [], approvals: ["ask"] } })
+    if (path.endsWith("/source/fork")) {
+      const payload = route.request().postDataJSON()
+      forks.push(payload)
+      if (forks.length === 1) return route.abort("failed")
+      return route.fulfill({ status: 201, json: { id: "child" } })
+    }
+    const child = path.endsWith("/child")
+    return route.fulfill({
+      json: {
+        turns: child ? [selected] : [selected, unfinished],
+        pending: [],
+        decisions: [],
+        busy: false,
+        detail: { title: child ? "Child chat" : "Source chat", archived: false, owned: false, writable: true },
+      },
+    })
+  })
+
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/source")
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep my source draft")
+  await page.getByRole("button", { name: /Jump to message/ }).click()
+  const jump = page.getByRole("dialog", { name: "Jump to message" })
+  await expect(jump.getByText("An unfinished question", { exact: true })).toBeVisible()
+  await jump.getByText("A completed question", { exact: true }).click()
+  await expect(jump).toBeHidden()
+
+  const openFork = async () => {
+    await optionsFor(page, "Source chat").click()
+    await sessionItem(page, "Fork from message").click()
+  }
+  await openFork()
+  const fork = page.getByRole("dialog", { name: "Fork from message" })
+  await expect(fork.getByText("An unfinished question", { exact: true })).toHaveCount(0)
+  await fork.getByText("A completed question", { exact: true }).click()
+  await expect.poll(() => forks.length).toBe(1)
+  await expect(editor).toHaveText("Keep my source draft")
+  await expect(page.getByText("Failed to fetch", { exact: true })).toBeVisible()
+  await openFork()
+  await fork.getByText("A completed question", { exact: true }).click()
+  await expect(optionsFor(page, "Child chat")).toBeVisible()
+  await expect(editor).toHaveText("")
+  expect(forks[0]).toEqual({ turn: "completed", variant: "answer-variant", key: expect.any(String) })
+  expect(forks[1]).toEqual(forks[0])
+  await expect(page).toHaveURL(/conversations\/child$/)
+  await page.goBack()
+  await expect(optionsFor(page, "Source chat")).toBeVisible()
+  await expect(editor).toHaveText("Keep my source draft")
 })
 
 test("history keeps the visible turn anchored and hides Load earlier at the last short page", async ({ page }) => {
