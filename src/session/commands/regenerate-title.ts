@@ -10,6 +10,12 @@ import type { ServerInfo } from "@/runtime/server/resolver-compact"
 import { currentRuntime, isCurrentDirectory, state } from "@/runtime/server/session-store-compact"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { readableError } from "@/shell/errors/readable"
+import {
+  createSessionTitleRegenerateState,
+  findSessionTitleRegeneration,
+  type SessionTitleRegenerateEvent,
+  transitionSessionTitleRegenerate,
+} from "./regenerate-title-machine"
 
 const GENERATION_TIMEOUT_MS = 60_000
 const TITLE_READ_TIMEOUT_MS = 15_000
@@ -26,56 +32,84 @@ type Generation = {
   target: SessionTitleTarget
   controller: AbortController
   notification?: ReturnType<typeof showToast>
-  renameRevision: number
 }
 
 export function createSessionTitleRegenerator(saved: () => void) {
   const language = useLanguage()
-  const [runs, setRuns] = createSignal<readonly Generation[]>([])
-  let disposed = false
+  const [generationState, setGenerationState] = createSignal(createSessionTitleRegenerateState())
+  const resources = new Map<number, Generation>()
   const find = (sessionID: string, server = state.server) =>
-    runs().find((run) => run.target.server === server && run.target.sessionID === sessionID)
+    server && findSessionTitleRegeneration(generationState(), server, sessionID)
 
-  function retire(run: Generation) {
-    setRuns((current) => current.filter((item) => item !== run))
+  function dismissUnused(notification: ReturnType<typeof showToast>) {
+    // Identical loading toasts can share an ID across pending attempts.
+    for (const run of resources.values()) {
+      if (run.notification === notification) return
+    }
+    toaster.dismiss(notification)
+  }
+
+  function release(attempt: number) {
+    const run = resources.get(attempt)
+    if (!run) return
+    resources.delete(attempt)
     abort(run.controller)
-    if (run.notification !== undefined) toaster.dismiss(run.notification)
+    if (run.notification !== undefined) dismissUnused(run.notification)
+  }
+
+  function dispatch(event: Exclude<SessionTitleRegenerateEvent, { type: "requested" }>) {
+    const next = transitionSessionTitleRegenerate(untrack(generationState), event)
+    setGenerationState(next.state)
+    for (const effect of next.effects) {
+      if (effect.type === "abort") release(effect.attempt)
+    }
   }
 
   const unlisten = sessionEvents.listen((event) => {
     if (event.type !== "session.deleted" && event.type !== "session.renamed") return
-    const run = find(event.data.sessionID)
+    const entry = untrack(() => find(event.data.sessionID))
+    if (!entry) return
+    const run = resources.get(entry.attempt)
     if (!run) return
     if (event.location?.directory && !sameDirectory(event.location.directory, run.target.directory)) return
-    if (event.type === "session.deleted") retire(run)
-    else run.renameRevision++
+    dispatch({ type: event.type === "session.deleted" ? "retired" : "renamed", attempt: entry.attempt })
   })
   onCleanup(() => {
-    disposed = true
     unlisten()
-    for (const run of runs()) retire(run)
+    dispatch({ type: "disposed" })
   })
 
   async function regenerate(target: SessionTitleTarget) {
     const { server, directory, sessionID, api } = target
     const inScope = () => state.server === server && isCurrentDirectory(directory)
-    if (disposed || !inScope() || untrack(() => find(sessionID, server))) return
+    if (!inScope()) return
+    const next = transitionSessionTitleRegenerate(untrack(generationState), { type: "requested", server, sessionID })
+    const effect = next.effects.find((effect) => effect.type === "run")
+    if (!effect) return
 
     const runtime = currentRuntime()
     const previousTitle = runtime?.id === sessionID ? runtime.view().session?.title : target.title
-    const run: Generation = { target, controller: new AbortController(), renameRevision: 0 }
+    const { attempt } = effect
+    const run: Generation = { target, controller: new AbortController() }
     const signal = run.controller.signal
-    const publishable = () => !signal.aborted && inScope()
-    setRuns((current) => [...current, run])
-    if (signal.aborted) return
-    run.notification = showToast({
-      variant: "loading",
-      title: language.t("session.title.regenerating"),
-      persistent: true,
-    })
+    const currentEntry = () => untrack(() => find(sessionID, server))
+    const publishable = () => !signal.aborted && currentEntry()?.attempt === attempt && inScope()
+    // Reactive busy observers can retire or dispose the attempt as soon as its state is published.
+    resources.set(attempt, run)
+    setGenerationState(next.state)
 
     let notice: ToastOptions | undefined
     try {
+      if (!publishable()) return
+      const notification = showToast({
+        variant: "loading",
+        title: language.t("session.title.regenerating"),
+        persistent: true,
+      })
+      if (resources.get(attempt) === run) run.notification = notification
+      else dismissUnused(notification)
+      if (!publishable()) return
+
       let writeError: OperationTimeoutError | ClientError | undefined
       try {
         // opencode2 asks the title model to name the saved conversation when the title is empty.
@@ -97,7 +131,7 @@ export function createSessionTitleRegenerator(saved: () => void) {
       // The void response can arrive before the rename event, or the response can be lost after a commit.
       const active = currentRuntime()
       const originalTitle = active?.id === sessionID ? active.view().session?.title : undefined
-      const revision = run.renameRevision
+      const revision = currentEntry()?.renameRevision
       const info = await bounded((signal) => api.session.get({ sessionID }, { signal }), {
         signal,
         timeoutMs: TITLE_READ_TIMEOUT_MS,
@@ -106,7 +140,7 @@ export function createSessionTitleRegenerator(saved: () => void) {
       })
       if (!publishable() || info.id !== sessionID || !sameDirectory(info.location.directory, directory)) return
 
-      if (run.renameRevision !== revision) {
+      if (currentEntry()?.renameRevision !== revision) {
         // The live event is already being applied. Refresh lists without reporting a stale read as the outcome.
         void refreshRecentSessions()
         saved()
@@ -133,8 +167,9 @@ export function createSessionTitleRegenerator(saved: () => void) {
       notice = { variant: "error", title: language.t("session.title.failed"), description: readableError(error) }
     } finally {
       const notify = publishable()
-      retire(run)
-      if (notify && !disposed && inScope() && notice) showToast(notice)
+      dispatch({ type: "finished", attempt })
+      release(attempt)
+      if (notify && untrack(generationState).status === "active" && inScope() && notice) showToast(notice)
     }
   }
 
@@ -142,8 +177,8 @@ export function createSessionTitleRegenerator(saved: () => void) {
     busy: (sessionID: string) => !!find(sessionID),
     regenerate,
     retire(sessionID: string, server: ServerInfo) {
-      const run = find(sessionID, server)
-      if (run) retire(run)
+      const entry = untrack(() => find(sessionID, server))
+      if (entry) dispatch({ type: "retired", attempt: entry.attempt })
     },
   }
 }

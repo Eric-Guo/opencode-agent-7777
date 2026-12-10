@@ -218,10 +218,10 @@ The full app offers session import through its project menu. 7777 owns the same 
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
 The public client's `experimental.session.import` handles the transfer and older export formats.
 
-The header and recent-session rows share **Regenerate title**. The local `session/commands/regenerate-title.ts`
-driver is owned by the compact session commands. It sends the captured session ID to the public client,
-allows up to 60 seconds for generation, then checks the title through a bounded read. A newer rename received
-during that read takes precedence, and starting deletion retires the attempt.
+The header and recent-session rows share **Regenerate title**. The local `session/commands/regenerate-title-machine.ts`
+tracks pending attempts by server and session. Its `regenerate-title.ts` driver gives generation 60 seconds and
+confirmation 15 seconds. Switching sessions in the same directory lets the attempt finish for its original target.
+A rename received during confirmation takes precedence, and starting deletion retires the attempt.
 
 The compact app opens subagent tasks and session references in a read-only dialog so the parent composer stays mounted.
 `shell/routes/session-transcript.tsx` connects both navigation actions to the shared dialog stack. Task cards require a

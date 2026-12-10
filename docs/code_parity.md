@@ -224,10 +224,12 @@ The local `session/session-copy-menu.tsx` follows the main app's Copy submenu bo
 `@opencode/session-ui/copy` helper to copy the selected session ID, title or project ID. The public fallback-title
 predicate and a blank-title check determine when Title appears. The local `session/commands/rename-session.ts` owns
 the manual title write and recent-list refresh. It preserves a newer title if another rename lands during the request.
-**Regenerate title** in both menus uses the public client's `session.update` with an empty title. The compact
-`session/commands/regenerate-title.ts` driver captures the target, bounds generation and confirms the outcome with
-a session read after HTTP success or timeout. Generation can finish across navigation. Local title writes serialize
-while generation is pending, and deletion retires the attempt.
+**Regenerate title** in both menus uses the public client's `session.update` with an empty title. The local
+`session/commands/regenerate-title-machine.ts` owns admission, rename revisions and retirement by attempt.
+The `regenerate-title.ts` driver confirms the saved title after HTTP success, a write timeout or a transport error.
+It can refresh recent sessions after navigation within the same server and directory. A matching rename during the
+confirmation read suppresses the stale result and refreshes the lists. Local title writes serialize while generation
+is pending, and deletion retires the attempt.
 The local `session/delete-machine.ts` owns delete confirmation and retry. A missing-session response counts as
 success only for the selected session and pending attempt. The compact `session/commands/session-actions.tsx`
 drives both dialogs through public UI controls. Its shared write helper captures the target and accepts a matching
@@ -423,6 +425,12 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Title regeneration (2026-12-11). All 786 Bun tests and 31 session-options browser tests passed, including lost
+write responses, late responses after retirement, and a shared loading toast for concurrent sessions. Typecheck
+and both builds passed. The 2,008 standalone and 2,035 shared source maps included the local machine and contained
+zero app or desktop source modules. On port 4777, both menus exposed Regenerate title and Escape restored focus
+to each opener. The session stayed Ready at `1/9`.
 
 Session status reads (2026-12-10). All 782 Bun tests, the eight transcript and session-reference browser tests,
 typecheck and both builds passed. The standalone and shared source maps contained zero app or desktop source modules.

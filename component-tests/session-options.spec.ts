@@ -342,6 +342,48 @@ test("regenerates the selected recent title and refreshes a reopened search", as
   expect(errors).toEqual([])
 })
 
+test("a shared loading notice stays visible until both title regenerations finish", async ({ page }) => {
+  const { sessions, errors } = await setupSession(page)
+  const first = Promise.withResolvers<void>()
+  const second = Promise.withResolvers<void>()
+  const started: string[] = []
+  for (const [session, pending] of [[sessions[0], first], [sessions[1], second]] as const) {
+    await page.route(`**/api/session/${session.id}`, async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback()
+      started.push(session.id)
+      await pending.promise
+      session.title += " regenerated"
+      return route.fulfill({ status: 204 })
+    })
+  }
+  const regenerate = page.getByRole("menuitem", { name: "Regenerate title", exact: true })
+  const loading = page.getByText("Generating title…", { exact: true })
+  try {
+    await page.getByRole("button", { name: "Options for First", exact: true }).click()
+    await regenerate.click()
+    await expect.poll(() => started).toEqual(["ses_0"])
+    await page.getByRole("button", { name: "Recent sessions", exact: true }).click()
+    await page.getByRole("button", { name: "Options for Second", exact: true }).click()
+    await regenerate.click()
+    await expect.poll(() => started).toEqual(["ses_0", "ses_1"])
+    await expect(loading).toHaveCount(1)
+
+    first.resolve()
+    await expect(page.getByRole("button", { name: "Options for First regenerated", exact: true })).toBeVisible()
+    await expect(page.getByText("Session title updated", { exact: true })).toBeVisible()
+    await expect(loading).toBeVisible()
+
+    second.resolve()
+    await expect(loading).toHaveCount(0)
+    await page.getByRole("button", { name: "Recent sessions", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Options for Second regenerated", exact: true })).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    first.resolve()
+    second.resolve()
+  }
+})
+
 test("regeneration reports a failure and lets an unchanged title be retried", async ({ page }) => {
   const { errors } = await setupSession(page)
   const statuses = [503, 204]
@@ -463,6 +505,25 @@ test("regeneration reconciles a committed title after the PATCH times out", asyn
   expect(errors).toEqual([])
 })
 
+test("regeneration reconciles a committed title after losing the PATCH response", async ({ page }) => {
+  const { sessions, errors } = await setupSession(page)
+  const requests: string[] = []
+  await page.route("**/api/session/ses_0", (route) => {
+    const method = route.request().method()
+    requests.push(method)
+    if (method !== "PATCH") return route.fallback()
+    sessions[0].title = "First committed"
+    return route.abort("connectionreset")
+  })
+  await page.getByRole("button", { name: "Options for First", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Regenerate title", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Options for First committed", exact: true })).toBeVisible()
+  await expect(page.getByText("Session title updated", { exact: true })).toBeVisible()
+  await expect(page.getByText("Could not regenerate title", { exact: true })).toHaveCount(0)
+  expect(requests).toEqual(["PATCH", "GET"])
+  expect(errors).toEqual([])
+})
+
 test("deleting a recent session retires its pending title regeneration", async ({ page }) => {
   const { writes, errors } = await setupSession(page)
   const started = Promise.withResolvers<void>()
@@ -501,6 +562,81 @@ test("deleting a recent session retires its pending title regeneration", async (
   await expect(editor).toHaveText("Keep my draft")
   expect(writes).toEqual(["delete ses_1"])
   expect(errors).toEqual([])
+})
+
+test("a retired regeneration response leaves the replacement pending", async ({ page }) => {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window)
+    let ignoreAbort = true
+    window.fetch = (input, init) => {
+      const request = new Request(input, init)
+      if (ignoreAbort && request.method === "PATCH" && new URL(request.url).pathname === "/api/session/ses_1") {
+        ignoreAbort = false
+        // Allow the retired network request to receive its late response.
+        return fetch(request, { signal: null })
+      }
+      return fetch(request)
+    }
+  })
+  const { sessions, emitEvents, errors } = await setupSession(page, [
+    { type: "session.deleted", data: { sessionID: "ses_1" } },
+  ])
+  const selected = sessions[1]
+  const first = Promise.withResolvers<void>()
+  const replacement = Promise.withResolvers<void>()
+  let patches = 0
+  let reads = 0
+  await page.route("**/api/session/ses_1", async (route) => {
+    if (route.request().method() !== "PATCH") {
+      reads++
+      return route.fallback()
+    }
+    if (++patches === 1) {
+      await first.promise
+      return route.fulfill({ status: 204 })
+    }
+    await replacement.promise
+    selected.title = "Second regenerated"
+    return route.fulfill({ status: 204 })
+  })
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  const openSecondMenu = async () => {
+    await recent.click()
+    await page.getByRole("button", { name: "Options for Second", exact: true }).click()
+  }
+  const regenerate = page.getByRole("menuitem", { name: "Regenerate title", exact: true })
+  const loading = page.getByText("Generating title…", { exact: true })
+  try {
+    await openSecondMenu()
+    await regenerate.click()
+    await expect.poll(() => patches).toBe(1)
+    await expect(loading).toBeVisible()
+    // Keep the record available in the fixture so the same ID can be selected after retirement.
+    emitEvents()
+    await expect(loading).toHaveCount(0)
+    await openSecondMenu()
+    await regenerate.click()
+    await expect.poll(() => patches).toBe(2)
+    await expect(loading).toBeVisible()
+
+    const staleResponse = page.waitForResponse(
+      (response) => response.url().endsWith("/api/session/ses_1") && response.request().method() === "PATCH",
+    )
+    first.resolve()
+    await (await staleResponse).finished()
+    await openSecondMenu()
+    await expect(page.getByRole("menuitem", { name: "Generating title…" })).toBeDisabled()
+    await expect(page.getByText("Session title updated", { exact: true })).toHaveCount(0)
+    expect(reads).toBe(0)
+    await page.keyboard.press("Escape")
+    replacement.resolve()
+    await expect(page.getByText("Session title updated", { exact: true })).toBeVisible()
+    expect(reads).toBe(1)
+    expect(errors).toEqual([])
+  } finally {
+    first.resolve()
+    replacement.resolve()
+  }
 })
 
 test("context and session menus share export admission and download the selected transcript", async ({ page }) => {
