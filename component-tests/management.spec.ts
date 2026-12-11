@@ -135,8 +135,31 @@ test("settings panels share the Plugins column and stack form fields on narrow s
   const wide = await fieldBounds()
   expect(wide.input.x).toBeGreaterThanOrEqual(wide.text.x + wide.text.width)
 
+  const tabs = panel.getByRole("tablist", { name: "Settings sections" })
+  const workspaces = tabs.getByRole("tab", { name: "Workspaces", exact: true })
+  const bots = tabs.getByRole("tab", { name: "Bots", exact: true })
+  await expect(workspaces).toHaveAttribute("aria-selected", "true")
+  await workspaces.press("ArrowDown")
+  await expect(bots).toBeFocused()
+  await expect(workspaces).toHaveAttribute("aria-selected", "true")
+  await bots.press("Enter")
+  await expect(bots).toHaveAttribute("aria-selected", "true")
+  await openSettingsSection(page, "Workspaces")
+
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(panel.getByRole("combobox", { name: "Settings sections" })).toBeVisible()
+  const picker = panel.getByRole("button", { name: "Settings sections" })
+  await expect(picker).toHaveText("Workspaces")
+  await picker.click()
+  await expect(page.getByRole("menuitemradio", { name: "Workspaces", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeFocused()
+  await expect(panel).toBeVisible()
+  await openSettingsSection(page, "Plugins")
+  await expect(picker).toHaveText("Plugins")
+  await openSettingsSection(page, "Workspaces")
   const narrow = await fieldBounds()
   expect(narrow.input.x).toBe(narrow.text.x)
   expect(narrow.input.y).toBeGreaterThanOrEqual(narrow.text.y + narrow.text.height)
@@ -157,12 +180,13 @@ test("opens account setup from the gear when unpaired", async ({ page }) => {
   await gear.click()
   await expect(page.getByRole("dialog", { name: "Settings & account" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Pair agent" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Workspaces", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Workspaces", exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(gear).toBeFocused()
 })
 
 test("empty provider catalogs accept a new definition and trim API keys", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 })
   const writes: Command[] = []
   let version = 0
   const provider = () => ({
@@ -772,6 +796,7 @@ test("rejects invalid configuration JSON and distinguishes inherited fallback fr
     }
   })
   await openSettingsSection(page, "Presets")
+  await page.getByRole("button", { name: "New Preset", exact: true }).click()
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fixture")
   await page.getByRole("textbox", { name: "Description", exact: true }).fill("Test")
   await page.getByRole("combobox", { name: "Fallback policy", exact: true }).selectOption("none")
@@ -920,9 +945,10 @@ test("failed browser modules stay failed until their version changes or they are
     "/component-tests/nexus-chat.html#/workspaces/one/panels/plugins/fixture",
   )
   const registrations = () => page.evaluate(() => Number(document.documentElement.dataset.moduleRegistrations))
+  const pluginsTab = await page.getByRole("tab", { name: "Plugins", exact: true }).elementHandle()
   await expect(page.getByText("registration failed", { exact: true })).toBeVisible()
   await expect.poll(registrations).toBe(1)
-  await expect(page.getByRole("button", { name: "Recovered module", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Recovered module", exact: true })).toHaveCount(0)
   const before = reads
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
   await expect.poll(() => reads).toBeGreaterThan(before)
@@ -936,7 +962,8 @@ test("failed browser modules stay failed until their version changes or they are
   await expect(page.getByText("registration failed", { exact: true })).toBeVisible()
   version = "v2"
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Recovered module", exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Recovered module", exact: true })).toBeVisible()
+  expect(await pluginsTab.evaluate((element) => element.isConnected)).toBe(true)
   await expect(page.getByText("registration failed", { exact: true })).toHaveCount(0)
   await expect.poll(registrations).toBe(3)
   await openSettingsSection(page, "Conversation preferences")
@@ -2610,6 +2637,45 @@ test("built-in settings save defaults and atomic hook groups without carrying dr
   }
 })
 
+test("Preset editing expands only the selected row and Cancel restores focus", async ({ page }) => {
+  const presets = [
+    { public_id: "first", name: "First preset", description: "First description", role: null, configuration: {} },
+    { public_id: "second", name: "Second preset", description: "Second description", role: null, configuration: {} },
+  ]
+  await fixture(page, (input) => {
+    if (input.action === "preset.list") return { presets }
+    if (input.action === "preset.tools") return { tools: [], mcp_connections: [] }
+    return []
+  })
+  await openSettingsSection(page, "Presets")
+  const first = page.getByRole("group", { name: "First preset", exact: true })
+  const second = page.getByRole("group", { name: "Second preset", exact: true })
+  const editFirst = first.getByRole("button", { name: "Edit", exact: true })
+  const editSecond = second.getByRole("button", { name: "Edit", exact: true })
+  const name = (row: typeof first) => row.getByRole("textbox", { name: "Name", exact: true })
+  const advanced = first.getByRole("textbox", { name: "Advanced configuration, including MCP selections" })
+
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0)
+  await editFirst.click()
+  await expect(editFirst).toHaveAttribute("aria-expanded", "true")
+  await expect(name(first)).toBeFocused()
+  await expect(name(first)).toHaveValue("First preset")
+  await expect(name(second)).toHaveCount(0)
+  await advanced.fill("{")
+  await page.getByRole("button", { name: "Refresh", exact: true }).click()
+  await expect(editFirst).toBeEnabled()
+  await expect(advanced).toHaveValue("{")
+  await expect(advanced).toHaveAttribute("aria-invalid", "true")
+
+  await editSecond.click()
+  await expect(name(first)).toHaveCount(0)
+  await expect(name(second)).toHaveValue("Second preset")
+  await second.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(editSecond).toBeFocused()
+  await expect(editSecond).toHaveAttribute("aria-expanded", "false")
+  await expect(name(second)).toHaveCount(0)
+})
+
 test("Preset discovery preserves independent MCP choices, unavailable selections and the open draft", async ({
   page,
 }) => {
@@ -2656,6 +2722,7 @@ test("Preset discovery preserves independent MCP choices, unavailable selections
   await openSettingsSection(page, "Presets")
   const editor = page.getByRole("dialog", { name: "Presets" })
   await editor.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toBeFocused()
   const local = editor.getByRole("group", { name: "files · local", exact: true })
   const other = editor.getByRole("group", { name: "files · other", exact: true })
   await expect(local.getByRole("checkbox", { name: "old", exact: true })).not.toBeChecked()
@@ -2725,9 +2792,15 @@ test("Preset documents download exact bytes and keep the file and selected name 
     return []
   })
   await openSettingsSection(page, "Presets")
+  const actions = page.getByRole("button", { name: "Actions for Review", exact: true })
+  await actions.press("Enter")
+  await expect(page.getByRole("menuitem", { name: "Use for Main", exact: true })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(actions).toBeFocused()
   for (const format of ["md", "json"] as const) {
     const received = page.waitForEvent("download")
-    await page.getByRole("button", { name: "Export " + format.toUpperCase(), exact: true }).click()
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Export " + format.toUpperCase(), exact: true }).click()
     const download = await received
     expect(download.suggestedFilename()).toBe("Review." + format)
     expect(await readFile((await download.path())!, "utf8")).toBe(documents[format])
@@ -2766,6 +2839,8 @@ test("custom fallback models retain order, unavailable models and their own draf
     input.action === "preset.tools" ? { tools: [], mcp_connections: [] } : { presets: [] },
   )
   await openSettingsSection(page, "Presets")
+  const newPreset = page.getByRole("button", { name: "New Preset", exact: true })
+  await newPreset.click()
   const mode = page.getByRole("combobox", { name: "Fallback policy" })
   const models = page.getByRole("textbox", { name: "Fallback models, in order" })
   await mode.selectOption("custom")
@@ -2778,7 +2853,9 @@ test("custom fallback models retain order, unavailable models and their own draf
     await mode.selectOption("custom")
     await expect(models).toHaveValue("provider/unavailable\nprovider/next\n")
   }
-  await page.getByRole("button", { name: "New Preset", exact: true }).click()
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(newPreset).toBeFocused()
+  await newPreset.click()
   await mode.selectOption("custom")
   await expect(models).toHaveValue("")
 })

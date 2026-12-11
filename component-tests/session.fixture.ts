@@ -25,7 +25,11 @@ export async function mockEvents(page: Page) {
 export async function openSettingsSection(page: Page, name: string) {
   const gear = page.getByRole("button", { name: "Settings", exact: true })
   if (await gear.isVisible()) await gear.click()
-  const picker = page.getByRole("combobox", { name: "Settings sections" })
-  if (await picker.isVisible()) await picker.selectOption({ label: name })
-  else await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name, exact: true }).click()
+  const picker = page.getByRole("button", { name: "Settings sections" })
+  if (await picker.isVisible()) {
+    await picker.click()
+    await page.getByRole("menuitemradio", { name, exact: true }).click()
+    return
+  }
+  await page.getByRole("tablist", { name: "Settings sections" }).getByRole("tab", { name, exact: true }).click()
 }
