@@ -1,7 +1,6 @@
-import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import { useFilteredList } from "@opencode/ui/hooks"
 import { createTypeahead } from "@opencode/ui/typeahead"
-import { abort } from "@opencode/util/abort"
 import { createComposerAttachments, type ComposerAttachmentConfig } from "../attachments/attachments"
 import { hasComment } from "../comment-note"
 import { createComposerEditorActions, type ComposerStateStoreInput } from "./actions"
@@ -28,16 +27,8 @@ import {
 } from "../suggestions/machine"
 import { clonePrompt, isAttachment, promptLength, promptText } from "../prompt-parts"
 import type { ComposerQueue } from "../adapter"
-import {
-  INITIAL_MENTION_SEARCH_STATE,
-  MENTION_FILE_DEBOUNCE_MS,
-  MENTION_SEARCH_TIMEOUT_MS,
-  selectMentionFiles,
-  selectMentionSearchStatus,
-  transitionMentionSearch,
-  type MentionSearchEffect,
-  type MentionSearchEvent,
-} from "./mention-search-machine"
+import { createMentionSearch } from "./mention-search"
+import type { SessionCandidate } from "../session-match"
 
 export type ComposerSelectControl = {
   options: Accessor<ComposerOption[]>
@@ -77,6 +68,10 @@ export function createComposerEditor(input: {
   commands: Accessor<ComposerSuggestion[]>
   context: Accessor<ComposerSuggestion[]>
   searchContextFiles: (query: string, signal?: AbortSignal) => ComposerSuggestion[] | Promise<ComposerSuggestion[]>
+  sessions?: () => {
+    search: (word: string, signal: AbortSignal) => Promise<readonly SessionCandidate[]>
+    suggestions: (query: string, results: readonly SessionCandidate[]) => ComposerSuggestion[]
+  }
   searchSource?: Accessor<unknown>
   openAttachment?: (attachment: ComposerAttachment) => void
   openContext?: (key: string) => void
@@ -220,66 +215,51 @@ export function createComposerEditor(input: {
     store: draft.state,
     source: input.searchSource?.(),
   }))
-  const [mentionSearch, setMentionSearch] = createSignal(INITIAL_MENTION_SEARCH_STATE)
-  // Only timers and controllers live here; the machine owns admission, attempts and completion.
-  const searchRuns = new Map<number, { timer: ReturnType<typeof setTimeout>; controller?: AbortController }>()
-  const dispatchSearch = (event: MentionSearchEvent) => {
-    const previous = untrack(mentionSearch)
-    const next = transitionMentionSearch(previous, event)
-    if (next.state !== previous) setMentionSearch(next.state)
-    next.effects.forEach(runSearch)
-  }
-  const runSearch = (effect: MentionSearchEffect) => {
-    const attempt = effect.attempt
-    clearTimeout(searchRuns.get(attempt)?.timer)
-    if (effect.type === "cancel") {
-      const controller = searchRuns.get(attempt)?.controller
-      searchRuns.delete(attempt)
-      abort(controller)
-      return
-    }
-    const owner = effect.owner
-    if (effect.type === "debounce") {
-      searchRuns.set(attempt, {
-        timer: setTimeout(() => dispatchSearch({ type: "debounce.fired", attempt, owner }), MENTION_FILE_DEBOUNCE_MS),
-      })
-      return
-    }
-    const controller = new AbortController()
-    searchRuns.set(attempt, {
-      controller,
-      timer: setTimeout(() => dispatchSearch({ type: "timed-out", attempt, owner }), MENTION_SEARCH_TIMEOUT_MS),
-    })
-    void Promise.try(() => input.searchContextFiles(effect.query, controller.signal)).then(
-      (items) => dispatchSearch({ type: "resolved", attempt, owner, items }),
-      () => dispatchSearch({ type: "failed", attempt, owner }),
+  const query = createMemo(() => (state.popover.type === "context" ? state.popover.query : undefined))
+  const fileSearch = createMentionSearch(
+    searchOwner,
+    () => (query()?.includes(" ") ? undefined : query()),
+    input.searchContextFiles,
+  )
+  // Keep fetched Nexus pages for this menu only. Later title words narrow the same results.
+  const sessionOwner = createMemo(() => (query() === undefined ? undefined : searchOwner()))
+  const sessions = createMemo(() => (sessionOwner() ? input.sessions?.() : undefined))
+  const sessionSearch =
+    input.sessions &&
+    createMentionSearch(
+      sessions,
+      () => query()?.split(" ", 1)[0],
+      (word, signal) => sessions()?.search(word, signal) ?? [],
+      { searchEmpty: true },
     )
-  }
   const contextList = useFilteredList<ComposerSuggestion>({
     get filter() {
-      return state.popover.type === "context" ? state.popover.query : ""
+      return query() ?? ""
     },
     items: (query) => {
       if (state.popover.type !== "context") return []
+      const matches = sessions()?.suggestions(query, sessionSearch?.items() ?? []) ?? []
+      if (query.includes(" ")) return matches
       const fixed = input.context().filter((item) => item.kind !== "file")
       const recent = input.context().filter((item) => item.kind === "file" && item.recent)
       const seen = new Set(recent.map((item) => item.id))
-      const files = selectMentionFiles(mentionSearch(), searchOwner(), query).filter((item) => !seen.has(item.id))
-      return [...fixed, ...recent, ...files]
+      const files = fileSearch.items().filter((item) => !seen.has(item.id))
+      return [...fixed, ...matches, ...recent, ...files]
     },
     key: (item) => item.id,
     filterKeys: ["label"],
-    skipFilter: (item) => item.kind === "file" && !item.recent,
+    skipFilter: (item) => item.kind === "session" || (item.kind === "file" && !item.recent),
     groupBy: (item) => {
       if (item.kind === "reference") return "reference"
       if (item.kind === "skill") return "skill"
       if (item.kind === "agent") return "agent"
+      if (item.kind === "session") return "session"
       if (item.kind === "resource") return "resource"
       if (item.recent) return "recent"
       return "file"
     },
     sortGroupsBy: (a, b) => {
-      const order = ["reference", "skill", "agent", "resource", "recent", "file"]
+      const order = ["reference", "skill", "agent", "resource", "session", "recent", "file"]
       return order.indexOf(a.category) - order.indexOf(b.category)
     },
   })
@@ -379,7 +359,7 @@ export function createComposerEditor(input: {
       return true
     const queue = input.view.submit.queue
     if (!event.isComposing && event.keyCode !== 229) {
-      if (event.key === "Escape" && queue?.editing?.()) {
+      if (event.key === "Escape" && state.popover.type === "closed" && queue?.editing?.()) {
         event.preventDefault()
         queue.cancelEdit?.()
         return true
@@ -550,18 +530,11 @@ export function createComposerEditor(input: {
     })
   }
 
-  createComputed(() => {
-    const popover = state.popover
-    const owner = searchOwner()
-    untrack(() =>
-      dispatchSearch(
-        popover.type === "context"
-          ? { type: "context.changed", query: popover.query, owner }
-          : { type: "context.closed" },
-      ),
-    )
+  // A space can continue a session title. Once no titles match, give Enter back to ordinary prose.
+  createEffect(() => {
+    if (!query()?.includes(" ") || sessionSearch?.status() === "loading") return
+    if (!contextList.flat().length) dispatch({ type: "popover.close" })
   })
-  onCleanup(() => dispatchSearch({ type: "disposed" }))
 
   return {
     capabilities,
@@ -570,10 +543,8 @@ export function createComposerEditor(input: {
     mode,
     view: input.view,
     suggestions,
-    fileSearchStatus: () =>
-      state.popover.type === "context"
-        ? selectMentionSearchStatus(mentionSearch(), searchOwner(), state.popover.query)
-        : "ready",
+    fileSearchStatus: fileSearch.status,
+    sessionSearchStatus: () => sessionSearch?.status() ?? "ready",
     activeSuggestionID: () => navigation.activeItem()?.id,
     activeSuggestionOptionID: navigation.activeID,
     suggestionListID: navigation.listID,

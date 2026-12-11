@@ -72,6 +72,7 @@ service does not provide newer management commands; use a matching development b
 - **Recent sessions** searches and pages through active or archived root conversations in the current workspace. The header and recent rows have an options menu for renaming, exporting, archiving, restoring and deleting a conversation. Its **Copy** submenu offers the conversation ID, saved title when available, and workspace ID. Delete requires confirmation. Archived and channel-owned chats cannot receive new messages here.
 - Human read-only access disables sending, conversation edits and execution controls. Losing access closes the live stream and disables further writes while retaining the unsent draft. Restoring an archived conversation remains available to a Human with full access.
 - The new-chat draft and each conversation’s draft, send choices and uncertain submission receipt are stored separately under the Nexus origin, Human, workspace and answering agent. Switching chats or reloading never resubmits a message. A deliberate retry uses the original input and mutation keys.
+- Type **@** to see up to five recent conversations in the workspace. Narrow the list with consecutive title word prefixes, `@<uuid>` or `@session:<uuid>`. **Tab** or **Enter** inserts the selected title. Right-click a mention to copy its ID, copy an available title or open a read-only transcript. **Escape** returns to the draft.
 - New chats leave their title to the runtime's existing automatic-title policy. The selected conversation rereads authoritative HTTP state every three seconds, alongside realtime updates, so idle title, access and execution changes recover without a stream event. Leaving the conversation or losing access stops those reads.
 - **Run settings** selects a runner for a new chat, the configured answering model or an explicit model, and a permission policy. During a reply, Enter steers by default; choose **Queue after reply** for separate work. Ctrl/Cmd+Enter sends an immediate steer, or promotes the latest waiting steer when the editor is empty. The pending label follows the delivery mode Nexus accepted.
   For the Main Agent, opening **Run settings** refreshes the permission choices from the Agent configuration saved in Nexus.
@@ -116,7 +117,8 @@ show the same `provider/model` format as the picker, including historical routes
 removed. A turn recorded without a provider shows its model ID.
 
 Queued-message editing uses a separate composer draft in `src/session/composer/queue-edit.ts`. The ordinary draft
-retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
+retains its caret, mentions, quote and review cards, and prepared retry. Changing sessions discards the queue
+editor without reading a detached client or restoring over the ordinary draft. The bridge updates the original Nexus input with
 its reviewed lock version. A text-only update preserves the input's attachments, delivery mode and captured policy.
 The sortable panel in `src/session/composer/queue-panel.tsx` uses all waiting person and agent inputs, including
 steers and attachment-only messages. `queue-panel-machine.ts` computes drag destinations from the Nexus input
@@ -136,9 +138,17 @@ connection, conversation, run and task when switching chats. An accepted answer 
 clears a resolved draft. The Nexus SDK supplies pending asks and approvals through run decisions. The web-search
 consent and provider-selection forms on `main` use a separate OpenCode API.
 
-Nexus conversation references use public UUIDs. A bare UUID or `@session:<uuid>` in a prompt or answer
-can open a read-only transcript from the title button beside that turn. The original message keeps its text
-for copying and quoting. `src/shell/routes/session-reference-lookup.ts` resolves titles through the workspace-scoped
+Nexus conversation references use public UUIDs. The controller uses `composer/state.ts` for the editable prompt.
+Drafts and accepted history retain the label, UUID and character range. `composer/prompt.ts` sends
+`@session:<uuid>` in the Nexus text body, including for queued edits. Reopening a queue item restores explicit
+tokens as mentions and leaves bare UUIDs editable as text.
+
+A bare UUID or `@session:<uuid>` in a prompt or answer can open a read-only transcript from the title button
+beside that turn. The original message keeps its text for copying and quoting. Right-click the UUID or title
+button, or press **Shift+F10** on the button, to use `session/session-reference-menu.tsx`. It shares the copy
+helper in `session/copy.ts` with the header and Recent sessions. The composer and timeline share one lookup
+and menu, with a separate pair in each viewer. A new-chat draft can inspect a reference before creating a chat.
+`src/shell/routes/session-reference-lookup.ts` resolves titles through the workspace-scoped
 bridge. Its lookup state keeps confirmed local renames, archives, and deletions that overtake an options read.
 `src/shell/routes/session-transcript-model.ts` owns the read-only viewer and retires it when its parent selection ends.
 The bridge checks workspace access and, for a subagent transcript, verifies the immediate parent.
@@ -288,8 +298,8 @@ Composer DOM synchronization stays in `composer/editor/{dom,machine}.ts`. Matchi
 nodes during attachment-only updates, preserving the caret and native undo/redo; in-place store edits still render.
 `composer/editor/interaction.ts` delegates suggestion selection to public `@opencode/ui/typeahead` while retaining
 compact shortcuts, query resets and focus behavior. `component-tests/composer.spec.ts` covers these retained editor
-contracts with local suggestion fixtures. The OpenCode catalog loader and its loading/retry test are removed because
-Nexus supplies the production text-only composer without those catalogs.
+contracts with local suggestion fixtures. Nexus supplies its own conversation suggestions and the local export
+command. The OpenCode catalog loader is absent.
 
 Composer mode and history recall now follow the main app's `composer/suggestions/machine.ts` and
 `composer/editor/interaction.ts` boundaries. The persisted draft owns mode; machine commands request changes,
@@ -334,15 +344,15 @@ scope, and focus return rechecks ownership after menu teardown and at the animat
 use the existing English fallback until translated. Machine/driver tests, the existing platform and editor suites,
 and the composer browser fixture own these contracts.
 
-The Nexus production composer remains text-only; these retained controls and fixtures do not enable attachments there.
+The Nexus composer sends text and keeps file mentions and inline attachment controls disabled.
 
-
-Retained mention search follows local `composer/editor/mention-search-machine.ts` and `interaction.ts`, matching
-the main app's machine/driver boundary. File reads debounce for 150 ms and have a ten-second deadline. Query,
-menu, draft/session and search-source changes cancel prior work; attempt and owner checks reject late results.
-Local suggestions filter immediately while files load, and failures retain those rows. Composer browser fixtures
-forward cancellation and cover Escape, fresh reopening, timeout recovery and stale-file exclusion. The obsolete
-OpenCode file-search adapter remains removed; the Nexus production composer does not enable file mentions.
+Mention search uses `composer/editor/mention-search-machine.ts` and `mention-search.ts` for independent
+reads with a 150 ms debounce and a ten-second deadline. Closing the menu or replacing its owner cancels the read.
+`composer/model.ts` pages through the same workspace-scoped root conversations as Recent sessions. Nexus full-text
+search includes message bodies, so `composer/session-match.ts` matches title prefixes locally. The first word
+drives paging. Later words filter the loaded titles. Only the open menu retains those pages. A full UUID
+uses the conversation options endpoint, which can reject an outdated suggestion. The compact projection in
+`composer/suggestions/catalog-compact.ts` ranks exact titles first and keeps activity order within each rank.
 
 Recent-session loading follows `home/sessions/{index,queries,load-machine,search-machine}.ts`. The index retrieves Nexus conversation
 pages. The search machine filters by title or ID and excludes duplicates and the active conversation. Each visible page has one 30-second deadline across any cursor reads

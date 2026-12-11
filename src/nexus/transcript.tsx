@@ -1,4 +1,4 @@
-import { For, Show, createMemo, onCleanup } from "solid-js"
+import { For, Show, createMemo } from "solid-js"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { Button } from "@opencode/ui/button"
 import { MarkdownProvider, useMarkdown, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
@@ -6,7 +6,7 @@ import { artifactMime } from "@opencode/util/artifact"
 import type { SessionDocument } from "@opencode/session-ui/document"
 import { useLanguage } from "../runtime/i18n/language"
 import { useSettings } from "../settings/model"
-import { conversationReferences, createSessionReferenceLookup } from "../shell/routes/session-reference-lookup"
+import { conversationReferences, referenceAtPointer } from "../shell/routes/session-reference-lookup"
 import { TranscriptButton } from "../shell/routes/session-transcript"
 import { CompactMessageTimeline } from "../session/timeline/message-timeline-compact"
 import type { ComposerCardTarget } from "../composer/types"
@@ -30,13 +30,6 @@ export function ChatTranscript(p: {
     lang = useLanguage()
   const settings = useSettings()
   const markdown = useMarkdown()
-  const lookup = createMemo(() => {
-    const scope = c.s.connection?.scope
-    if (!scope || !c.s.id || !c.s.hydrated || c.s.accessDenied) return
-    const view = new AbortController()
-    onCleanup(() => view.abort())
-    return createSessionReferenceLookup(scope, AbortSignal.any([c.selectionSignal(), view.signal]))
-  })
   // Keep the shared timeline renderer, with a local output shelf for each durable answer.
   // Use the bounded document as the source so pending messages cannot push us past nine.
   const groups = createMemo(() => {
@@ -98,6 +91,22 @@ export function ChatTranscript(p: {
             <article
               class="chat-turn"
               classList={{ "[&_[data-slot=user-message-text]]:cursor-pointer": !!queue() }}
+              onContextMenu={(event) => {
+                if (event.defaultPrevented || !markdown?.sessionMenu) return
+                const sessionID = referenceAtPointer(event)
+                if (!sessionID) return
+                event.preventDefault()
+                markdown.sessionMenu({ sessionID, x: event.clientX, y: event.clientY })
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return
+                const button = event.target.closest<HTMLButtonElement>("button[data-session-reference]")
+                const sessionID = button?.dataset.sessionId
+                if (event.defaultPrevented || !sessionID || !markdown?.sessionMenu) return
+                event.preventDefault()
+                const bounds = button.getBoundingClientRect()
+                markdown.sessionMenu({ sessionID, x: bounds.left, y: bounds.bottom })
+              }}
               onClick={(event) => {
                 const target = event.target
                 if (target.closest("button, a") || !target.closest('[data-slot="user-message-text"]')) return
@@ -136,16 +145,16 @@ export function ChatTranscript(p: {
               </Show>
               <For each={references()}>
                 {(id) => (
-                  <Show when={lookup()?.title(id)}>
+                  <Show when={markdown?.sessionTitle?.(id)}>
                     {(title) => (
-                      <TranscriptButton
-                        chat={c}
-                        id={id}
-                        ancestors={p.ancestors}
-                        onUnavailable={() => lookup()?.unavailable(id)}
+                      <Button
+                        data-session-reference={"@session:" + id}
+                        data-session-id={id}
+                        title={id}
+                        onClick={() => markdown?.openSession?.(id)}
                       >
                         @{title()}
-                      </TranscriptButton>
+                      </Button>
                     )}
                   </Show>
                 )}

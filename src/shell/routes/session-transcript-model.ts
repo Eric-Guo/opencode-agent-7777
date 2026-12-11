@@ -10,7 +10,15 @@ export function sessionTranscriptTarget(
 ) {
   const { connection, id: parentID, accessDenied } = chat.s
   const signal = chat.selectionSignal()
-  if (!connection || !parentID || !id || parentID === id || ancestors.includes(id) || accessDenied || signal.aborted)
+  if (
+    !connection ||
+    (child && !parentID) ||
+    !id ||
+    parentID === id ||
+    ancestors.includes(id) ||
+    accessDenied ||
+    signal.aborted
+  )
     return
   return {
     parent: chat,
@@ -18,7 +26,7 @@ export function sessionTranscriptTarget(
     id,
     parentID: child ? parentID : undefined,
     signal,
-    ancestors: [...ancestors, parentID],
+    ancestors: parentID ? [...ancestors, parentID] : [...ancestors],
   }
 }
 

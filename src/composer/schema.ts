@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { SessionMessage } from "@opencode/schema/session-message"
 import { Skill } from "@opencode/schema/skill"
 import { Persistence } from "@/runtime/persistence/schema"
+import { SESSION_ID } from "./session-match"
 
 const PartBase = {
   content: Schema.String,
@@ -48,7 +49,14 @@ export const AgentPart = Persistence.struct({
 })
 export type AgentPart = typeof AgentPart.Type
 
-export const PromptReference = Schema.Union([PromptFileReference, SkillPart, AgentPart])
+export const SessionPart = Persistence.struct({
+  type: Schema.Literal("session"),
+  id: Schema.String.check(Schema.isPattern(SESSION_ID)),
+  ...PartBase,
+})
+export type SessionPart = typeof SessionPart.Type
+
+export const PromptReference = Schema.Union([PromptFileReference, SkillPart, AgentPart, SessionPart])
 export type PromptReference = typeof PromptReference.Type
 
 const RetryModel = Persistence.struct({
@@ -118,12 +126,10 @@ export const ImageAttachmentPart = Persistence.struct({
 })
 export type ImageAttachmentPart = typeof ImageAttachmentPart.Type
 
-// History retains text, selected files/skills/agents, and inline attachments.
+// History retains text, selected mentions, and inline attachments.
 export const PromptHistoryEntry = Persistence.struct({
   cards: Persistence.optional(Schema.mutable(Schema.Array(PromptCard))),
-  prompt: Schema.mutable(
-    Schema.Array(Schema.Union([PromptFileReference, SkillPart, AgentPart, TextPart, ImageAttachmentPart])),
-  ),
+  prompt: Schema.mutable(Schema.Array(Schema.Union([PromptReference, TextPart, ImageAttachmentPart]))),
 })
 export type PromptHistoryEntry = typeof PromptHistoryEntry.Type
 

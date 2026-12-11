@@ -42,6 +42,21 @@ test("resolves Nexus references once and reads a peer transcript without changin
   await editor.fill("Unsent draft")
   const references = page.getByRole("button", { name: "@Earlier conversation", exact: true })
   await expect(references).toHaveCount(2)
+  const copied = await page.evaluateHandle(() => {
+    const values: string[] = []
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => values.push(text) } })
+    return values
+  })
+  await references.first().click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Copy Session ID", exact: true }).click()
+  await expect(references.first()).toBeFocused()
+  await references.last().press("Shift+F10")
+  await page.getByRole("menuitem", { name: "Copy Session Title", exact: true }).click()
+  await expect(references.last()).toBeFocused()
+  expect(await copied.jsonValue()).toEqual([peer, "Earlier conversation"])
+  await page.getByText(peer, { exact: true }).click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Open Session", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
   expect(lookups).toBe(1)
   expect(reads.filter((query) => query.includes("transcript"))).toHaveLength(0)
   await references.first().press("Enter")

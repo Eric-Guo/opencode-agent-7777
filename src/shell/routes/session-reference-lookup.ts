@@ -1,16 +1,33 @@
 import { createSignal, onCleanup, type Signal } from "solid-js"
+import { sessionTokens } from "@/composer/session-match"
 import type { ConversationOptions } from "@/nexus/chat"
 import { listenConversationMetadata } from "@/nexus/conversation-metadata"
 import { request } from "@/nexus/controller"
 import { transitionSessionReferenceLookup, type SessionReferenceLookupState } from "./session-reference-lookup-machine"
 
-// Nexus uses UUIDs for conversations, runs and tasks. Only a readable conversation can supply a title.
-const reference = /(?<![\w/@:-])(?:@session:)?([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?![\w/-])/gi
-
 export function conversationReferences(text: string) {
   // Leave fenced examples and Markdown link destinations alone.
   const prose = text.replace(/^`{3,}[^\n]*[\s\S]*?(?:^`{3,}[^\n]*$|(?![\s\S]))/gm, "").replace(/\]\([^)]*\)/g, "]")
-  return [...new Set(Array.from(prose.matchAll(reference), (match) => match[1].toLowerCase()))]
+  return [...new Set(sessionTokens(prose).map((token) => token.id))]
+}
+
+// The shared renderer recognizes OpenCode IDs. Keep the original Nexus text available for copy and quote.
+export function referenceAtPointer(event: MouseEvent) {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const button = target.closest<HTMLElement>("button[data-session-reference]")
+  if (button) return button.dataset.sessionId
+  if (
+    target.closest("a, button, pre") ||
+    !target.closest('[data-slot="user-message-text"], [data-slot="text-part-body"]')
+  )
+    return
+  const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY)
+  if (!caret || !(caret.offsetNode instanceof Text) || !target.contains(caret.offsetNode)) return
+  const token = sessionTokens(caret.offsetNode.data).find(
+    (part) => part.start <= caret.offset && caret.offset <= part.end,
+  )
+  return token?.id
 }
 
 export function createSessionReferenceLookup(scope: string, signal: AbortSignal) {
@@ -57,5 +74,5 @@ export function createSessionReferenceLookup(scope: string, signal: AbortSignal)
     dispatch(id, { type: "unavailable" })
   }
 
-  return { title, unavailable }
+  return { title, unavailable, signal }
 }

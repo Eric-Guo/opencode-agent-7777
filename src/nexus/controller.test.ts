@@ -504,6 +504,58 @@ test("a card-only retry reuses its ticket after reload and preserves newer draft
   }
 })
 
+test("a prepared mention retries by UUID and acceptance keeps a newer same-title draft", async () => {
+  const first = "018f1234-5678-7000-8000-000000000001"
+  const second = "018f1234-5678-7000-8000-000000000002"
+  const mention = (id: string) => ({ type: "session" as const, id, content: "@Notes", start: 0, end: 6 })
+  const storage = new Map([
+    [
+      "7777.nexus.scope.draft.chat",
+      JSON.stringify({
+        text: "@Notes",
+        references: [mention(first)],
+        attempt: {
+          text: "@session:" + first,
+          createKey: "create",
+          inputKey: "original",
+          ticket: "prepared",
+          runner: "runner",
+          model: null,
+        },
+      }),
+    ],
+  ])
+  const accepted = Promise.withResolvers<void>()
+  const writes: unknown[] = []
+  const { controller: chat } = fixture(async (path, body) => {
+    if (body) writes.push(body)
+    if (path.endsWith("/inputs")) await accepted.promise
+    return empty()
+  }, storage)
+  try {
+    await chat.connect(undefined, "chat")
+    await chat.refresh()
+    chat.draft[1]("cursor", 0)
+    chat.onDraftChange()
+    expect(chat.s.prepared).toBe(true)
+    const sending = chat.send()
+    chat.draft[1]("prompt", [mention(second)])
+    chat.onDraftChange()
+    accepted.resolve()
+    await sending
+    expect(writes).toEqual([
+      expect.objectContaining({ text: "@session:" + first, key: "original", ticket: "prepared" }),
+    ])
+    expect(chat.history.entries("normal")[0].prompt).toEqual([mention(first)])
+    expect(chat.draft[0].prompt).toEqual([mention(second)])
+    chat.select("other")
+    chat.select("chat")
+    expect(chat.draft[0].prompt).toEqual([mention(second)])
+  } finally {
+    chat.close()
+  }
+})
+
 test("a new chat keeps the draft typed during creation and sends the clicked text once", async () => {
   const create = Promise.withResolvers<{ id: string }>()
   const storage = new Map<string, string>()

@@ -5,11 +5,12 @@ import type {
   ImageAttachmentPart,
   PromptCard,
   PromptFileReference,
+  SessionPart,
   SkillPart,
   TextPart,
 } from "./schema"
 
-export type { AgentPart, ImageAttachmentPart, SkillPart, TextPart } from "./schema"
+export type { AgentPart, ImageAttachmentPart, SessionPart, SkillPart, TextPart } from "./schema"
 
 // Share the rendered file-line contract, retaining the compact editor's character offsets.
 export type FileSelection = NonNullable<Extract<CommentCardTarget, { type: "file" }>["selection"]> & {
@@ -38,7 +39,7 @@ export interface FileAttachmentPart extends PromptFileReference {
   source?: FilePartSource
 }
 
-export type ContentPart = TextPart | FileAttachmentPart | AgentPart | SkillPart | ImageAttachmentPart
+export type ContentPart = TextPart | FileAttachmentPart | AgentPart | SkillPart | SessionPart | ImageAttachmentPart
 export type Prompt = ContentPart[]
 
 export type PromptModel = {
@@ -113,11 +114,11 @@ type ComposerSuggestionFields = {
   path?: string
   keybind?: string[]
   recent?: boolean
-  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart
+  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart | SessionPart
 }
 
 export type ComposerHistorySuggestion = ComposerSuggestionFields & { kind: "history"; history: ComposerHistoryEntry }
 
 export type ComposerSuggestion =
-  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "skill" })
+  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "session" | "skill" })
   | ComposerHistorySuggestion

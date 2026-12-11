@@ -50,25 +50,25 @@ The README documents the local runtime/cache, desktop schemas, request widgets, 
 The retained question widget uses `session/requests/question-machine.ts` for ordered answer transitions and reply
 construction. Checked options and custom text remain independent, and matching values appear once in replies.
 `question-state.ts` runs request-local focus and reply effects, while `question-keys.ts` maps compact keyboard shortcuts.
-Composer catalog projection stays in `composer/suggestions/catalog-compact.ts`: local/server commands share
-one row builder, and context/file mentions are independent of runtime wiring. Attachment IDs reuse public
+Composer conversation suggestions use `composer/suggestions/catalog-compact.ts` for ranking and labels.
+The compact export command stays in the session screen. Attachment IDs reuse public
 `@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.
 Suggestion, model and recent-session popups reuse public `@opencode/ui/menu-scroll`, following the main app's
 menu-scroll boundary. Local adapters retain height limits, viewport padding, keyboard reveal and search behavior.
 The composer editor keeps native scrolling; the timeline retains `ScrollView` for its custom thumb and keyboard navigation.
-The OpenCode composer catalog adapter is removed on `nexus_backend`; composer browser tests supply local suggestion
-fixtures without the deleted runtime or catalog modules. Its catalog loading/retry test is removed with the feature.
+Nexus supplies conversation suggestions from the workspace bridge. Composer browser tests supply local
+fixtures for the remaining OpenCode catalog behaviors.
 The retained composer suggestions and recent-session picker use shared `createTypeahead`. The composer supplies only
 selectable rows and retains its compact shortcut mapping, IME handling, query resets, focus and draft effects.
 Its local suggestion machine no longer duplicates active-row state or wrapping; rendered keyboard, catalog-refresh
 and command-menu contracts live in `component-tests/composer.spec.ts`.
-Mention search follows local `composer/editor/mention-search-machine.ts` and `interaction.ts`, matching the main
-app's machine/driver boundary without session search. File reads debounce for 150 ms and have a ten-second deadline
-covering decoding. Query, menu, draft/session and server/directory/data-source changes cancel prior work; closing
-and reopening the same query starts fresh. Attempt and owner checks reject late responses. The shared filtered
-list receives synchronous rows, so skills, agents and recent entries filter immediately while stale file results
-stay hidden. Failures retain local rows and the existing empty-list error copy. The retained browser fixture forwards caller
-cancellation; the obsolete OpenCode file adapter remains removed, and Nexus production does not enable file mentions.
+Mention search follows `composer/editor/mention-search-machine.ts` and `mention-search.ts`. Each editor search
+debounces for 150 ms and has ten seconds to read and decode its results. Attempt and owner checks reject late
+responses. The production editor searches Nexus conversation titles and public UUIDs. File search stays disabled.
+`composer/model.ts` reads active root pages or looks up a UUID directly. `composer/session-match.ts` handles
+consecutive title prefixes and UUID boundaries. Drafts, history and queued edits preserve session references.
+The Nexus text body uses explicit UUID tokens. `session/session-reference-menu.tsx` shares copy actions across
+the composer, conversation and read-only transcripts. The component tests exercise these paths with the Nexus bridge.
 Composer mode and history recall follow local `composer/suggestions/machine.ts` and
 `composer/editor/interaction.ts` boundaries. The persisted draft is the sole mode owner. Pure transitions own
 idle/browsing history, entry selection and restoration; one immutable signal snapshot replaces store merges.

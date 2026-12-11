@@ -142,6 +142,39 @@ test("saving a queue edit preserves a prepared retry and its quote card", async 
   expect(unexpected).toEqual([])
 })
 
+test("a queued reference survives editing and Escape dismisses suggestions before canceling the edit", async ({
+  page,
+}) => {
+  const { editor, edit, writes } = await setupQueue(page)
+  const id = "018f1234-5678-7000-8000-000000000003"
+  await page.route("**/api/7777/chats", (route) =>
+    route.fulfill({ json: { items: [{ id, title: "Launch plan", time: { created: 1 } }], next: null } }),
+  )
+  await page.route("**/api/7777/chats/" + id + "/options", (route) =>
+    route.fulfill({ json: { title: "Launch plan", archived: false, owned: false } }),
+  )
+  await editor.fill("Original draft")
+  await edit("First").click()
+  await editor.fill("Check @session:" + id)
+  await page.getByRole("option", { name: /Launch plan/ }).click()
+  const pill = editor.locator('[data-mention="session"]')
+  await expect(pill).toHaveText("@Launch plan")
+  await editor.pressSequentially("now")
+  await editor.press("Enter")
+  const queued = "Check @session:" + id + " now"
+  await expect(editor).toHaveText("Original draft")
+  expect(writes).toEqual([{ id: "0", version: 3, text: queued }])
+  await edit(queued).click()
+  await expect(pill).toHaveAttribute("title", id)
+  await editor.pressSequentially(" @")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await editor.press("Escape")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(pill).toHaveAttribute("title", id)
+  await editor.press("Escape")
+  await expect(editor).toHaveText("Original draft")
+})
+
 test("a stale edit keeps the proposed text and a conversation switch retires it", async ({ page }) => {
   const { pending, writes, unexpected, editor, edit } = await setupQueue(page)
   await editor.fill("My draft")

@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
-import { promptText, replacePromptText } from "../../composer/prompt-parts"
+import { nexusPromptText, promptFromQueuedText } from "../../composer/prompt"
 import type { ComposerPersistedState } from "../../composer/types"
 import { request, type ChatController } from "../../nexus/controller"
 
@@ -34,7 +34,7 @@ export function createQueueEdit(chat: ChatController, focus: () => void) {
       clear()
       const owner = chat.selectionSignal()
       const draft = createStore<ComposerPersistedState>({
-        prompt: replacePromptText([], input.text),
+        prompt: promptFromQueuedText(input.text),
         cursor: input.text.length,
         context: { items: [] },
       })
@@ -48,7 +48,7 @@ export function createQueueEdit(chat: ChatController, focus: () => void) {
   async function save() {
     const current = edit()
     if (!current || saving() || !chat.writable() || chat.s.sending) return
-    const text = promptText(current.draft[0].prompt)
+    const text = nexusPromptText(current.draft[0].prompt)
     if (!text.trim()) return cancel()
     setSaving(true)
     setError("")
