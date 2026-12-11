@@ -19,6 +19,7 @@
   }
 
   .nexus-panel-header {
+    align-items: center;
     margin-block-end: 24px;
 
     > div:first-child {
@@ -27,7 +28,7 @@
     h2 {
       margin: 0;
       font-size: 15px;
-      line-height: 22px;
+      line-height: var(--line-height-base);
       font-weight: 640;
     }
     p {
@@ -229,6 +230,60 @@
   .nexus-settings-empty {
     margin-block: 20px;
     color: var(--v2-text-text-muted);
+  }
+
+  .nexus-preset-entry {
+    & + &,
+    .nexus-preset-editor {
+      border-block-start: 0.5px solid var(--v2-border-border-base);
+    }
+
+    > [data-component="settings-row"] {
+      padding-block: 16px;
+    }
+
+    [data-slot="settings-row-title"] h3 {
+      line-height: var(--line-height-compact);
+    }
+
+    [data-slot="settings-row-description"] {
+      margin-block-start: 4px;
+    }
+
+    [data-slot="settings-row-control"] {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 4px;
+    }
+  }
+
+  .nexus-preset-status {
+    margin-block-start: 2px;
+    color: var(--v2-text-text-faint);
+    font-size: 11px;
+    line-height: var(--line-height-compact);
+  }
+
+  .nexus-preset-editor {
+    display: grid;
+    gap: 20px;
+    margin-block-end: 24px;
+
+    &[data-inline] {
+      padding-block: 16px 20px;
+      margin: 0;
+
+      .nexus-settings-section > [data-component="settings-list"] {
+        padding: 0;
+        background: transparent;
+        box-shadow: none;
+      }
+    }
+
+    .nexus-settings-section {
+      margin: 0;
+    }
   }
 }
 
