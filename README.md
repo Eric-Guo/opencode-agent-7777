@@ -110,6 +110,10 @@ new-chat draft with its text and runner selection preserved. Escape and Back als
 when the Providers panel was opened from Run settings.
 Run settings and the Providers panel share `src/providers/provider-icon.tsx`, which maps Nexus catalog IDs
 to the public UI artwork and displays the custom-provider icon for unrecognized IDs.
+Run settings uses the Nexus member SDK's available model references. `src/providers/catalog/providers.ts`
+indexes the provider and model recorded on each turn for the shared timeline. Chats and read-only transcripts
+show the same `provider/model` format as the picker, including historical routes that have been disabled or
+removed. A turn recorded without a provider shows its model ID.
 
 Queued-message editing uses a separate composer draft in `src/session/composer/queue-edit.ts`. The ordinary draft
 retains its caret, quote and review cards, and prepared retry. The bridge updates the original Nexus input with
