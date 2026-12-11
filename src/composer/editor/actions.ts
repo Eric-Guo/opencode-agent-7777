@@ -1,13 +1,8 @@
 import { batch, untrack, type Accessor } from "solid-js"
 import type { SetStoreFunction, Store } from "solid-js/store"
-import type {
-  ComposerAgentPart,
-  ComposerFilePart,
-  ComposerSkillPart,
-  ComposerPersistedState,
-  ComposerPrompt,
-} from "../types"
+import type { ComposerPersistedState, ComposerPrompt } from "../types"
 import {
+  type MentionPart,
   insertPromptMention,
   insertPromptText,
   promptLength,
@@ -79,10 +74,7 @@ export function createComposerEditorActions(input: ComposerStateStoreInput, onCh
       clearRetry()
       onChange?.()
     },
-    addMention(
-      mention: ComposerFilePart | ComposerAgentPart | ComposerSkillPart,
-      range?: { start: number; end: number },
-    ) {
+    addMention(mention: MentionPart, range?: { start: number; end: number }) {
       const text = promptText(store().prompt)
       const end = range?.end ?? store().cursor ?? text.length
       const start = range?.start ?? text.slice(0, end).lastIndexOf("@")

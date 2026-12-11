@@ -53,6 +53,28 @@ describe("Composer interaction machine", () => {
     expect(result.state.popover).toEqual({ type: "context", query: "sr" })
   })
 
+  test("only an open context search can continue across title words", () => {
+    const closed = createComposerInteractionState()
+    const open = transitionComposer(closed, { type: "input.changed", value: "@Design" }, persisted("@Design"))
+    const value = "@Design rev"
+    const event = { type: "input.changed" as const, value, persist: false }
+    expect(transitionComposer(open.state, event, persisted(value)).state.popover).toEqual({
+      type: "context",
+      query: "Design rev",
+    })
+    expect(transitionComposer(closed, event, persisted(value)).state.popover).toEqual({ type: "closed" })
+  })
+
+  test("deleting the space after a selected session leaves the menu closed", () => {
+    const value = "@Design"
+    const input = persisted(value)
+    input.prompt = [
+      { type: "session", id: "018f1234-5678-7000-8000-000000000001", content: value, start: 0, end: value.length },
+    ]
+    const event = { type: "input.changed" as const, value, persist: false }
+    expect(transitionComposer(createComposerInteractionState(), event, input).state.popover).toEqual({ type: "closed" })
+  })
+
   test("enters shell mode from an initial exclamation mark", () => {
     const result = transitionComposer(
       createComposerInteractionState(),
