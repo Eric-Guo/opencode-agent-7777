@@ -879,7 +879,7 @@ test("the fork picker closes when its session retires", async ({ page }) => {
     [{ type: "session.deleted", data: { sessionID: "ses_0" } }],
     forkHistory,
   )
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
   await page.getByRole("option", { name: /^\/fork / }).click()
   const picker = page.getByRole("dialog", { name: "Fork from message" })
