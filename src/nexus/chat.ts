@@ -152,7 +152,7 @@ export function projectTurn(turn: Turn, parentID?: string): ChatTurn {
         }
       : undefined,
     model: variant?.model?.model_ref
-      ? { id: variant.model.model_ref, providerID: variant.model.provider_id ?? "nexus" }
+      ? { id: variant.model.model_ref, providerID: variant.model.provider_id ?? "" }
       : undefined,
     kind: turn.reference
       ? "reference"

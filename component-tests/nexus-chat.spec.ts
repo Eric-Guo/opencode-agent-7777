@@ -2219,6 +2219,61 @@ test("a confirmed rename wins over a pending reference lookup and the transcript
   await expect(referenceButton).toBeFocused()
 })
 
+test("model labels preserve recorded Nexus routes in the timeline and in read-only transcripts", async ({ page }) => {
+  await mockEvents(page)
+  const turn = (id: string, providerID: string, position: number) => ({
+    id,
+    position,
+    variant: "answer-" + id,
+    prompt: "Question " + id,
+    text: "Reply " + id,
+    status: "completed",
+    created: position * 1000,
+    model: { id: "family/model", providerID },
+  })
+  let catalogReads = 0
+  await page.route("**/api/7777/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const json = (body: unknown) => route.fulfill({ json: body })
+    if (path.endsWith("/connection"))
+      return json({ scope: "catalog", workspace: "Shared", agent: "Agent", model: "active/family/model" })
+    if (path.endsWith("/choices")) {
+      catalogReads++
+      return json({ models: ["active/family/model"], runners: [], approvals: ["ask"] })
+    }
+    const child = path.endsWith("/child")
+    return json({
+      turns: child
+        ? [turn("child", "retired", 1), turn("legacy", "", 2)]
+        : [{ ...turn("active", "active", 1), children: ["child"] }, turn("older", "retired", 2)],
+      pending: [],
+      decisions: [],
+      busy: false,
+      detail: { title: child ? "Child" : "Source", writable: !child, owned: false, archived: false },
+    })
+  })
+
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/source")
+  const meta = '[data-slot="text-part-meta"]'
+  await expect(page.locator(meta).getByText("active/family/model", { exact: true })).toBeVisible()
+  await expect(page.locator(meta).getByText("retired/family/model", { exact: true })).toBeVisible()
+
+  const runSettings = page.getByRole("button", { name: "Run settings", exact: true })
+  await runSettings.click()
+  const picker = page.getByRole("combobox", { name: "Model", exact: true })
+  await expect(picker.getByRole("option", { name: "active/family/model", exact: true })).toHaveCount(1)
+  await expect(picker.getByRole("option", { name: "retired/family/model", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeHidden()
+
+  const reads = catalogReads
+  await page.getByRole("button", { name: "View transcript for child", exact: true }).click()
+  const transcript = page.getByRole("dialog", { name: "Subagent transcript" })
+  await expect(transcript.locator(meta).getByText("retired/family/model", { exact: true })).toBeVisible()
+  await expect(transcript.locator(meta).getByText("family/model", { exact: true })).toBeVisible()
+  expect(catalogReads).toBe(reads)
+})
+
 test("history keeps the visible turn anchored and hides Load earlier at the last short page", async ({ page }) => {
   await mockEvents(page)
   const recent = Array.from({ length: 9 }, (_, i) => ({
