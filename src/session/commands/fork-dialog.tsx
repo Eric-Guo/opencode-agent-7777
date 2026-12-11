@@ -1,10 +1,11 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
+import { forkMessageRows, matchingForkRows } from "@opencode/session-ui/message-picker"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
-import { forkMessageRows, matchingForkRows } from "./fork-message-rows"
 import { useMessagePicker } from "./message-picker"
 
 export function useForkDialog(visibleMessages: () => readonly SessionMessageInfo[]) {
@@ -12,7 +13,11 @@ export function useForkDialog(visibleMessages: () => readonly SessionMessageInfo
     title: "command.session.fork",
     empty: "dialog.fork.empty",
     noMatches: "dialog.fork.search.empty",
-    rows: forkMessageRows,
+    rows: (messages, attachment) =>
+      forkMessageRows(
+        messages.map((message) => ({ message, presentation: readPromptPresentation(message.metadata) })),
+        attachment,
+      ),
     match: matchingForkRows,
   })
 }

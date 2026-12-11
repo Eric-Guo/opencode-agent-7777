@@ -281,8 +281,8 @@ The header's **current/9** counter opens **Jump to message** through `session/co
 `session/commands/fork-dialog.tsx` opens the fork picker and confirms draft replacement. Both adapters use the
 local `message-picker.tsx` with the public `SearchList` and `Dialog` controls, scoped to the session activation.
 Both pickers and the review range use the delivered-prompt filter in `session/session-domain.ts` over the nine
-visible dialogs and a shared label fallback. Fork prepares rows in `fork-message-rows.ts` and searches labels with
-literal internal whitespace. `jump-to-message.ts` normalizes whitespace and returns the first matching excerpt
+visible dialogs. `@opencode/session-ui/message-picker` supplies their label fallback and row search. Fork
+matches literal internal whitespace. Jump normalizes whitespace and returns the first matching excerpt
 from display text, inline and server-reference filenames, quotes, file comments and note labels. Selecting a
 Jump result focuses and scrolls the embedded transcript through `session/timeline/interaction.ts`.
 

@@ -1,5 +1,6 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
-import { jumpMessageRows, matchingJumpRows } from "./jump-to-message"
+import { jumpMessageRows, matchingJumpRows } from "@opencode/session-ui/message-picker"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { useMessagePicker } from "./message-picker"
 
 export function useJumpToMessageDialog(visibleMessages: () => readonly SessionMessageInfo[]) {
@@ -7,7 +8,11 @@ export function useJumpToMessageDialog(visibleMessages: () => readonly SessionMe
     title: "dialog.jump.title",
     empty: "dialog.jump.empty",
     noMatches: "dialog.jump.noMatches",
-    rows: jumpMessageRows,
+    rows: (messages, attachment) =>
+      jumpMessageRows(
+        messages.map((message) => ({ message, presentation: readPromptPresentation(message.metadata) })),
+        attachment,
+      ),
     match: matchingJumpRows,
   })
 }

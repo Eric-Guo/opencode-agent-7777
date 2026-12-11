@@ -1,4 +1,5 @@
 import type { SessionMessageInfo, SessionMessageUser } from "@opencode/client/promise"
+import type { MessagePickerRow } from "@opencode/session-ui/message-picker"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
@@ -7,7 +8,6 @@ import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { selectSessionUserMessages } from "@/session/session-domain"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
-import type { MessagePickerRow } from "./message-picker-rows"
 
 type MessagePickerOptions<Row> = {
   title: TranslationKey

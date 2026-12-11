@@ -545,9 +545,9 @@ embedded behavior stay local.
 The compact `session/commands/dialog-jump-to-message.tsx` and `session/commands/fork-dialog.tsx` follow the
 main app's command entry points. Both use the local `message-picker.tsx` with the public `SearchList` and `Dialog`
 controls. The picker lists delivered prompts newest first within the nine-dialog window and closes when its
-session activation ends. Jump prepares searchable card fields and excerpts in `jump-to-message.ts` and scrolls
-the transcript to the selected prompt. Fork searches the displayed prompt labels in `fork-message-rows.ts`.
-Both commands filter prepared rows in memory and share the same label fallback with the review range.
+session activation ends. `@opencode/session-ui/message-picker` prepares searchable excerpts for Jump and
+display labels for Fork. Both commands filter those rows in memory and share the label fallback with the
+review range. Jump scrolls the transcript to the selected prompt.
 
 `session/{fork-machine,fork}.ts` gives the timeline and the composer’s `/fork` picker one operation per session
 activation. The local `session/commands/fork-dialog.tsx` confirms draft replacement. The write has a 30-second
