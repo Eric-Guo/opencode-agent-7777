@@ -1,8 +1,8 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
+import { messagePickerLabel } from "@opencode/session-ui/message-picker"
 import { Select } from "@opencode/ui/select"
 import { createMemo } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { messagePickerLabel } from "@/session/commands/message-picker-rows"
 
 type PromptOption = { id: string; label: string }
 
