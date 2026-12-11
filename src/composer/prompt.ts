@@ -1,6 +1,7 @@
 import type { SessionInboxInfo, SessionMessageUser } from "@opencode/client/promise"
 import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { Skill } from "@opencode/schema/skill"
+import { parseSessionMention, sessionMentions } from "@opencode/util/session-mention"
 import { inlineDataUrl } from "@/runtime/persistence/base64"
 import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
 import { readCards, textWithCards } from "./comment-note"
@@ -23,7 +24,10 @@ export function extractPromptFromMessage(message: SessionMessageUser): PromptDra
   const presentation = readPromptPresentation(message.metadata)
   const text = presentation?.displayText ?? message.text
   const cards = presentation && readCards(message.metadata?.comments)
-  const references = restoreReferences(text, messageReferences(message), "message") ?? []
+  const references = restoreSessionReferences(
+    text,
+    restoreReferences(text, messageReferences(message), "message") ?? [],
+  )
   return {
     prompt: text,
     ...(cards?.length ? { cards } : {}),
@@ -42,13 +46,15 @@ export function extractPromptFromQueued(item: QueuedPrompt): PromptDraft | undef
     payload.skills?.some((skill) => !skill.mention)
   )
     return
-  const references = restoreReferences(payload.text, messageReferences(payload, true), "queue")
-  if (!references) return
+  const existing = restoreReferences(payload.text, messageReferences(payload, true), "queue")
+  if (!existing) return
   // Foreign notes retain the existing lossless plain-text restoration.
   const structured = restoreQueuedCards(payload.text, payload.metadata?.displayText, payload.metadata?.comments)
-  if (structured && references.some((reference) => reference.end > structured.display.length)) return
+  if (structured && existing.some((reference) => reference.end > structured.display.length)) return
+  const text = structured?.display ?? payload.text
+  const references = restoreSessionReferences(text, existing)
   return {
-    prompt: structured?.display ?? payload.text,
+    prompt: text,
     ...(structured ? { cards: structured.cards } : {}),
     attachments: messageAttachments(item.id, payload, true),
     ...(references.length ? { references } : {}),
@@ -61,8 +67,9 @@ export function extractQueuedPromptEdit(item: QueuedPrompt) {
   // Other clients can place quoted context before the user's text.
   const start = text.indexOf(display)
   if (start < 0 || (start > 0 && text.indexOf(display, start + 1) >= 0)) return
-  const references = restoreReferences(display, messageReferences(item.payload, true), "queue")
-  if (!references) return
+  const existing = restoreReferences(display, messageReferences(item.payload, true), "queue")
+  if (!existing) return
+  const references = restoreSessionReferences(display, existing)
   const structured = restoreQueuedCards(text, display, metadata?.comments)
   const draft: PromptDraft = {
     prompt: display,
@@ -148,6 +155,15 @@ function messageReferences(payload: PromptContent, snapshot = false): PromptRefe
   ]
 }
 
+function restoreSessionReferences(text: string, existing: PromptReference[]): PromptReference[] {
+  const sessions = sessionMentions(text).flatMap(({ id, text: content, start, end }) =>
+    content.startsWith("@session:") && !existing.some((reference) => reference.start < end && reference.end > start)
+      ? [{ type: "session" as const, id, content, start, end }]
+      : [],
+  )
+  return sessions.length ? [...existing, ...sessions].sort((a, b) => a.start - b.start) : existing
+}
+
 function restoreReferences(text: string, references: PromptReference[], source: "message" | "queue" | "draft") {
   const result: PromptReference[] = []
   let position = 0
@@ -159,7 +175,8 @@ function restoreReferences(text: string, references: PromptReference[], source: 
       !Number.isInteger(reference.end) ||
       reference.start < 0 ||
       reference.end <= reference.start ||
-      !reference.content
+      !reference.content ||
+      (reference.type === "session" && parseSessionMention(reference.id)?.id !== reference.id)
     ) {
       if (source === "queue") return
       continue
@@ -231,7 +248,7 @@ export function draftAttachments(prompt: ComposerPrompt): PromptAttachment[] {
 
 function draftReferences(prompt: ComposerPrompt): PromptReference[] {
   return prompt.flatMap<PromptReference>((part) => {
-    if (part.type === "skill" || part.type === "agent") return [{ ...part }]
+    if (part.type === "skill" || part.type === "agent" || part.type === "session") return [{ ...part }]
     if (part.type !== "file") return []
     const reference: PromptReference = {
       type: "file",

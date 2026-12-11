@@ -13,6 +13,65 @@ import { buildQueuedPromptEdit, copyQueuedPrompt } from "./queued-prompt"
 
 describe("buildPromptRequest", () => {
   test.each([undefined, "review"])(
+    "serializes session mentions before trimming command %s and moves later ranges",
+    (command) => {
+      const first = "ses_0123456789abcdefghijklmnop"
+      const second = "ses_9876543210zyxwvutsrqponmlk"
+      const title = "@Same title"
+      const prefix = command ? "  /review \n " : "  "
+      const prompt = `${prefix}🗂 ${title} @guide.md ${title} @explore @skill ${title}  `
+      const range = (content: string, start = prompt.indexOf(content)) => ({
+        content,
+        start,
+        end: start + content.length,
+      })
+      const card = { type: "quote", text: "Earlier answer" } as const
+      const request = buildPromptRequest({
+        prompt,
+        attachments: [],
+        references: [
+          { type: "session", id: second, ...range(title, prompt.indexOf(title, prompt.indexOf(title) + 1)) },
+          { type: "agent", name: "explore", ...range("@explore") },
+          { type: "session", id: first, ...range(title) },
+          { type: "file", path: "guide.md", url: "file:///repo/guide.md", ...range("@guide.md") },
+          { type: "skill", id: Skill.ID.make("skill"), name: Skill.Name.make("Skill"), ...range("@skill") },
+        ],
+        cards: [card],
+        command,
+      })
+      const wire = `🗂 @session:${first} @guide.md @session:${second} @explore @skill ${title}`
+      const mention = (text: string) => ({ text, start: wire.indexOf(text), end: wire.indexOf(text) + text.length })
+      expect(request).toEqual({
+        text: command ? wire : textWithCards(wire, [card]),
+        ...(!command && { metadata: { displayText: wire, comments: [card] } }),
+        files: [{ uri: "file:///repo/guide.md", name: "guide.md", mention: mention("@guide.md") }],
+        agents: [{ name: "explore", mention: mention("@explore") }],
+        skills: [{ id: Skill.ID.make("skill"), mention: mention("@skill") }],
+      })
+    },
+  )
+
+  test("keeps typed IDs, invalid session references, and ranges claimed by existing mentions as written", () => {
+    const id = "ses_0123456789abcdefghijklmnop"
+    const prompt = `@invalid @stale @guide.md ${id}`
+    expect(
+      buildPromptRequest({
+        prompt,
+        attachments: [],
+        references: [
+          { type: "session", id: "ses_invalid", content: "@invalid", start: 0, end: 8 },
+          { type: "session", id, content: "@past", start: 9, end: 15 },
+          { type: "session", id, content: "@guide", start: 16, end: 22 },
+          { type: "file", path: "guide.md", url: "file:///repo/guide.md", content: "@guide.md", start: 16, end: 25 },
+        ],
+      }),
+    ).toEqual({
+      text: prompt,
+      files: [{ uri: "file:///repo/guide.md", name: "guide.md", mention: { text: "@guide.md", start: 16, end: 25 } }],
+    })
+  })
+
+  test.each([undefined, "review"])(
     "agent mentions survive editor insertion, reload, and command %s trimming",
     (command) => {
       const prefix = command ? "  /review Ask " : "  Ask "

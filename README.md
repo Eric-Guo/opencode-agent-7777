@@ -818,7 +818,7 @@ The local queue panel machine translates pointer and keyboard drops from stable 
 The panel handles drag sensors, focus, scrolling and announcements.
 The queue machine projects the preview and attachment count for each inbox item. The controller keeps the
 focused action with its row across inbox refreshes and maps reordered prompts to their replacement inbox IDs.
-The local implementation restores text, inline attachments, and file, agent, and skill mentions into the single
+The local implementation restores text, inline attachments and file, agent, skill and session mentions into the single
 persisted draft. Historical and queued prompt reconstruction share the package-local `composer/prompt.ts`
 boundary; the queue controller retains cancellation, draft merging, and activation guards. This shared local
 restoration helper intentionally replaces the main app's separate queue conversion. Hidden context without a
@@ -883,7 +883,8 @@ public `@opencode/util/abort` helper; its reactive status is derived from the ma
 Clearing or replacing a search rejects late successes and failures, including repeated queries in the same directory.
 Existing limits, path deduplication, empty-query handling and composer cleanup remain unchanged, with coverage in
 `workspaces/files/model.test.ts`. It searches files and directories without file tabs or a workspace provider.
-File, skill, and agent mentions persist in drafts and accepted-prompt history and retain their offsets in prompt and command requests.
+File, skill, agent and session mentions persist in drafts and accepted-prompt history. Prompt and command
+requests use offsets in the outgoing text.
 Agent suggestions exclude hidden and primary-only agents. Local session actions enter through the composer adapter;
 the broader app command provider remains unavailable.
 
@@ -1152,7 +1153,8 @@ Cancel keeps those edits in the source session. The created fork is available in
 ## Undo and Redo
 
 Use **Undo** in the header to rewind the latest user turn and restore its prompt and attachments to the composer.
-File, agent, and skill mentions remain structured references through editing, reload, and resubmission. Historical
+File, agent, skill and session mentions stay structured through editing, reload and resubmission. A restored
+session mention may show its original ID token when the prompt has no saved title. Historical
 file mentions retain their server URI, including any line range. If visible prompt text shifts a mention's offsets,
 restoration searches for that mention in order; context absent from the visible text stays out of the draft.
 Use **Redo** to restore one undone turn; redoing the final turn clears the revert boundary and composer. The existing
@@ -1196,8 +1198,8 @@ Search accepted prompts by their text or an attachment filename. Use **Up/Down**
 History is shared across sessions in this browser and survives reloads. Only prompts accepted by the server are
 recorded. The latest 100 entries share a one-million-character JSON budget (about 2 MB of localStorage); entries that
 do not fit, including oversized inline attachments, are skipped. If storage is unavailable, history remains usable
-in memory. Recalled prompts preserve file, skill, and agent mentions and inline attachments, and can be edited
-without changing the saved entry.
+in memory. You can edit a recalled prompt without changing the saved entry. Recall preserves inline attachments
+and file, skill, agent and session mentions.
 
 Use the header's **Follow-up behavior** menu to choose **Steer** (the default) or **Queue** while a turn is running.
 **Enter** uses that preference and **Cmd+Enter** on macOS, or **Ctrl+Enter** elsewhere, uses the opposite delivery.
@@ -1214,7 +1216,7 @@ review cards. File comments from clients that attach the context file count thro
 their saved preview text.
 
 Use **Undo** on a queued prompt to move it back into the composer. It appends after any current draft text and
-preserves existing attachments and file, agent, and skill mentions. The prompt leaves the queue only after the server
+preserves attachments and file, agent, skill and session mentions. The prompt leaves the queue only after the server
 confirms cancellation. Failed requests leave both the queue and draft intact. Undo restores compact cards alongside
 the editable prompt. For other formats it uses the full prompt text, including notes hidden by a shorter queue
 preview, and restores file mentions from their queued bytes. Undo leaves prompts with unmentioned context or

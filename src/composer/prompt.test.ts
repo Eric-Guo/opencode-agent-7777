@@ -1,13 +1,53 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageUser } from "@opencode/client/promise"
+import type { SessionInboxUser, SessionMessageUser } from "@opencode/client/promise"
 import { Skill } from "@opencode/schema/skill"
 import { Schema } from "effect"
-import { extractPromptFromMessage, promptFromDraft } from "./prompt"
+import { textWithCards } from "./comment-note"
+import {
+  draftFromPrompt,
+  extractPromptFromMessage,
+  extractPromptFromQueued,
+  extractQueuedPromptEdit,
+  promptFromDraft,
+} from "./prompt"
+import { buildQueuedPromptEdit } from "./queued-prompt"
 import { buildPromptRequest } from "./request"
+import { createPromptAdmission } from "./retry"
 import { PromptDraft } from "./schema"
 import { createPromptState } from "./state"
 
+const sessionID = "ses_0123456789abcdefghijklmnop"
+const sessionToken = `@session:${sessionID}`
+
 describe("extractPromptFromMessage", () => {
+  test("restores explicit session tokens without interpreting raw, malformed, or already-claimed IDs", () => {
+    const path = `${sessionToken}.md`
+    const text = `🗂 ${sessionToken} ${sessionID} ${sessionToken}extra ${path}`
+    const start = text.indexOf(path)
+    const message: SessionMessageUser = {
+      id: "msg_session",
+      type: "user",
+      text,
+      files: [
+        {
+          data: "YQ==",
+          mime: "text/plain",
+          source: { type: "uri", uri: "file:///repo/guide.md" },
+          mention: { start, end: text.length, text: path },
+        },
+      ],
+      time: { created: 1 },
+    }
+    expect(extractPromptFromMessage(message)).toEqual({
+      prompt: text,
+      attachments: [],
+      references: [
+        { type: "session", id: sessionID, content: sessionToken, start: 3, end: 3 + sessionToken.length },
+        { type: "file", path: path.slice(1), url: "file:///repo/guide.md", content: path, start, end: text.length },
+      ],
+    })
+  })
+
   test("restores presentation text and uploaded attachments", () => {
     const message = {
       id: "msg_1",
@@ -172,7 +212,62 @@ describe("extractPromptFromMessage", () => {
   })
 })
 
+test("queued session mentions round-trip through Undo and Edit without changing compact cards or wire text", () => {
+  const displayText = `Discuss ${sessionToken}`
+  const card = { type: "quote", text: `Old answer mentions ${sessionToken}` } as const
+  const text = textWithCards(displayText, [card])
+  const item: SessionInboxUser = {
+    id: "msg_session",
+    sessionID: "ses_queue",
+    type: "user",
+    delivery: "queue",
+    time: { created: 1 },
+    payload: { text, metadata: { displayText, comments: [card] } },
+  }
+  const undo = extractPromptFromQueued(item)
+  const edit = extractQueuedPromptEdit(item)
+  const restored: PromptDraft = {
+    prompt: displayText,
+    attachments: [],
+    cards: [card],
+    references: [{ type: "session", id: sessionID, content: sessionToken, start: 8, end: displayText.length }],
+  }
+  expect(undo).toEqual(restored)
+  expect(edit?.draft).toEqual(restored)
+  expect(buildQueuedPromptEdit(item, edit!, edit!.draft)).toEqual({
+    text,
+    metadata: { displayText, comments: [card] },
+    files: [],
+    agents: [],
+    skills: [],
+  })
+})
+
 describe("promptFromDraft", () => {
+  test("retains editor titles, ID and offsets through the persisted draft format", () => {
+    const part = { type: "session", id: sessionID, content: "@Earlier work", start: 4, end: 17 } as const
+    const prompt = [{ type: "text", content: "See ", start: 0, end: 4 } as const, part]
+    const draft = draftFromPrompt(prompt)
+    const stored = Schema.decodeUnknownSync(Schema.fromJsonString(PromptDraft))(JSON.stringify(draft))
+    expect(stored).toEqual({ prompt: "See @Earlier work", references: [part], attachments: [] })
+    expect(promptFromDraft(stored)).toEqual(prompt)
+    const request = buildPromptRequest(stored)
+    expect(request).toEqual({ text: `See ${sessionToken}`, files: [] })
+
+    const payload = { sessionID: "ses_current", ...request, metadata: { agent: "build" } }
+    const server = "http://localhost"
+    const admission = createPromptAdmission(server, payload)
+    const retry = Schema.decodeUnknownSync(PromptDraft)({ ...stored, retry: admission.retry() })
+    const restored = createPromptState(retry)
+    const replay = createPromptAdmission(
+      server,
+      { ...payload, ...buildPromptRequest(restored.capture()), metadata: payload.metadata },
+      restored.store[0].retry,
+    )
+    expect(replay.replay).toBe(true)
+    expect(replay.input).toEqual(admission.input)
+  })
+
   test.each([
     [-1, 4],
     [0.5, 4],

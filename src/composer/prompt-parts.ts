@@ -1,7 +1,7 @@
 import type { ContentPart, Prompt } from "./types"
 
 type InlinePart = Exclude<ContentPart, { type: "image" }>
-type MentionPart = Exclude<InlinePart, { type: "text" }>
+export type MentionPart = Exclude<InlinePart, { type: "text" }>
 type WithoutOffsets<T> = T extends InlinePart ? Omit<T, "start" | "end"> : never
 
 /** Parts that sit beside the text rather than inside it. */

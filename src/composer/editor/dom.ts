@@ -1,6 +1,7 @@
 import { Skill } from "@opencode/schema/skill"
-import type { ComposerAttachment, ComposerFilePart, ComposerPrompt } from "../types"
-import { createPromptBuilder, isAttachment } from "../prompt-parts"
+import { parseSessionMention } from "@opencode/util/session-mention"
+import type { ComposerFilePart, ComposerPrompt } from "../types"
+import { createPromptBuilder, isAttachment, type MentionPart } from "../prompt-parts"
 
 function getTextLength(node: Node): number {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent?.length ?? 0
@@ -105,7 +106,14 @@ export function revealComposerCursor(editor: HTMLElement | undefined, viewport: 
   if (caret.top < bounds.top + 8) viewport.scrollTop += caret.top - bounds.top - 8
 }
 
-const mentionParts = new WeakMap<HTMLElement, Exclude<ComposerPrompt[number], ComposerAttachment | { type: "text" }>>()
+const mentionParts = new WeakMap<HTMLElement, MentionPart>()
+
+export function editorSessionID(element: HTMLElement) {
+  if (element.dataset.mention !== "session") return
+  const original = mentionParts.get(element)
+  // Native undo can restore a clone with no WeakMap entry.
+  return original?.type === "session" ? original.id : parseSessionMention(element.title)?.id
+}
 
 // Follow the parser's text/block/mention rules without rebuilding the prompt on each store echo.
 // Reading every matching part also keeps in-place Solid store edits subscribed.
@@ -144,6 +152,7 @@ export function editorMatchesPrompt(editor: HTMLElement, prompt: ComposerPrompt)
       if (!part || part.type === "text" || isAttachment(part) || offset !== 0) return false
       const kind = part.type === "file" && part.mime === "application/x-directory" ? "reference" : part.type
       if (node.dataset.mention !== kind || node.textContent !== part.content) return false
+      if (part.type === "session" && node.title !== part.id) return false
       if (part.type === "agent" && node.dataset.name !== part.name) return false
       if (part.type === "skill" && (node.dataset.id !== part.id || node.dataset.name !== part.name)) return false
       if (
@@ -204,6 +213,8 @@ export function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPro
       mention.dataset.mention =
         part.type === "file" && part.mime === "application/x-directory" ? "reference" : part.type
 
+      if (part.type === "session") mention.title = part.id
+
       if (part.type === "agent") mention.dataset.name = part.name
 
       if (part.type === "skill") {
@@ -233,6 +244,13 @@ export function parseComposerEditor(editor: HTMLDivElement) {
   const mention = (element: HTMLElement) => {
     const content = element.textContent ?? ""
     const original = mentionParts.get(element)
+
+    if (element.dataset.mention === "session") {
+      const id = editorSessionID(element)
+      if (id) builder.mention({ type: "session", id, content })
+      else builder.text(content)
+      return
+    }
 
     if (element.dataset.mention === "agent") {
       builder.mention({
