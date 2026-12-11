@@ -4,8 +4,11 @@ import { storageGet, storageRemove, storageSet } from "../runtime/persistence/st
 import type { TurnPage } from "@cybros/agent"
 import { readCards, textWithCards } from "../composer/comment-note"
 import { createComposerHistory } from "../composer/history/store"
+import { nexusPromptText } from "../composer/prompt"
+import { clonePrompt } from "../composer/prompt-parts"
+import { createPromptState } from "../composer/state"
 import type { ComposerHistory } from "../composer/types"
-import type { PromptCard } from "../composer/schema"
+import { SessionPart, type PromptCard } from "../composer/schema"
 import { uuid } from "@opencode/util/uuid"
 import { readFollowUpBehavior } from "../runtime/persistence/settings-storage-compact"
 import { bounded } from "../runtime/server/operation"
@@ -99,6 +102,7 @@ type Attempt = {
 type Saved = {
   id: string
   text: string
+  references?: SessionPart[]
   cards?: PromptCard[]
   attempt?: Attempt
   draftModes?: Partial<ModeValues>
@@ -108,6 +112,7 @@ type Saved = {
   runnerEdited?: boolean
   approval?: Approval
 }
+const readReferences = Schema.decodeUnknownOption(Schema.mutable(Schema.Array(SessionPart)))
 export type ChatController = ReturnType<typeof createChatController>
 const empty = (): Snapshot => ({ turns: [], pending: [], busy: false, problem: null, decisions: [] })
 export function createChatController(
@@ -119,6 +124,8 @@ export function createChatController(
     removeItem: storageRemove,
   },
 ) {
+  const draft = createPromptState()
+  let syncedPrompt = draft.store[0].prompt
   const [s, set] = createStore({
     connection: undefined as Connection | undefined,
     choices: undefined as Choices | undefined,
@@ -132,7 +139,9 @@ export function createChatController(
     hydrated: false,
     accessDenied: false,
     id: "",
-    draft: "",
+    get draft() {
+      return draft.current()
+    },
     cards: [] as (PromptCard & { key: string })[],
     snapshot: empty(),
     live: {} as Record<string, string>,
@@ -175,12 +184,15 @@ export function createChatController(
     const approvals = s.choices?.approvals.length ? s.choices.approvals : DEFAULT_APPROVALS
     return approvals.includes(approval) ? approval : (approvals[0] ?? "rules")
   }
-  const messageText = () => textWithCards(s.draft, s.cards)
+  const messageText = () => textWithCards(nexusPromptText(draft.store[0].prompt), s.cards)
   const hasDraft = () => !!s.draft.trim() || s.cards.length > 0
   const persist = () => {
     if (!s.connection) return
+    syncedPrompt = draft.store[0].prompt
+    const { prompt, references } = draft.capture()
     const entry = {
-      text: s.draft,
+      text: prompt,
+      references,
       ...(s.cards.length > 0 && { cards: s.cards.map(({ key, ...card }) => card) }),
       attempt,
       model: s.model,
@@ -203,14 +215,20 @@ export function createChatController(
   function restore(id: string, legacy: Partial<Saved> = {}) {
     const entry = savedDraft(id, legacy)
     const cards = readCards(entry.cards).map((card) => ({ ...card, key: uuid() }))
+    const references = readReferences(entry.references)
+    draft.restore({
+      prompt: entry.text ?? "",
+      attachments: [],
+      references: references._tag === "Some" ? references.value : undefined,
+    })
+    syncedPrompt = draft.store[0].prompt
     attempt = entry.attempt
     modelEdited = entry.modelEdited ?? !!entry.model
     runnerEdited = entry.runnerEdited ?? (!!entry.runner && entry.runner !== s.connection?.runner)
     set("draftModes", reconcile(!id ? (entry.draftModes ?? {}) : {}))
     const approval = entry.approval ?? "ask"
     set({
-      prepared: !!attempt && attempt.text === textWithCards(entry.text ?? "", cards),
-      draft: entry.text ?? "",
+      prepared: !!attempt && attempt.text === textWithCards(nexusPromptText(syncedPrompt), cards),
       cards,
       model: entry.model ?? "",
       runner: attempt ? attempt.runner : (entry.runner ?? null),
@@ -418,6 +436,7 @@ export function createChatController(
     clearStream()
     choicesRead?.abort()
     const owner = version
+    draft.reset()
     set({
       connecting: true,
       error: "",
@@ -425,7 +444,6 @@ export function createChatController(
       streamError: "",
       connection: undefined,
       id: "",
-      draft: "",
       cards: [],
       snapshot: empty(),
       live: {},
@@ -498,7 +516,7 @@ export function createChatController(
   }
   function edit(text: string) {
     if ((s.sending && !s.submitting) || s.draft === text) return
-    set("draft", text)
+    draft.set(text)
     draftChanged()
   }
   function addCard(card: PromptCard) {
@@ -584,7 +602,8 @@ export function createChatController(
       if (now && pending) await command("promote", { id: pending.id, version: pending.version })
       return
     }
-    const draft = s.draft
+    const submitted = draft.store[0].prompt
+    const historyPrompt = clonePrompt(submitted)
     const historyCards = readCards(s.cards)
     const submittedCards = new Set(s.cards.map((card) => card.key))
     const text = messageText()
@@ -691,12 +710,12 @@ export function createChatController(
         persist()
       }
       await api(path() + "/inputs", c.scope, { ...body, ticket: submission.ticket })
-      history.add([{ type: "text", content: draft, start: 0, end: draft.length }], "normal", historyCards)
+      history.add(historyPrompt, "normal", historyCards)
       modelEdited = false
       attempt = undefined
+      if (draft.store[0].prompt === submitted) draft.set("")
       set({
         acceptedInput: submission.inputKey,
-        draft: s.draft === draft ? "" : s.draft,
         cards: s.cards.filter((card) => !submittedCards.has(card.key)),
         prepared: false,
       })
@@ -755,6 +774,11 @@ export function createChatController(
   return {
     s,
     connect,
+    draft: draft.store,
+    onDraftChange() {
+      // Moving the caret also notifies the editor. It must not invalidate a prepared retry.
+      if (draft.store[0].prompt !== syncedPrompt) draftChanged()
+    },
     history,
     selectionSignal: () => selectionReads.signal,
     observeTranscript(connection: Connection, id: string, parent?: string) {

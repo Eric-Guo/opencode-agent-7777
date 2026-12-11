@@ -2,6 +2,8 @@ import { createLegacyBlobReference } from "@/runtime/persistence/drafts"
 import type { ComposerAttachment, ComposerPrompt } from "./types"
 import type { PromptAttachment, PromptDraft, PromptReference } from "./schema"
 import { createPromptBuilder, isAttachment, promptText } from "./prompt-parts"
+import { SESSION_ID, sessionTokens } from "./session-match"
+
 function restoreReferences(text: string, references: PromptReference[]) {
   let position = 0
   return references
@@ -11,6 +13,7 @@ function restoreReferences(text: string, references: PromptReference[]) {
         !Number.isInteger(ref.start) ||
         !Number.isInteger(ref.end) ||
         !ref.content ||
+        (ref.type === "session" && !SESSION_ID.test(ref.id)) ||
         ref.start < position ||
         ref.end > text.length ||
         text.slice(ref.start, ref.end) !== ref.content
@@ -70,7 +73,7 @@ export function draftAttachments(prompt: ComposerPrompt): PromptAttachment[] {
 
 function draftReferences(prompt: ComposerPrompt): PromptReference[] {
   return prompt.flatMap<PromptReference>((part) => {
-    if (part.type === "skill" || part.type === "agent") return [{ ...part }]
+    if (part.type === "skill" || part.type === "agent" || part.type === "session") return [{ ...part }]
     if (part.type !== "file") return []
     const reference: PromptReference = {
       type: "file",
@@ -82,6 +85,23 @@ function draftReferences(prompt: ComposerPrompt): PromptReference[] {
     if (part.url !== undefined) reference.url = part.url
     return [reference]
   })
+}
+
+// Nexus accepts a single text body. Keep the displayed title local to the draft and history.
+export function nexusPromptText(prompt: ComposerPrompt) {
+  return prompt
+    .map((part) => {
+      if (part.type === "session" && SESSION_ID.test(part.id)) return "@session:" + part.id
+      return isAttachment(part) ? "" : part.content
+    })
+    .join("")
+}
+
+export function promptFromQueuedText(text: string) {
+  const references = sessionTokens(text).flatMap(({ explicit, ...part }) =>
+    explicit ? [{ type: "session" as const, ...part }] : [],
+  )
+  return promptFromDraft({ prompt: text, references, attachments: [] })
 }
 
 export function draftFromPrompt(prompt: ComposerPrompt): PromptDraft {

@@ -175,6 +175,17 @@ export function transitionComposer(
   return state.focus === "external" ? unchanged(state) : changed({ ...state, focus: "external" })
 }
 
+function contextQuery(before: string, open: boolean, prompt?: ComposerPersistedState["prompt"]) {
+  const start = before.lastIndexOf("@")
+  if (start < 0 || (start > 0 && !/\s/.test(before.charAt(start - 1)))) return
+  // Backspacing the space after an inserted session must not reopen its search.
+  if (prompt?.some((part) => part.type === "session" && part.start <= start && part.end > start)) return
+  const query = before.slice(start + 1)
+  if (!/\s/.test(query)) return query
+  // Only extend an open title search across single spaces.
+  if (open && /^\S+(?: \S+)* ?$/.test(query)) return query
+}
+
 function inputChanged(
   state: ComposerInteractionState,
   value: string,
@@ -189,9 +200,9 @@ function inputChanged(
       { type: "draft.setText", value: "" },
     ])
   }
-  const context = value.slice(0, persisted.cursor ?? value.length).match(/(?:^|\s)@([^\s@]*)$/)
-  if (capabilities.context !== false && context) {
-    const query = context[1] ?? ""
+  const before = value.slice(0, persisted.cursor ?? value.length)
+  const query = contextQuery(before, state.popover.type === "context", persist ? undefined : persisted.prompt)
+  if (capabilities.context !== false && query !== undefined) {
     return changed({ ...state, popover: { type: "context", query }, focus: "editor" }, [
       ...setText,
       { type: "popover.filter", popover: "context", query },

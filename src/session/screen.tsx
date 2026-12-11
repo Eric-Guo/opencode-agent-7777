@@ -1,5 +1,4 @@
 import { createEffect, createMemo, onCleanup, on, Show } from "solid-js"
-import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
@@ -11,8 +10,8 @@ import { SessionHeader } from "./header/session-header"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
 import { createComposerEditor } from "@/composer/editor/interaction"
-import { promptText, replacePromptText } from "@/composer/prompt-parts"
-import type { ComposerCardTarget, ComposerPersistedState } from "@/composer/types"
+import { createSessionSearch } from "@/composer/model"
+import type { ComposerCardTarget } from "@/composer/types"
 import { HISTORY_DIALOG_LIMIT, SET_DOCUMENT_TITLE } from "@/constants/session"
 import { Management } from "@/management/shell"
 import { createChatController } from "@/nexus/controller"
@@ -23,7 +22,7 @@ import { DecisionDock } from "@/nexus/decision"
 import { useLanguage } from "@/runtime/i18n/language"
 import { isElectronUserAgent } from "@/runtime/platform/platform-bridge"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { NexusMessageTimeline } from "@/shell/routes/session-ui-provider"
+import { NexusMessageTimeline, SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "./agent-welcome-compact"
 import "@/nexus/chat.css"
 import { SendControls } from "@/nexus/send-controls"
@@ -45,7 +44,7 @@ export default function SessionPage() {
   const language = useLanguage()
   const doc = createMemo(() => timeline(s.id, s.snapshot, s.live, s.connection))
   const interaction = createSessionTimelineInteraction({ identity: () => s.id })
-  const draft = createStore<ComposerPersistedState>({ prompt: [], context: { items: [] } })
+  const draft = chat.draft
   const agent = () => s.connection?.agent || "OpenCode"
   const exportOwner = createMemo(() => {
     const scope = s.connection?.scope
@@ -87,17 +86,18 @@ export default function SessionPage() {
       },
     ],
     context: () => [],
+    sessions: () => createSessionSearch(chat, language.intl),
     searchContextFiles: () => [],
     capabilities: {
       shell: false,
-      context: false,
+      context: true,
       get commands() {
         return !queue.edit()
       },
     },
     onContextRemove: (item) => chat.removeCard(item.key),
     onChange: () => {
-      if (!queue.edit()) chat.edit(promptText(draft[0].prompt))
+      if (!queue.edit()) chat.onDraftChange()
     },
     onSuggestionSelect: (item) => (item.id === "session.export" ? runExport : undefined),
     view: {
@@ -156,14 +156,6 @@ export default function SessionPage() {
     ),
   )
   createEffect(() => draft[1]("context", "items", s.cards))
-  createEffect(
-    on(
-      () => s.draft,
-      (text) => {
-        if (promptText(draft[0].prompt) !== text) draft[1]({ prompt: replacePromptText([], text), cursor: text.length })
-      },
-    ),
-  )
   createEffect(() => {
     if (SET_DOCUMENT_TITLE) document.title = agent()
   })
@@ -187,7 +179,7 @@ export default function SessionPage() {
     const d = s.snapshot.decisions[0]
     return d ? JSON.stringify([conversation(), d.run, d.key]) : undefined
   }
-  const transcript = (
+  const transcript = () => (
     <div class="relative isolate h-full min-w-0 flex-1 bg-v2-background-bg-deep">
       <Management
         chat={chat}
@@ -357,6 +349,13 @@ export default function SessionPage() {
             }
             labels={{
               prompt: language.t("prompt.message.aria"),
+              empty: language.t(
+                editor.sessionSearchStatus() === "loading"
+                  ? "common.loading"
+                  : editor.sessionSearchStatus() === "failed"
+                    ? "prompt.suggestions.loadFailed"
+                    : "ui.promptInput.noMatchingItems",
+              ),
               send: language.t(
                 queue.edit()
                   ? "common.save"
@@ -374,7 +373,7 @@ export default function SessionPage() {
   )
   return (
     <div class="relative flex h-full min-w-0 text-v2-text-text-base">
-      {transcript}
+      <SessionReferenceProvider chat={chat}>{transcript()}</SessionReferenceProvider>
       <Show when={browser.open() && !navigation.page() && browser.api}>
         {(api) => (
           <BrowserPane

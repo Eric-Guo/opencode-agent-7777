@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
+import { Schema } from "effect"
 import { createStore, produce } from "solid-js/store"
+import { PromptHistoryState } from "../schema"
 import {
   limitHistoryEntries,
   MAX_HISTORY,
@@ -18,6 +20,21 @@ test("ignores empty prompts and adjacent duplicates, preserves significant white
   const entries = prependHistoryEntry(empty, entry(" one ").prompt)
   expect(prependHistoryEntry(entries, entry(" one ").prompt)).toBe(entries)
   expect(prependHistoryEntry(entries, entry("one").prompt)).toEqual([entry("one"), entry(" one ")])
+})
+
+test("history retains both prompts when same-titled session mentions point to different sessions", () => {
+  const first = {
+    type: "session",
+    id: "018f1234-5678-7000-8000-000000000001",
+    content: "@Same title",
+    start: 0,
+    end: 11,
+  } as const
+  const second = { ...first, id: "018f1234-5678-7000-8000-000000000002" }
+  const firstEntry = prependHistoryEntry([], [first])
+  const entries = prependHistoryEntry(firstEntry, [second])
+  const saved = Schema.decodeUnknownSync(Schema.fromJsonString(PromptHistoryState))(JSON.stringify({ entries }))
+  expect(saved.entries).toEqual([{ prompt: [second] }, { prompt: [first] }])
 })
 
 test("history captures attachment-only prompts without sharing Solid draft objects", () => {

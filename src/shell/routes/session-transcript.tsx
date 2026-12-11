@@ -7,33 +7,36 @@ import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { NexusMessageTimeline } from "./session-ui-provider"
+import { NexusMessageTimeline, SessionReferenceProvider } from "./session-ui-provider"
 import { createSessionTranscriptModel, sessionTranscriptTarget } from "./session-transcript-model"
+
+export function useSessionTranscript(chat: ChatController, ancestors?: readonly string[]) {
+  const dialog = useDialog()
+  return (id: string, child?: boolean, onUnavailable?: VoidFunction) => {
+    const target = sessionTranscriptTarget(chat, id, child, ancestors)
+    if (!target || dialog.closing) return
+    void openScopedDialog(dialog, {
+      signal: target.signal,
+      mode: "push",
+      render: ({ close }) => {
+        const model = createSessionTranscriptModel(target, close, onUnavailable)
+        return <SessionTranscript model={model} child={child} ancestors={target.ancestors} />
+      },
+    })
+  }
+}
 
 export function TranscriptButton(props: {
   chat: ChatController
   id: string
   child?: boolean
   ancestors?: readonly string[]
-  onUnavailable?: VoidFunction
   children?: JSX.Element
 }) {
-  const dialog = useDialog()
   const language = useLanguage()
-  function open() {
-    const target = sessionTranscriptTarget(props.chat, props.id, props.child, props.ancestors)
-    if (!target || dialog.closing) return
-    void openScopedDialog(dialog, {
-      signal: target.signal,
-      mode: "push",
-      render: ({ close }) => {
-        const model = createSessionTranscriptModel(target, close, props.onUnavailable)
-        return <SessionTranscript model={model} child={props.child} ancestors={target.ancestors} />
-      },
-    })
-  }
+  const open = useSessionTranscript(props.chat, props.ancestors)
   return (
-    <Button onClick={open}>
+    <Button onClick={() => open(props.id, props.child)}>
       {props.children ?? language.t(props.child ? "session.child.transcript" : "session.reference.transcript")}
     </Button>
   )
@@ -69,7 +72,9 @@ function SessionTranscript(props: {
           <Match when={true}>
             <Show when={document().messages.length} fallback={<p role="status">{language.t("context.noMessages")}</p>}>
               <ModuleContext.Provider value={undefined}>
-                <NexusMessageTimeline chat={chat} document={document()} ancestors={props.ancestors} />
+                <SessionReferenceProvider chat={chat} ancestors={props.ancestors}>
+                  <NexusMessageTimeline chat={chat} document={document()} ancestors={props.ancestors} />
+                </SessionReferenceProvider>
               </ModuleContext.Provider>
             </Show>
           </Match>
