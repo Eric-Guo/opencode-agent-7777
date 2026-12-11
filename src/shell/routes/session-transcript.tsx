@@ -3,6 +3,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { createEffect, createMemo, createSignal, Match, Show, Switch, type Accessor } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import type { SessionDraft } from "@/new-session/draft"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
@@ -13,15 +14,23 @@ import {
   createSessionTranscriptReader,
   type SessionTranscriptTarget,
 } from "./session-transcript-model"
-import { RuntimeMessageTimeline } from "./session-ui-provider"
+import { RuntimeMessageTimeline, SessionReferenceProvider } from "./session-ui-provider"
 
 type Target = SessionTranscriptTarget & { ancestors: readonly string[] }
 
-export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefined>, ancestors: readonly string[] = []) {
+export function useSessionTranscripts(
+  parent: Accessor<SessionRuntime | SessionDraft | undefined>,
+  ancestors: readonly string[] = [],
+) {
   const dialog = useDialog()
+  const parentID = () => {
+    const runtime = parent()
+    return runtime && "id" in runtime ? runtime.id : undefined
+  }
   const directory = createMemo(() => {
     const runtime = parent()
-    return runtime?.data.session.get(runtime.id)?.location.directory
+    if (!runtime) return
+    return "id" in runtime ? runtime.data.session.get(runtime.id)?.location.directory : runtime.directory
   })
   const lookup = createMemo(() => {
     const runtime = parent()
@@ -32,13 +41,15 @@ export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefine
 
   function open(kind: Target["kind"], sessionID: string) {
     const origin = parent()
+    const id = parentID()
     const references = lookup()
     if (
       !origin ||
       !references ||
       references.signal.aborted ||
       !sessionID ||
-      sessionID === origin.id ||
+      (kind === "child" && !id) ||
+      sessionID === id ||
       ancestors.includes(sessionID) ||
       opened ||
       dialog.closing
@@ -52,10 +63,11 @@ export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefine
       mode: "push",
       render: () => (
         <SessionTranscriptDialog
-          parent={origin}
+          api={origin.api}
+          parentID={id}
           sessionID={sessionID}
           kind={kind}
-          ancestors={[...ancestors, origin.id]}
+          ancestors={id ? [...ancestors, id] : ancestors}
           lookup={references}
           signal={signal}
         />
@@ -69,7 +81,8 @@ export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefine
   return {
     child: (id: string) => open("child", id),
     reference: (id: string) => open("reference", id),
-    title: (id: string) => (id === parent()?.id || ancestors.includes(id) ? undefined : lookup()?.title(id)),
+    title: (id: string) => (id === parentID() || ancestors.includes(id) ? undefined : lookup()?.title(id)),
+    lookup,
   }
 }
 
@@ -133,7 +146,7 @@ function TranscriptTimeline(
   })
   const transcripts = useSessionTranscripts(() => transcript, props.ancestors)
   return (
-    <>
+    <SessionReferenceProvider references={transcripts}>
       <Show when={error()}>{(message) => <ErrorBanner error={message()} retry={() => retryRead(refresh)} />}</Show>
       <Show
         when={timeline.visibleMessages().length}
@@ -148,9 +161,9 @@ function TranscriptTimeline(
           session={view().session}
           fallbackDirectory={props.session.location.directory}
           document={timeline.document()}
-          references={transcripts}
+          onNavigateToSession={transcripts.child}
         />
       </Show>
-    </>
+    </SessionReferenceProvider>
   )
 }

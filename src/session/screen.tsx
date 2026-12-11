@@ -8,10 +8,10 @@ import { SessionHeader } from "@/session/header/session-header"
 import { useSettings } from "@/settings/model"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { disposeSessionSync, initializeSessionSync } from "@/runtime/server/sync-session-compact"
-import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
+import { currentDraft, currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { useSessionTranscripts } from "@/shell/routes/session-transcript"
-import { RuntimeMessageTimeline } from "@/shell/routes/session-ui-provider"
+import { RuntimeMessageTimeline, SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "@/session/agent-welcome-compact"
 import { createActiveSessionRegion, ActiveSessionComposerRegion } from "@/session/composer/region"
 import {
@@ -27,8 +27,16 @@ import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-messag
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 
 export function SessionPage() {
+  const transcripts = useSessionTranscripts(() => currentRuntime() ?? currentDraft())
+  return (
+    <SessionReferenceProvider references={transcripts}>
+      <SessionScreen onNavigateToSession={transcripts.child} />
+    </SessionReferenceProvider>
+  )
+}
+
+function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
   const settings = useSettings()
-  const transcripts = useSessionTranscripts(currentRuntime)
   const timeline = createCompactTimelineModel({
     sessionID: () => state.session?.id ?? "",
     messages: () => state.sessionMessages,
@@ -109,7 +117,7 @@ export function SessionPage() {
                 <RuntimeMessageTimeline
                   runtime={currentRuntime()}
                   session={state.session}
-                  references={transcripts}
+                  onNavigateToSession={props.onNavigateToSession}
                   turnDiff={turnDiff()}
                   cardTarget={region.cardTarget}
                   document={timeline.document()}

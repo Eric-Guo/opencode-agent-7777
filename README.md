@@ -225,17 +225,19 @@ A rename received during confirmation takes precedence, and starting deletion re
 
 The compact app opens subagent tasks and session references in a read-only dialog so the parent composer stays mounted.
 `shell/routes/session-transcript.tsx` connects both navigation actions to the shared dialog stack. Task cards require a
-direct child. Text references use the public Markdown provider’s `sessionTitle` and `openSession` callbacks and require
-an unarchived session in the same directory. Each open transcript owns its history and listens to the existing event stream.
-`shell/routes/session-reference-lookup.ts` resolves titles for IDs encountered in messages, including sessions beyond
-the latest Recent sessions page. Its `session-reference-lookup-machine.ts` owns title transitions so a rename can
-take precedence over a pending response and a removed reference stays unavailable. The compact
-`shell/routes/session-transcript-model.ts` owns target validation, transcript reads, reconnect and disposal.
-The dialog keeps presentation and focus handling. Copy and Quote in follow-up preserve the original reference token.
-`shell/routes/session-ui-provider.tsx` connects both the main timeline and the read-only transcripts to the
-public session data and Markdown providers. One adapter supplies shell callbacks, reference navigation and
-timeline preferences. Each view supplies the public session document for its own history, and the main timeline
-also supplies its composer actions and changed-files source.
+direct child. A reference can also open from a new draft and must resolve to an unarchived session in the same
+directory. Each open transcript owns its history and listens to the existing event stream.
+`shell/routes/session-reference-lookup.ts` resolves titles beyond the latest Recent sessions page. Its
+`session-reference-lookup-machine.ts` lets a rename take precedence over a pending response and keeps removed
+references unavailable. The compact `shell/routes/session-transcript-model.ts` owns target validation, transcript
+reads, reconnect and disposal. Copy and Quote in follow-up preserve the original reference token.
+
+In `shell/routes/session-ui-provider.tsx`, the composer and main timeline share the public Markdown provider’s
+`sessionTitle`, `openSession` and `sessionMenu` callbacks. Each nested viewer has its own lookup and menu.
+The local `session/session-reference-menu.tsx` uses the public Menu, restores focus on dismissal and closes when
+the target disappears. It shares `session/copy.ts` and the public `@opencode/session-ui/copy` helper with the
+existing session copy menu. Each timeline supplies its session document, shell callbacks and preferences through
+the shared providers. The main timeline also supplies its composer actions and changed-files source.
 
 The transcript viewer, message picker, fork confirmation, Rename, Delete, Context usage, Review turn changes
 and Manage models use `shell/commands/scoped-dialog.ts`. Each opening has its own ID and follows its owner's abort signal.
@@ -1132,10 +1134,11 @@ one or more consecutive title words to narrow the list, or enter `@ses_…` or `
 Suggestions exclude the current session, subagents and archived sessions. Select a title with **Tab** or
 **Enter**. Sending uses the session ID so conversations with the same title stay distinct.
 
-Select a named session reference in a prompt or an answer to read that conversation’s latest nine dialogs.
-You can follow another reference from inside the viewer. Escape returns to the link you opened.
-Your active conversation and draft stay in place. Unavailable sessions and sessions in other directories
-display their original IDs.
+Right-click a session mention in a draft, prompt or answer to copy its ID. You can also open an available
+conversation or copy its title if it has one.
+You can also select a named reference in a message to read the latest nine dialogs. Follow another reference
+inside the viewer and press **Escape** to return. Your active conversation and draft stay in place.
+Unavailable sessions and sessions in other directories display their original IDs in messages.
 
 ## Subagent transcripts
 

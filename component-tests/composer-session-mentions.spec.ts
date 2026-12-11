@@ -104,3 +104,31 @@ test("file matches survive a pending session read and a fresh exact lookup repla
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("a new draft can inspect a selected session without creating or switching sessions", async ({ page }) => {
+  const { sessions, errors, writes } = await setupSession(page)
+  sessions.push({ ...sessions[1], id: recentID, title: "Design review" })
+  await page.route("**/api/session/" + recentID + "/message?**", (route) =>
+    route.fulfill({
+      json: { data: [{ type: "user", id: "earlier", text: "Original design", time: { created: 1 } }], cursor: {} },
+    }),
+  )
+  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await expect(page.locator("header")).toContainText("0/9")
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Review @")
+  await page.getByRole("option", { name: /Design review/ }).click()
+  const pill = editor.locator('[data-mention="session"]')
+  await expect(editor).toBeFocused()
+  await pill.click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Open Session", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Session transcript" })
+  await expect(dialog.getByText("Original design")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText("Review @Design review")
+  await expect(pill).toHaveAttribute("title", recentID)
+  await expect(page.locator("header")).toContainText("0/9")
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})

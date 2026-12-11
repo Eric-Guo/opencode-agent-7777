@@ -8,7 +8,8 @@ import { readableError } from "@/shell/errors/readable"
 import { referenceAvailable, referenceRemoved, type createSessionReferenceLookup } from "./session-reference-lookup"
 
 export type SessionTranscriptTarget = {
-  parent: SessionRuntime
+  api: SessionRuntime["api"]
+  parentID?: string
   sessionID: string
   kind: "child" | "reference"
   lookup: ReturnType<typeof createSessionReferenceLookup>
@@ -23,15 +24,14 @@ export function createSessionTranscriptLookup(target: SessionTranscriptTarget) {
   }
   const [result, { refetch }] = createResource(async () => {
     try {
-      const session = await bounded(
-        (signal) => target.parent.api.session.get({ sessionID: target.sessionID }, { signal }),
-        { signal: target.signal },
-      )
+      const session = await bounded((signal) => target.api.session.get({ sessionID: target.sessionID }, { signal }), {
+        signal: target.signal,
+      })
       if (target.signal.aborted) return {}
       if (
         target.kind === "reference"
           ? referenceAvailable(session, target.sessionID, target.lookup.directory)
-          : session?.id === target.sessionID && session.parentID === target.parent.id
+          : session?.id === target.sessionID && !!target.parentID && session.parentID === target.parentID
       )
         return { session }
     } catch (error) {
@@ -67,7 +67,7 @@ export function createSessionTranscriptReader(
     else setError(readableError(cause))
   }
   const runtime = createSessionRuntime({
-    client: target.parent.api,
+    client: target.api,
     session: target.session,
     error: failed,
     historyError: (failure) => (failure ? failed(failure.error) : setError("")),

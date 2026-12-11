@@ -23,7 +23,10 @@ export function referenceRemoved(event: OpenCodeEvent, directory: string) {
 }
 
 // Each rendered ID subscribes to its own title. Streaming the same token again joins the original lookup.
-export function createSessionReferenceLookup(runtime: SessionRuntime, directory: string) {
+export function createSessionReferenceLookup(
+  runtime: Pick<SessionRuntime, "data" | "api" | "signal">,
+  directory: string,
+) {
   const owner = new AbortController()
   const signal = AbortSignal.any([runtime.signal, owner.signal])
   const entries = new Map<string, Signal<SessionReferenceLookupState>>()
@@ -56,14 +59,20 @@ export function createSessionReferenceLookup(runtime: SessionRuntime, directory:
     return entry
   }
 
+  function session(id: string) {
+    if (signal.aborted) return
+    const [getEntry] = entries.get(id) ?? untrack(() => read(id))
+    const current = getEntry()
+    return current.status === "ready" ? current : undefined
+  }
+
   return {
     directory,
     signal,
+    session,
     title(id: string) {
-      if (signal.aborted) return
-      const [getEntry] = entries.get(id) ?? untrack(() => read(id))
-      const current = getEntry()
-      return current.status === "ready" ? sessionLabel(current) : undefined
+      const current = session(id)
+      return current && sessionLabel(current)
     },
     unavailable(id: string) {
       dispatch(id, { type: "unavailable" })

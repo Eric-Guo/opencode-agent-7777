@@ -267,6 +267,9 @@ The public timeline’s `onNavigateToSession` callback opens a subagent task or 
 `session-reference-lookup-machine.ts` follows the main app's title lookup boundary and retains rename and removal
 events that overtake a metadata read. Opening a reference rechecks its ID, archive state and directory before
 reading messages. Copy and follow-up quotes keep the source token.
+The Markdown `sessionMenu` callback connects drafts, messages and nested viewers to the compact
+`session/session-reference-menu.tsx`. The menu uses the same lookup as the links in its view. It opens a
+read-only transcript or copies the ID or title through the same helper as the session copy menu.
 The recent-session picker accepts raw IDs and prefixed references through `@opencode/util/session-mention`.
 
 Each open transcript uses the compact runtime’s latest nine dialogs and receives events from the existing stream.
@@ -438,6 +441,16 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session mentions and reference menus (2026-12-12). All 800 Bun tests, 172 component tests and 12 focused
+production browser tests passed. Typecheck and both builds passed. The 2,008 standalone and 2,035 shared maps
+contained no app or desktop sources. The production fixture verified draft reload, ID submission, prompt recall,
+independent file results and focus restoration in nested transcripts. A queue regression test reproduced a
+spurious readiness warning during cleanup after client detachment and verified that cleanup preserves prior errors.
+On port 4777, title search returned two same-named sessions. Tab inserted a reference and Escape dismissed its
+menu. The chart and `1/9` counter remained visible with an empty composer. The three-run production benchmarks
+each made 138 requests across 22 endpoints. Median entry, switching and streaming times went from 153.3, 82.9
+and 86.9 ms to 152.7, 70.8 and 87.4 ms. Evidence is in `node_modules/.cache/session-mentions-parity/`.
 
 Model catalog projections (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with typecheck
 and the standalone and shared builds. The catalog fixture verified the picker’s Latest badge, the transcript’s

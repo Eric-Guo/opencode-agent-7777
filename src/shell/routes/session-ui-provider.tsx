@@ -4,21 +4,81 @@ import { createMarkdownEcharts } from "@opencode/session-ui/markdown-echarts"
 import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { showToast } from "@opencode/ui/toast"
 import { parsePathLineSuffix } from "@opencode/util/path"
-import { createMemo, Show, splitProps, type Accessor, type ComponentProps } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  Show,
+  splitProps,
+  type Accessor,
+  type ComponentProps,
+  type ParentProps,
+} from "solid-js"
 import { readProviderCatalog, timelineProviderCatalog } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { readLocalImage } from "@/runtime/server/image"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { sessionDirectory } from "@/session/directory"
+import { SessionReferenceMenu, type SessionReferenceMenuTarget } from "@/session/session-reference-menu"
 import { CompactMessageTimeline, type TimelineContentProps } from "@/session/timeline/message-timeline-compact"
 import { useSettings } from "@/settings/model"
 import { readableError } from "@/shell/errors/readable"
 import { resolveFilePath } from "@/workspaces/files/path"
+import type { createSessionReferenceLookup } from "./session-reference-lookup"
 
+type ReferenceLookup = ReturnType<typeof createSessionReferenceLookup>
 type SessionReferenceLinks = {
   title: (id: string) => string | undefined
   reference: (id: string) => void
+  lookup: Accessor<ReferenceLookup | undefined>
+}
+
+type ReferenceMenu = SessionReferenceMenuTarget & { lookup: ReferenceLookup }
+
+// One lookup and context menu for the composer and timeline, and a separate scope for each nested viewer.
+export function SessionReferenceProvider(props: ParentProps<{ references: SessionReferenceLinks }>) {
+  const [referenceMenu, setReferenceMenu] = createSignal<ReferenceMenu>()
+  const openReferenceMenu = (target: SessionReferenceMenuTarget) => {
+    const lookup = props.references.lookup()
+    if (lookup && !lookup.signal.aborted) setReferenceMenu({ ...target, lookup })
+  }
+
+  return (
+    <MarkdownProvider
+      sessionTitle={props.references.title}
+      openSession={props.references.reference}
+      sessionMenu={openReferenceMenu}
+    >
+      {props.children}
+      <Show when={referenceMenu()} keyed>
+        {(target) => {
+          const { lookup, sessionID } = target
+          const close = () => setReferenceMenu((current) => (current === target ? undefined : current))
+          const session = () => lookup.session(sessionID)
+          lookup.signal.addEventListener("abort", close, { once: true })
+          onCleanup(() => lookup.signal.removeEventListener("abort", close))
+          // A raw reference offers its ID, but a session removed while the menu is open retires it.
+          createEffect((wasAvailable: boolean) => {
+            const available = !!session()
+            if (lookup.signal.aborted || (wasAvailable && !available)) close()
+            return available
+          }, false)
+
+          return (
+            <SessionReferenceMenu
+              target={target}
+              canOpen={() => !!props.references.title(sessionID)}
+              title={() => session()?.title}
+              onOpenSession={() => props.references.reference(sessionID)}
+              onClose={close}
+            />
+          )
+        }}
+      </Show>
+    </MarkdownProvider>
+  )
 }
 
 function createSessionTimelineData(
@@ -50,11 +110,17 @@ export function RuntimeMessageTimeline(
     runtime?: SessionRuntime
     session?: SessionInfo
     fallbackDirectory?: string
-    references: SessionReferenceLinks & { child: NavigateToSessionFn }
+    onNavigateToSession: NavigateToSessionFn
     turnDiff?: TurnDiffSource
   },
 ) {
-  const [local, content] = splitProps(props, ["runtime", "session", "fallbackDirectory", "references", "turnDiff"])
+  const [local, content] = splitProps(props, [
+    "runtime",
+    "session",
+    "fallbackDirectory",
+    "onNavigateToSession",
+    "turnDiff",
+  ])
   const settings = useSettings()
   // Message deltas replace the document without changing the provider's session ID or status.
   const sessionID = createMemo(() => content.document.sessionID || undefined)
@@ -69,8 +135,7 @@ export function RuntimeMessageTimeline(
           data={data()}
           sessionID={sessionID()}
           directory={local.session?.location.directory ?? local.fallbackDirectory ?? ""}
-          references={local.references}
-          onNavigateToSession={local.references.child}
+          onNavigateToSession={local.onNavigateToSession}
           turnDiff={local.turnDiff}
           shellRunning={shells.running}
           shellOutput={shells.output}
@@ -90,7 +155,6 @@ export function RuntimeMessageTimeline(
 export function SessionUIProvider(
   props: ComponentProps<typeof DataProvider> & {
     runtime?: SessionRuntime
-    references?: SessionReferenceLinks
   },
 ) {
   const language = useLanguage()
@@ -123,8 +187,6 @@ export function SessionUIProvider(
         codeBlocks={codeBlocks}
         codeWrap={settings.general.wrapCodeBlocks()}
         readImage={readImage()}
-        sessionTitle={props.references?.title}
-        openSession={props.references?.reference}
         openLocalFile={window.api?.openPath ? openLocalFile : undefined}
       >
         {props.children}

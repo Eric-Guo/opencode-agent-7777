@@ -25,6 +25,14 @@ async function references(page: Page, text: string) {
   return { ...fixture, record }
 }
 
+const referenceMenu = (page: Page) => page.getByRole("menu", { name: "Session reference", exact: true })
+const copiedValues = (page: Page) =>
+  page.evaluateHandle(() => {
+    const values: string[] = []
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => values.push(text) } })
+    return values
+  })
+
 test("opens older references from both message types and returns from nested transcripts to the parent draft", async ({
   page,
 }) => {
@@ -105,6 +113,79 @@ test("copies and quotes the original reference even when selection ends inside i
   await expect(page.locator('[data-slot="composer-attachments"]')).toContainText(quoted)
 })
 
+test("opens reference actions with the mouse and keyboard and keeps focus across nested transcripts", async ({
+  page,
+}) => {
+  const { record, writes, errors } = await references(page, "See @session:" + older)
+  const titles = new Map([
+    [older, record.title],
+    [nested, "Nested reference"],
+  ])
+  const history = new Map([
+    [older, "Read " + nested + " or " + elsewhere],
+    [nested, "Return to " + older],
+  ])
+  for (const [id, title] of titles) {
+    await page.route("**/api/session/" + id, (route) => route.fulfill({ json: { data: { ...record, id, title } } }))
+  }
+  await page.route("**/api/session/" + elsewhere, (route) =>
+    route.fulfill({ json: { data: { ...record, id: elsewhere, location: { directory: "/elsewhere" } } } }),
+  )
+  for (const [id, text] of history) {
+    await page.route(
+      (url) => url.pathname === "/api/session/" + id + "/message",
+      (route) => route.fulfill({ json: { data: [user(text)], cursor: {} } }),
+    )
+  }
+  await page.reload()
+  const copied = await copiedValues(page)
+  const links = page.getByRole("button", { name: "@Previous discussion", exact: true })
+  const menu = referenceMenu(page)
+  const open = menu.getByRole("menuitem", { name: "Open Session", exact: true })
+  const copyID = menu.getByRole("menuitem", { name: "Copy Session ID", exact: true })
+  const copyTitle = menu.getByRole("menuitem", { name: "Copy Session Title", exact: true })
+
+  await links.first().click({ button: "right" })
+  await expect(open).toBeVisible()
+  await copyID.click()
+  await expect(menu).toHaveCount(0)
+  await expect(links.first()).toBeFocused()
+  await links.last().press("Shift+F10")
+  await copyTitle.click()
+  await expect(links.last()).toBeFocused()
+  expect(await copied.jsonValue()).toEqual([older, record.title])
+
+  await links.last().press("Shift+F10")
+  await open.click()
+  const viewer = page.getByRole("dialog", { name: "Session transcript", exact: true })
+  const next = viewer.getByRole("button", { name: "@Nested reference" })
+  await next.press("Shift+F10")
+  await expect(menu).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(next).toBeFocused()
+  await next.click({ button: "right" })
+  await open.click()
+  const ancestor = viewer.getByText(older, { exact: true })
+  await ancestor.click({ button: "right" })
+  await expect(open).toHaveCount(0)
+  await expect(copyID).toBeVisible()
+  await copyID.click()
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(next).toBeFocused()
+  await viewer.getByText(elsewhere, { exact: true }).click({ button: "right" })
+  await expect(open).toHaveCount(0)
+  await expect(copyTitle).toHaveCount(0)
+  await copyID.click()
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(links.last()).toBeFocused()
+  expect(await copied.jsonValue()).toEqual([older, record.title, older, elsewhere])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test("rejects other directories at discovery and again before opening history", async ({ page }) => {
   const archived = "ses_" + "d".repeat(26)
   const mismatch = "ses_" + "e".repeat(26)
@@ -161,8 +242,10 @@ test("a rename updates resolved links and deletion wins over a pending title loo
     return route.fulfill({ json: { data: { ...record, id: nested, title: "Deleted discussion" } } })
   })
   await page.reload()
+  const copied = await copiedValues(page)
   await pending.promise
-  await expect(page.getByRole("button", { name: "@Previous discussion" })).toBeVisible()
+  await page.getByRole("button", { name: "@Previous discussion" }).press("Shift+F10")
+  await expect(referenceMenu(page)).toBeVisible()
   await page.route(
     "**/api/event",
     async (route) => {
@@ -185,7 +268,11 @@ test("a rename updates resolved links and deletion wins over a pending title loo
     },
     { times: 1 },
   )
-  await expect(page.getByRole("button", { name: "@Updated discussion" })).toBeVisible()
+  const renamed = page.getByRole("button", { name: "@Updated discussion" })
+  await expect(renamed).toBeVisible()
+  await referenceMenu(page).getByRole("menuitem", { name: "Copy Session Title" }).click()
+  await expect(renamed).toBeFocused()
+  expect(await copied.jsonValue()).toEqual(["Updated discussion"])
   const completed = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/session/" + nested)
   release.resolve()
   await (await completed).finished()
@@ -194,5 +281,25 @@ test("a rename updates resolved links and deletion wins over a pending title loo
   await page.keyboard.press("Escape")
   await expect(page.getByText(nested, { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "@Deleted discussion" })).toHaveCount(0)
+  await renamed.press("Shift+F10")
+  await expect(referenceMenu(page)).toBeVisible()
+  await page.route(
+    "**/api/event",
+    (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify({
+          type: "session.deleted",
+          data: { sessionID: older },
+          id: "evt_reference_delete",
+          created: 12,
+          location: record.location,
+          durable: { aggregateID: older, seq: 3, version: 1 },
+        })}\n\n`,
+      }),
+    { times: 1 },
+  )
+  await expect(referenceMenu(page)).toHaveCount(0)
+  await expect(page.getByText(older, { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
