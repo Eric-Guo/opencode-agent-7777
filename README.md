@@ -778,12 +778,12 @@ no app source or new shared exports are needed. `component-tests/composer.spec.t
 contract through rendered controls, plus hover/refresh behavior, context completion and command-menu draft/focus
 preservation.
 
-`composer/editor/mention-search-machine.ts` follows the main app's mention-search boundary with a local file-only
-machine; `interaction.ts` runs its timers and requests. File searches debounce for 150 ms and settle within ten
-seconds, including response decoding. Closing the menu, changing its query, replacing the draft/session/search
-source, or disposing the composer retires the attempt and aborts its request. Source ownership includes server,
-directory and runtime/draft data identity, so reactivating the same session also rejects earlier results. Reopening
-the same query starts a fresh search. Immutable machine snapshots stay outside Solid stores.
+The local `composer/editor/mention-search-machine.ts` tracks one search at a time. Its compact driver in
+`composer/editor/mention-search.ts` runs the timers and cancellation that previously lived in `interaction.ts`.
+File searches debounce for 150 ms and settle within ten seconds, including response decoding.
+Closing the menu, changing the query or source, or disposing the composer cancels the request.
+The server, directory and runtime or draft identify the source. Reactivating the same session rejects earlier
+results. Reopening the same query starts a fresh search. Immutable snapshots stay outside Solid stores.
 The public `useFilteredList` now receives synchronous context rows: skills, agents and recent entries filter
 immediately while file search runs. Previous query/source file results remain hidden. Compact grouping, mention
 offsets, shortcuts and focus behavior stay local. Failure or timeout keeps local suggestions usable and uses the
