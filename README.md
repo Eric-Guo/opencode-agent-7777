@@ -332,11 +332,11 @@ The filename uses the basename from the message. Image cards open their preview.
 It reads the delivered bytes or the just-sent prompt’s local attachment URL. Session export and attachment
 downloads share the compact browser download helper in `runtime/platform/download.ts`.
 
-Provider/model views in `runtime/server/types.ts` reuse public `@opencode/client/promise` fields, including capability
-arrays. `runtime/server/global-sync/utils.ts` only adapts picker data: provider grouping, separate catalog/API IDs,
-cost selection and variants. Unused legacy configuration fields and synthetic capability flags are removed. Capability
-arrays are copied at the adapter boundary so Solid stores cannot mutate shared client catalogs; the tooltip retains its
-existing modality order and omits unknown reasoning support. These files keep the main app's boundaries with local code.
+`providers/catalog/providers.ts` indexes the public client’s provider and model lists by catalog ID. It builds
+picker options directly from that index with separate catalog and API IDs, costs, capabilities and variants.
+Each publication gives the mutable picker store its own option data. The tooltip keeps its modality order
+and omits unknown reasoning support. Connection eligibility uses the live catalog’s provider activation and
+model enabled fields.
 
 Timeline scrolling follows the main app's `session/timeline/{interaction,machine}.ts` layout. The compact screen
 uses the public `ScrollView` for its focusable viewport, keyboard navigation, nested scrolling and draggable
@@ -375,10 +375,9 @@ The public `@opencode/session-ui` shell row owns cursor reads, polling and the f
 live-output read loads the running-shell inventory. Reconnect refreshes that inventory, and switching
 sessions or directories cancels pending reads.
 
-The transcript uses the active directory’s model catalog for message labels and model-switch notices.
-When two models are speeds of the same base model, the notice names the new speed. A missing catalog
-entry displays the recorded model ID. `providers/catalog/providers.ts` reads the same cached lists used
-by the picker, and the public `@opencode/session-ui` rows format the labels.
+The main timeline and read-only transcripts project model names from the same directory catalog as the picker.
+Historical labels also resolve for disabled providers. The public `@opencode/session-ui` rows format message
+labels and switch notices, falling back to the recorded model ID while its catalog entry is unavailable.
 
 The optional rows use the public `SessionTimeline` and `TurnDiffSource` from `@opencode/session-ui`.
 The compact source owns the cache for the active runtime while the preference is enabled.

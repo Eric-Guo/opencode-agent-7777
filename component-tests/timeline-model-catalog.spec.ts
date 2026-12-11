@@ -4,9 +4,10 @@ import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
-test("timeline model names and switch notices follow the active session's catalog", async ({ page }) => {
+test("the model picker and timeline use the active session's catalog", async ({ page }) => {
   const standard = { providerID: "fixture", id: "catalog-model" }
   const fast = { ...standard, id: "catalog-model-fast" }
+  const disabled = { providerID: "disabled", id: "retired-model" }
   const history: SessionMessageInfo[] = [
     { id: "m1", type: "user", text: "Compare models", time: { created: 1 } },
     {
@@ -22,6 +23,7 @@ test("timeline model names and switch notices follow the active session's catalo
     { id: "m5", type: "model-switched", previous: standard, model: fast, time: { created: 6 } },
     { id: "m6", type: "model-switched", previous: fast, model: standard, time: { created: 7 } },
     { id: "m7", type: "model-switched", model: { ...standard, id: "unlisted-model" }, time: { created: 8 } },
+    { id: "m8", type: "model-switched", model: disabled, time: { created: 9 } },
   ]
   const [{ errors }] = await Promise.all([
     setupSession(page, undefined, history),
@@ -35,7 +37,7 @@ test("timeline model names and switch notices follow the active session's catalo
   const model: ModelInfo = {
     ...standard,
     modelID: "underlying-api-id",
-    name: "Catalog Model",
+    name: "Catalog Model (latest)",
     capabilities: { input: ["text"], output: ["text"], tools: true },
     variants: [],
     time: { released: 0 },
@@ -53,11 +55,19 @@ test("timeline model names and switch notices follow the active session's catalo
     reads.push(path)
     if (path === "/api/provider") {
       const provider = { id: "fixture", name: "Fixture", package: "fixture", activation: "auto" }
-      return route.fulfill({ json: { location, data: [provider] } })
+      return route.fulfill({
+        json: {
+          location,
+          data: [provider, { ...provider, id: disabled.providerID, name: "Disabled", activation: "disabled" }],
+        },
+      })
     }
     await release.promise
     return route.fulfill({
-      json: { location, data: [model, { ...model, ...fast, name: "Catalog Fast" }] },
+      json: {
+        location,
+        data: [model, { ...model, ...fast, name: "Catalog Fast" }, { ...model, ...disabled, name: "Retired Model" }],
+      },
     })
   })
   await page.route("**/api/session/ses_1/message?*", (route) =>
@@ -69,16 +79,23 @@ test("timeline model names and switch notices follow the active session's catalo
   await expect(footer).toContainText(standard.id)
   await expect(timeline.getByText("Switched to catalog-model-fast", { exact: true })).toBeVisible()
   release.resolve()
-  await expect(footer).toContainText("Catalog Model")
+  await expect(footer).toContainText("Catalog Model (latest)")
   await expect(footer).toContainText("High")
   await expect(
     timeline.locator('[data-slot="session-timeline-notice-label"]').filter({ hasText: /^Switched / }),
   ).toHaveText([
-    "Switched to Catalog Model",
+    "Switched to Catalog Model (latest)",
     "Switched to Catalog Fast",
-    "Switched to Catalog Model",
+    "Switched to Catalog Model (latest)",
     "Switched to unlisted-model",
+    "Switched to Retired Model",
   ])
+  await page.getByRole("button", { name: "Model", exact: true }).click()
+  const search = page.getByRole("combobox", { name: "Search models" })
+  await expect(page.getByRole("option", { name: /^Catalog Model\s+latest$/i })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Retired Model" })).toHaveCount(0)
+  await search.press("Escape")
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused()
   expect(reads.sort()).toEqual(["/api/model", "/api/provider"])
   await page.unroute(catalogRoute)
   await page.getByRole("button", { name: "Recent sessions" }).click()

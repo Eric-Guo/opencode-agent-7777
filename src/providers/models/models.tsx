@@ -1,16 +1,18 @@
+import type { ModelCost, ModelInfo, ProviderInfo } from "@opencode/client/promise"
 import { createMemo } from "solid-js"
 import { readModelConfig, writeModelConfig, type Visibility } from "@/runtime/server/persistence"
 import type { ModelSelection } from "@/runtime/server/persistence"
 import { persisted } from "@/runtime/persistence/storage"
-import type { Model, Provider, ProviderListResponse } from "@/runtime/server/types"
 import { popularProviders } from "@/providers/catalog/order"
 
-export type ModelOption = Model &
+export type ModelOption = Pick<ModelInfo, "id" | "name" | "limit" | "capabilities"> &
   ModelSelection & {
-    provider: Provider
+    api: { id: ModelInfo["modelID"] }
+    provider: Pick<ProviderInfo, "id" | "canonical" | "integrationID" | "name">
     latest: boolean
     providerName: string
-    modelName: string
+    cost: Omit<ModelCost, "tier">
+    variants: Record<string, NonNullable<ModelInfo["variants"][number]["settings"]>>
   }
 
 export type ModelKey = ModelSelection
@@ -38,34 +40,6 @@ export function findModel<T extends ModelSelection & { api?: { id: string } }>(
 
 function modelKey(model: ModelKey) {
   return `${model.providerID}:${model.modelID}`
-}
-
-export function modelOptions(catalog: ProviderListResponse): ModelOption[] {
-  const connected = new Set(catalog.connected)
-  return [...catalog.all.values()]
-    .filter((provider) => connected.has(provider.id))
-    .flatMap((provider) =>
-      Object.values(provider.models)
-        .filter((model) => model.status !== "deprecated")
-        .map(
-          (model) =>
-            ({
-              ...model,
-              name: model.name.replace("(latest)", "").trim(),
-              provider,
-              latest: model.name.includes("(latest)"),
-              providerID: provider.id,
-              modelID: model.id,
-              providerName: provider.name,
-              modelName: model.name.replace("(latest)", "").trim(),
-            }) satisfies ModelOption,
-        ),
-    )
-    .sort((a, b) => {
-      const provider = a.providerName.localeCompare(b.providerName)
-      if (provider !== 0) return provider
-      return a.modelName.localeCompare(b.modelName)
-    })
 }
 
 // One catalog supplies model visibility and recency; source defaults stay local to 7777.

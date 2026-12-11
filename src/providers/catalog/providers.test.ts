@@ -53,12 +53,14 @@ describe("provider catalog loader", () => {
       { location: { directory: "/repo" } },
       { location: { directory: "/repo" } },
     ])
-    expect(result.connected).toEqual(["anthropic"])
     expect(result.default).toEqual({ anthropic: "claude-sonnet" })
-    expect(result.all.get("anthropic")?.models["claude-sonnet"]).toMatchObject({
-      id: "claude-sonnet",
-      api: { id: "claude-sonnet-4" },
-      capabilities: { input: ["text", "image"], tools: true },
-    })
+    expect(result.options).toMatchObject([
+      {
+        id: "claude-sonnet",
+        providerID: "anthropic",
+        api: { id: "claude-sonnet-4" },
+        capabilities: { input: ["text", "image"], tools: true },
+      },
+    ])
   })
 })

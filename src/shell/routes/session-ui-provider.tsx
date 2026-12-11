@@ -5,7 +5,7 @@ import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/c
 import { showToast } from "@opencode/ui/toast"
 import { parsePathLineSuffix } from "@opencode/util/path"
 import { createMemo, Show, splitProps, type Accessor, type ComponentProps } from "solid-js"
-import { readProviderCatalog } from "@/providers/catalog/providers"
+import { readProviderCatalog, timelineProviderCatalog } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { readLocalImage } from "@/runtime/server/image"
 import type { SessionRuntime } from "@/runtime/server/runtime"
@@ -26,10 +26,14 @@ function createSessionTimelineData(
   status: Accessor<SessionStatus>,
 ): Accessor<ComponentProps<typeof DataProvider>["data"]> {
   const session = createMemo(readSession)
-  const provider = createMemo(() => {
+  const catalog = createMemo(() => {
     const selected = session()
-    const catalog = currentRuntime()?.data
-    return selected && catalog && readProviderCatalog(catalog, sessionDirectory(selected))
+    const data = currentRuntime()?.data
+    return selected && data && readProviderCatalog(data, sessionDirectory(selected))
+  })
+  const provider = createMemo(() => {
+    const index = catalog()
+    return index && timelineProviderCatalog(index)
   })
   const sessions = createMemo(() => {
     const selected = session()

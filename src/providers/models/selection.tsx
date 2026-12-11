@@ -7,8 +7,7 @@ import {
 } from "./selection-machine"
 import { DEFAULT_MODEL_CONFIG } from "@/providers/models/default-config"
 import { resolveSelectedModel } from "./configured"
-import { createModelsController, findModel, modelOptions, type ModelKey, type ModelOption } from "./models"
-import type { ProviderListResponse } from "@/runtime/server/types"
+import { createModelsController, findModel, type ModelKey, type ModelOption } from "./models"
 import {
   readModelSelection,
   readSessionModelSelections,
@@ -92,8 +91,11 @@ export function reconcileModelSelection() {
   if (key && state.session?.agent === currentLocalAgent()) dispatch({ type: "reconciled", key, durable: durable() })
 }
 
-export function syncModelSelection(catalog: ProviderListResponse, options?: { preservePreferences?: boolean }) {
-  const available = modelOptions(catalog)
+export function syncModelSelection(
+  catalog: { options: ModelOption[]; default: Readonly<Record<string, string>> },
+  options?: { preservePreferences?: boolean },
+) {
+  const available = catalog.options
   const current = options?.preservePreferences ? findModel(available, state.selectedModel) : undefined
   const selected = resolveSelectedModel(
     available,

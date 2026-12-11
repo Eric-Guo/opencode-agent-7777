@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { createRoot } from "solid-js"
 import { DEFAULT_MODEL_CONFIG } from "./default-config"
-import { createModelsController, modelOptions } from "./models"
+import { createModelsController } from "./models"
 import type { ModelInfo } from "@opencode/client/promise"
-import { normalizeProviderList } from "@/runtime/server/global-sync/utils"
+import { indexProviderCatalog, modelOptions } from "@/providers/catalog/providers"
 
 const key = "opencode.7777.model.config"
 const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
@@ -44,7 +44,7 @@ function model(providerID: string, modelID: string, input: Partial<ModelInfo> = 
 
 function options(models = [model("openai", "one"), model("openai", "two"), model("custom", "one")]) {
   return modelOptions(
-    normalizeProviderList(
+    indexProviderCatalog(
       [
         { id: "openai", name: "OpenAI", activation: "auto", package: "@ai-sdk/openai" },
         { id: "custom", name: "Custom", activation: "auto", package: "@ai-sdk/openai-compatible" },

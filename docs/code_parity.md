@@ -62,10 +62,11 @@ driver owns the active runtime's cache while the preference is enabled. It reque
 Reads have three lines of context and a 15-second deadline. Eviction, disabling the setting and runtime retirement
 cancel pending reads. The gear menu and settings persistence stay local.
 
-Message labels and model-switch notices use the active directory’s cached provider and model lists.
-`providers/catalog/providers.ts` shares the catalog with the picker, including each model’s speed and
-base model. The public timeline renders the localized notice and falls back to the recorded ID while the
-catalog loads or when it has no matching entry.
+`providers/catalog/providers.ts` indexes the public client’s directory-scoped provider and model lists once
+per snapshot. The picker receives its own option values, including costs, capabilities and variants. Main and
+read-only timelines receive a name projection through the public Session UI provider, including models from
+disabled providers. Shared rows render message labels and switch notices and fall back to recorded model IDs
+while an entry is unavailable. Connection eligibility continues to read current provider activation and model availability.
 
 The Timeline menu also persists two independent expansion defaults for shell and edit tool calls. The compact
 adapter passes them to the public `SessionTimeline` props `shellToolDefaultOpen` and `editToolDefaultOpen`.
@@ -433,6 +434,16 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Model catalog projections (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with typecheck
+and the standalone and shared builds. The catalog fixture verified the picker’s Latest badge, the transcript’s
+original model label, and a disabled provider’s historical label. The fixture waits for Escape to return focus
+before opening Recent sessions. Both builds had zero app or desktop source paths in their maps. The three-run
+production benchmarks each made 108 requests across the same 20 endpoints, including seven reads each for
+providers, models and the server default. Median entry, switching and streaming times were 168.4, 82.2 and
+90.9 ms before the refactor and 165.0, 80.6 and 90.3 ms after it. On port 4777, model search and Escape worked
+with the original empty draft, transcript labels and Ready at `1/9`. Evidence is in
+`node_modules/.cache/model-catalog-parity/`.
 
 Composer and picker search fields (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with
 typecheck and the standalone and shared builds. The composer fixtures exercised pointer Clear in command search

@@ -1,14 +1,14 @@
+import type { ModelInfo } from "@opencode/client/promise"
 import { Show, type Component, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import type { Model } from "@/runtime/server/types"
 
 type InputKey = "text" | "image" | "audio" | "video" | "pdf"
 
-type ModelInfo = Pick<Model, "id" | "name" | "limit"> & {
+type TooltipModel = Pick<ModelInfo, "id" | "name" | "limit"> & {
   provider: {
     name: string
   }
-  capabilities?: Pick<Model["capabilities"], "input"> & {
+  capabilities?: Pick<ModelInfo["capabilities"], "input"> & {
     reasoning?: boolean
   }
   modalities?: {
@@ -26,7 +26,7 @@ function ModelTooltipRow(props: { name: JSX.Element; value: JSX.Element }) {
   )
 }
 
-export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?: boolean }> = (props) => {
+export const ModelTooltip: Component<{ model: TooltipModel; latest?: boolean; free?: boolean }> = (props) => {
   const language = useLanguage()
   const inputLabel = (value: string) => {
     if (value === "text") return language.t("model.input.text")

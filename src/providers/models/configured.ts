@@ -1,7 +1,6 @@
-import type { ProviderListResponse } from "@/runtime/server/types"
 import { findModel, type ModelKey } from "./models"
 
-function serverDefault<T extends ModelKey>(options: T[], defaults: ProviderListResponse["default"]) {
+function serverDefault<T extends ModelKey>(options: T[], defaults: Readonly<Record<string, string>>) {
   for (const providerID of new Set(options.map((option) => option.providerID))) {
     const modelID = defaults[providerID]
     if (!modelID) continue
@@ -12,7 +11,7 @@ function serverDefault<T extends ModelKey>(options: T[], defaults: ProviderListR
 
 export function resolveSelectedModel<T extends ModelKey>(
   options: T[],
-  defaults: ProviderListResponse["default"],
+  defaults: Readonly<Record<string, string>>,
   stored: ModelKey | undefined,
   configured: ModelKey | undefined,
 ) {
