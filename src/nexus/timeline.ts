@@ -9,7 +9,7 @@ export function timeline(
   connection?: Connection,
 ): SessionDocument {
   const messages: SessionDocument["messages"] = []
-  const model = { id: connection?.model ?? "", providerID: "nexus" }
+  const model = { id: connection?.model ?? "", providerID: "" }
   const agent = connection?.agent ?? "OpenCode"
   const user = (id: string, text: string, created: number, selected = model) => {
     messages.push({ id, type: "user", text, time: { created }, metadata: { agent, model: selected } })
