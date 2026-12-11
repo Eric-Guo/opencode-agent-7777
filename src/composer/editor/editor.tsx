@@ -10,6 +10,7 @@ import { Button } from "@opencode/ui/button"
 import { Keybind } from "@opencode/ui/keybind"
 import { Menu } from "@opencode/ui/menu"
 import { Tooltip } from "@opencode/ui/tooltip"
+import { useMarkdown } from "@opencode/session-ui/context/markdown"
 import { AttachmentCard } from "@opencode/session-ui/attachment-card"
 import { CommentCard, commentCardTarget, quoteTooltip } from "@opencode/session-ui/comment-card"
 import { typeLabel } from "@opencode/session-ui/message-file"
@@ -24,6 +25,7 @@ import type { ComposerMode } from "../suggestions/machine"
 import { isAttachment, promptText } from "../prompt-parts"
 import {
   editorMatchesPrompt,
+  editorSessionID,
   getCursorPosition,
   isEditorDomBlank,
   isPromptInlineBlank,
@@ -90,6 +92,7 @@ export type ComposerEditorProps = {
 }
 
 export function ComposerEditor(props: ComposerEditorProps) {
+  const markdown = useMarkdown()
   const i18n = useI18n()
   const language = useLanguage()
   const state = props.controller.state
@@ -307,6 +310,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
             style={{
               "unicode-bidi": mode() === "normal" ? "plaintext" : undefined,
               "text-align": "start",
+            }}
+            onContextMenu={(event) => {
+              const menu = markdown?.sessionMenu
+              if (!menu || !(event.target instanceof HTMLElement)) return
+              const sessionID = editorSessionID(event.target)
+              if (!sessionID) return
+              event.preventDefault()
+              menu({ sessionID, x: event.clientX, y: event.clientY })
             }}
             onInput={(event) => {
               const cursor = getCursorPosition(event.currentTarget)

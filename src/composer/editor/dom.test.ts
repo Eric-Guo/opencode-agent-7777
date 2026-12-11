@@ -95,6 +95,22 @@ test.each([
   expect(editorMatchesPrompt(editor, [changed])).toBe(false)
 })
 
+test("same-title session pills retain the selected ID through DOM edits and native cloning", () => {
+  const id = "018f1234-5678-7000-8000-000000000001"
+  const part = { type: "session", id, content: "@Same title", start: 0, end: 11 } as const
+  const editor = document.createElement("div")
+  renderComposerEditor(editor, [part])
+  expect(editorMatchesPrompt(editor, [{ ...part, id: "018f1234-5678-7000-8000-000000000002" }])).toBe(false)
+  const clone = editor.cloneNode(true) as HTMLDivElement
+  clone.prepend("See ")
+  expect(parseComposerEditor(clone)).toEqual([
+    { type: "text", content: "See ", start: 0, end: 4 },
+    { ...part, start: 4, end: 15 },
+  ])
+  clone.querySelector("span")!.removeAttribute("title")
+  expect(parseComposerEditor(clone)).toEqual([{ type: "text", content: "See @Same title", start: 0, end: 15 }])
+})
+
 test("editing a recalled prompt preserves mention metadata and leaves its history snapshot intact", () => {
   const prompt: ComposerPrompt = [
     { type: "text", content: "😀", start: 99, end: 99 },
