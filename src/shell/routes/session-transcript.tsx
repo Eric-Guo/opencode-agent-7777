@@ -1,38 +1,21 @@
 import type { SessionInfo } from "@opencode/client/promise"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  type Accessor,
-} from "solid-js"
+import { createEffect, createMemo, createSignal, Match, Show, Switch, type Accessor } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { isSessionNotFoundError } from "@/runtime/server/errors"
-import { bounded } from "@/runtime/server/operation"
-import { createSessionRuntime, type SessionRuntime } from "@/runtime/server/runtime"
-import { sessionEvents } from "@/runtime/server/sync-session-compact"
+import type { SessionRuntime } from "@/runtime/server/runtime"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { readableError } from "@/shell/errors/readable"
-import { createSessionReferenceLookup, referenceAvailable, referenceRemoved } from "./session-reference-lookup"
+import { createSessionReferenceLookup } from "./session-reference-lookup"
+import {
+  createSessionTranscriptLookup,
+  createSessionTranscriptReader,
+  type SessionTranscriptTarget,
+} from "./session-transcript-model"
 import { RuntimeMessageTimeline } from "./session-ui-provider"
 
-type Lookup = ReturnType<typeof createSessionReferenceLookup>
-type Target = {
-  parent: SessionRuntime
-  sessionID: string
-  kind: "child" | "reference"
-  ancestors: readonly string[]
-  lookup: Lookup
-  signal: AbortSignal
-}
+type Target = SessionTranscriptTarget & { ancestors: readonly string[] }
 
 export function useSessionTranscripts(parent: Accessor<SessionRuntime | undefined>, ancestors: readonly string[] = []) {
   const dialog = useDialog()
@@ -98,46 +81,10 @@ function retryRead(read: () => void) {
 
 function SessionTranscriptDialog(props: Target) {
   const language = useLanguage()
-  const [missing, setMissing] = createSignal(false)
+  const { result, refetch, missing, unavailable } = createSessionTranscriptLookup(props)
   const [title, setTitle] = createSignal<string>()
-  const unavailable = () => {
-    setMissing(true)
-    if (props.kind === "reference") props.lookup.unavailable(props.sessionID)
-  }
   const unavailableText = () =>
     language.t(props.kind === "child" ? "session.child.unavailable" : "session.reference.unavailable")
-  const [lookup, { refetch }] = createResource(async () => {
-    try {
-      const session = await bounded(
-        (signal) => props.parent.api.session.get({ sessionID: props.sessionID }, { signal }),
-        {
-          signal: props.signal,
-        },
-      )
-      if (props.signal.aborted) return {}
-      if (
-        props.kind === "reference"
-          ? referenceAvailable(session, props.sessionID, props.lookup.directory)
-          : session?.id === props.sessionID && session.parentID === props.parent.id
-      )
-        return { session }
-    } catch (error) {
-      if (!isSessionNotFoundError(error, props.sessionID)) return { error: readableError(error) }
-    }
-    if (!props.signal.aborted) unavailable()
-    return {}
-  })
-  // Deletion also wins over an earlier metadata read that is still in flight.
-  onCleanup(
-    sessionEvents.listen((event) => {
-      if (!("sessionID" in event.data) || event.data.sessionID !== props.sessionID) return
-      if (
-        event.type === "session.deleted" ||
-        (props.kind === "reference" && referenceRemoved(event, props.lookup.directory))
-      )
-        unavailable()
-    }),
-  )
   return (
     <Dialog containerClass="!h-[min(80vh,900px)] !w-[min(calc(100vw_-_16px),960px)]">
       <DialogHeader>
@@ -151,13 +98,13 @@ function SessionTranscriptDialog(props: Target) {
           <Match when={missing()}>
             <p role="status">{unavailableText()}</p>
           </Match>
-          <Match when={lookup.loading}>
+          <Match when={result.loading}>
             <p role="status">{language.t("common.loading")}</p>
           </Match>
-          <Match when={lookup()?.error}>
+          <Match when={result()?.error}>
             {(error) => <ErrorBanner error={error()} retry={() => retryRead(refetch)} />}
           </Match>
-          <Match when={lookup()?.session} keyed>
+          <Match when={result()?.session} keyed>
             {(session) => (
               <TranscriptTimeline {...props} session={session} onTitle={setTitle} unavailable={unavailable} />
             )}
@@ -175,51 +122,7 @@ function TranscriptTimeline(
   props: Target & { session: SessionInfo; onTitle: (title?: string) => void; unavailable: () => void },
 ) {
   const language = useLanguage()
-  const [error, setError] = createSignal("")
-  const failed = (cause: unknown) => {
-    if (props.signal.aborted) return
-    if (isSessionNotFoundError(cause, props.sessionID)) props.unavailable()
-    else setError(readableError(cause))
-  }
-  const transcript = createSessionRuntime({
-    client: props.parent.api,
-    session: props.session,
-    error: failed,
-    historyError: (failure) => (failure ? failed(failure.error) : setError("")),
-  })
-  const dispose = () => transcript.dispose()
-  props.signal.addEventListener("abort", dispose, { once: true })
-  onCleanup(() => {
-    props.signal.removeEventListener("abort", dispose)
-    dispose()
-  })
-  const refresh = () => {
-    void transcript.refreshMessages().catch(() => {})
-    void transcript.refreshStatus("preserve")
-  }
-  onCleanup(
-    sessionEvents.listen((event) => {
-      if (!transcript.alive()) return
-      if (event.type === "server.connected") {
-        transcript.shells()?.refresh()
-        transcript.data.session.invalidate(transcript.id)
-        void transcript.data.session.sync(transcript.id).then(() => {
-          if (!transcript.alive()) return
-          if (
-            props.kind === "reference" &&
-            !referenceAvailable(transcript.data.session.get(transcript.id), transcript.id, props.lookup.directory)
-          )
-            return props.unavailable()
-          refresh()
-        }, failed)
-        return
-      }
-      if (event.type.startsWith("shell.") || ("sessionID" in event.data && event.data.sessionID === transcript.id))
-        transcript.apply(event)
-    }),
-  )
-  refresh()
-  const view = createMemo(transcript.view)
+  const { runtime: transcript, view, error, refresh } = createSessionTranscriptReader(props)
   createEffect(() => props.onTitle(view().session?.title))
   const timeline = createCompactTimelineModel({
     sessionID: () => transcript.id,

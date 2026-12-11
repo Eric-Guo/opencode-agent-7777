@@ -3,7 +3,7 @@ import { readRetry } from "@/runtime/server/read-errors"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { ScrollView } from "@opencode/ui/scroll-view"
-import { createMemo, onCleanup, onMount, Show } from "solid-js"
+import { onCleanup, onMount, Show } from "solid-js"
 import { SessionHeader } from "@/session/header/session-header"
 import { useSettings } from "@/settings/model"
 import { ComposerDropzone } from "@/composer/dropzone"
@@ -46,16 +46,10 @@ export function SessionPage() {
     const runtime = currentRuntime()
     if (runtime && !state.recentSessionSwitchingID) pickMessage(runtime, interaction.actions.jumpToMessage)
   }
-  const turnDiff = createMemo(() => {
-    if (!settings.general.showTurnDiffs()) return
-    const runtime = currentRuntime()
-    if (!runtime) return
-    return createTurnDiffSource({
-      sessionID: runtime.id,
-      diff: runtime.api.session.diff,
-      signal: runtime.signal,
-      messages: timeline.visibleMessages,
-    })
+  const turnDiff = createTurnDiffSource({
+    runtime: currentRuntime,
+    enabled: settings.general.showTurnDiffs,
+    messages: timeline.visibleMessages,
   })
 
   const toggleReasoningSummaries = () => {

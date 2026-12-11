@@ -19,20 +19,33 @@ function closingMarkers(messages: SessionMessageInfo[]) {
   return markers
 }
 
-export function createTurnDiffSource(input: {
-  sessionID: string
-  diff: OpenCodeClient["session"]["diff"]
+type TurnDiffOwner = {
+  id: string
+  api: { session: Pick<OpenCodeClient["session"], "diff"> }
   signal: AbortSignal
+}
+
+export function createTurnDiffSource(input: {
+  runtime: Accessor<TurnDiffOwner | undefined>
+  enabled: Accessor<boolean>
   messages: Accessor<SessionMessageInfo[]>
-}): TurnDiffSource {
+}): Accessor<TurnDiffSource | undefined> {
+  return createMemo(() => {
+    if (!input.enabled()) return
+    const runtime = input.runtime()
+    if (runtime) return createTurnDiffCache(runtime, input.messages)
+  })
+}
+
+function createTurnDiffCache(runtime: TurnDiffOwner, messages: Accessor<SessionMessageInfo[]>): TurnDiffSource {
   // Rewinding through a steer can retain the opening prompt while replacing its
   // ending. Give the new ending its own request and retire the old patch.
-  const markers = createMemo(() => closingMarkers(input.messages()))
+  const markers = createMemo(() => closingMarkers(messages()))
   const entries = mapArray(
     () => [...new Set(markers().values())],
     (end) => {
       const owner = new AbortController()
-      const signal = AbortSignal.any([input.signal, owner.signal])
+      const signal = AbortSignal.any([runtime.signal, owner.signal])
       onCleanup(() => owner.abort())
       const [state, setState] = createSignal<TurnDiffEntry>()
       function load(from: string) {
@@ -40,7 +53,7 @@ export function createTurnDiffSource(input: {
         const next = transitionTurnDiff(previous, { type: "load" })
         if (signal.aborted || next === previous) return
         setState(next)
-        void bounded((signal) => input.diff({ sessionID: input.sessionID, from, context: 3 }, { signal }), {
+        void bounded((signal) => runtime.api.session.diff({ sessionID: runtime.id, from, context: 3 }, { signal }), {
           signal,
           timeoutMs: TURN_DIFF_TIMEOUT_MS,
         }).then(
@@ -54,7 +67,7 @@ export function createTurnDiffSource(input: {
   const byID = createMemo(() => new Map(entries()))
   const entry = (turn: TurnDiffInput) => {
     const end = markers().get(turn.from)
-    return end && turn.sessionID === input.sessionID ? byID().get(end) : undefined
+    return end && turn.sessionID === runtime.id ? byID().get(end) : undefined
   }
   return {
     state: (turn) => entry(turn)?.state() ?? LOADING_TURN_DIFF,

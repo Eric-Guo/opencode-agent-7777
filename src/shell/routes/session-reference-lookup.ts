@@ -6,11 +6,7 @@ import type { SessionRuntime } from "@/runtime/server/runtime"
 import { state } from "@/runtime/server/session-store-compact"
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { sessionLabel } from "@/session/title"
-
-type Entry =
-  | { status: "loading"; rename?: string }
-  | { status: "ready"; title?: string; parentID?: string }
-  | { status: "unavailable" }
+import { transitionSessionReferenceLookup, type SessionReferenceLookupState } from "./session-reference-lookup-machine"
 
 export function referenceAvailable(session: SessionInfo | undefined, id: string, directory: string) {
   return (
@@ -30,42 +26,26 @@ export function referenceRemoved(event: OpenCodeEvent, directory: string) {
 export function createSessionReferenceLookup(runtime: SessionRuntime, directory: string) {
   const owner = new AbortController()
   const signal = AbortSignal.any([runtime.signal, owner.signal])
-  const entries = new Map<string, Signal<Entry>>()
+  const entries = new Map<string, Signal<SessionReferenceLookupState>>()
+  const dispatch = (id: string, event: Parameters<typeof transitionSessionReferenceLookup>[1]) =>
+    entries.get(id)?.[1]((current) => transitionSessionReferenceLookup(current, event))
   onCleanup(() => owner.abort())
   onCleanup(
     sessionEvents.listen((event) => {
       if (!("sessionID" in event.data)) return
       const id = event.data.sessionID
-      const entry = entries.get(id)
-      if (!entry) return
-      const [, setEntry] = entry
-      if (referenceRemoved(event, directory)) setEntry({ status: "unavailable" })
-      if (event.type === "session.renamed") {
-        setEntry((current) => {
-          if (current.status === "loading") return { ...current, rename: event.data.title }
-          if (current.status === "ready" && current.title !== event.data.title)
-            return { ...current, title: event.data.title }
-          return current
-        })
-      }
+      if (referenceRemoved(event, directory)) dispatch(id, { type: "unavailable" })
+      if (event.type === "session.renamed") dispatch(id, { type: "renamed", title: event.data.title })
     }),
   )
 
   function read(id: string) {
-    const entry = createSignal<Entry>({ status: "loading" })
+    const entry = createSignal<SessionReferenceLookupState>({ status: "loading" })
     entries.set(id, entry)
-    const [, setEntry] = entry
     const settle = (session?: SessionInfo) => {
       if (signal.aborted) return
-      setEntry((current) => {
-        if (current.status !== "loading") return current
-        if (!session || !referenceAvailable(session, id, directory)) return { status: "unavailable" }
-        return {
-          status: "ready",
-          title: current.rename ?? session.title,
-          parentID: session.parentID,
-        }
-      })
+      if (session && referenceAvailable(session, id, directory)) dispatch(id, { type: "resolved", session })
+      else dispatch(id, { type: "unavailable" })
     }
     const known = runtime.data.session.get(id) ?? state.recentSessions.find((session) => session.id === id)
     if (known) settle(known)
@@ -86,7 +66,7 @@ export function createSessionReferenceLookup(runtime: SessionRuntime, directory:
       return current.status === "ready" ? sessionLabel(current) : undefined
     },
     unavailable(id: string) {
-      entries.get(id)?.[1]({ status: "unavailable" })
+      dispatch(id, { type: "unavailable" })
     },
   }
 }

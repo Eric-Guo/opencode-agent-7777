@@ -11,10 +11,10 @@ import type {
 import { createComputed, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js"
 import { bounded } from "./operation"
 import { createRefreshState, transitionRefresh, refreshLoading, type RefreshEvent } from "./refresh-machine"
-import { FETCH_MESSAGE_LIMIT, HISTORY_DIALOG_LIMIT } from "@/constants/session"
-import { projectTimelineHistory } from "@/session/timeline/controller-projection"
+import { FETCH_MESSAGE_LIMIT } from "@/constants/session"
 import { createRequestAncestry } from "@/session/requests/request-ancestry"
 import { createSessionData, type SessionDataView } from "./data"
+import { createSessionHistory } from "./global-sync/session-history"
 
 export type SessionView = SessionDataView & { messagesLoading: boolean }
 
@@ -73,11 +73,7 @@ export function createSessionRuntime(input: {
       error: input.error,
     })
     const data = sessionData.data
-    const needsOlderDialogs = () => {
-      if (!data.session.message.more(id)) return false
-      const revertMessageID = data.session.get(id)?.revert?.messageID
-      return projectTimelineHistory(sessionData.messages(), revertMessageID).dialogCount < HISTORY_DIALOG_LIMIT
-    }
+    const history = createSessionHistory(id, sessionData)
     const view = (): SessionView => ({ ...sessionData.view(), messagesLoading: loading() })
     const publish = () => {
       const value = view()
@@ -96,20 +92,7 @@ export function createSessionRuntime(input: {
       if (next.status === "loading" && (previous.status !== "loading" || previous.attempt !== next.attempt)) {
         input.historyError?.()
         data.session.pending.invalidate(id)
-        void bounded(
-          async (signal) => {
-            const started = sessionData.revision()
-            const pages = AbortSignal.any([signal, sessionData.historyPageSignal()])
-            await Promise.all([data.session.pending.sync(id), data.session.message.sync(id)])
-            signal.throwIfAborted()
-            sessionData.acknowledgePending(started)
-            while (!pages.aborted && needsOlderDialogs()) {
-              await data.session.message.loadMore(id, { signal: pages })
-              signal.throwIfAborted()
-            }
-          },
-          { signal: abort.signal },
-        ).then(
+        void bounded(history.read, { signal: abort.signal }).then(
           () => dispatch({ type: "succeeded", attempt: next.attempt }),
           (error) => dispatch({ type: "failed", attempt: next.attempt, error }),
         )
@@ -166,8 +149,8 @@ export function createSessionRuntime(input: {
       schedule,
       apply(event) {
         if (!sessionData.mutations.apply(event)) return false
-        if (event.type === "session.revert.staged" && !loading() && needsOlderDialogs()) schedule()
-        if (event.type === "session.revert.committed" && (loading() || needsOlderDialogs())) scheduleHydration()
+        if (event.type === "session.revert.staged" && !loading() && history.needsOlderDialogs()) schedule()
+        if (event.type === "session.revert.committed" && (loading() || history.needsOlderDialogs())) scheduleHydration()
         return true
       },
     }

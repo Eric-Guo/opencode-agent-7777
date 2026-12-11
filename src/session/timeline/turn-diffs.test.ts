@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from "bun:test"
-import type { FileDiffInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { FileDiffInfo, OpenCodeClient, SessionMessageInfo } from "@opencode/client/promise"
 import { createRoot, createSignal } from "solid-js"
 import { browserSuite } from "@/runtime/server/runtime.test-fixture"
 import { createTurnDiffSource } from "./turn-diffs"
@@ -18,22 +18,24 @@ browserSuite(import.meta.path, () => {
 
   function fixture() {
     const [messages, setMessages] = createSignal([user("first"), user("steer"), idle("done")])
+    const [enabled, setEnabled] = createSignal(true)
     const activation = new AbortController()
     const reads: { signal: AbortSignal; resolve: (value: FileDiffInfo[]) => void }[] = []
+    const diff: OpenCodeClient["session"]["diff"] = (_, options) => {
+      const read = Promise.withResolvers<FileDiffInfo[]>()
+      reads.push({ signal: options!.signal!, resolve: read.resolve })
+      return read.promise
+    }
+    const runtime = {
+      id: turn.sessionID,
+      signal: activation.signal,
+      api: { session: { diff } },
+    }
     const source = createRoot((dispose) => {
       disposers.push(dispose)
-      return createTurnDiffSource({
-        sessionID: turn.sessionID,
-        messages,
-        signal: activation.signal,
-        diff: (_, options) => {
-          const read = Promise.withResolvers<FileDiffInfo[]>()
-          reads.push({ signal: options!.signal!, resolve: read.resolve })
-          return read.promise
-        },
-      })
+      return createTurnDiffSource({ runtime: () => runtime, enabled, messages })
     })
-    return { ...source, setMessages, activation, reads }
+    return { ...source()!, source, setEnabled, setMessages, activation, reads }
   }
 
   test("shares a steered turn's read and retires it when a new ending uses the same opener", async () => {
@@ -92,5 +94,23 @@ browserSuite(import.meta.path, () => {
     source.reads[1].resolve([patch("restored")])
     await Bun.sleep(0)
     expect(source.state(turn)).toEqual({ status: "ready", diffs: [patch("restored")] })
+  })
+
+  test("disabling changed files cancels its read and enabling creates a fresh cache", async () => {
+    const { load, reads, setEnabled, source: currentSource } = fixture()
+    load(turn)
+    setEnabled(false)
+    expect(currentSource()).toBeUndefined()
+    expect(reads[0].signal.aborted).toBe(true)
+
+    setEnabled(true)
+    const source = currentSource()!
+    source.load(turn)
+    reads[0].resolve([patch("retired")])
+    await Bun.sleep(0)
+    expect(source.state(turn)).toEqual({ status: "loading" })
+    reads[1].resolve([patch("current")])
+    await Bun.sleep(0)
+    expect(source.state(turn)).toEqual({ status: "ready", diffs: [patch("current")] })
   })
 })

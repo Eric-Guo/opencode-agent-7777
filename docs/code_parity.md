@@ -57,9 +57,10 @@ cleanup with JSON export and base64 URL parsing with draft persistence.
 The compact timeline shows **Changed files** by default through the public `SessionTimeline` and `TurnDiffSource`
 APIs. A saved preference takes precedence. Shared rows own the file list, counts, patch disclosure and Retry.
 Local `session/timeline/turn-diff-machine.ts` owns load, completion and retry decisions. Its `turn-diffs.ts`
-driver requests a finished turn through `session.diff` and caches it by its closing idle marker within
-the nine-dialog window. Steered prompts share a read. Reads have three lines of context
-and a 15-second deadline. The gear menu and settings persistence stay local.
+driver owns the active runtime's cache while the preference is enabled. It requests a finished turn through
+`session.diff` and caches it by its closing idle marker within the nine-dialog window. Steered prompts share a read.
+Reads have three lines of context and a 15-second deadline. Eviction, disabling the setting and runtime retirement
+cancel pending reads. The gear menu and settings persistence stay local.
 
 Message labels and model-switch notices use the active directory’s cached provider and model lists.
 `providers/catalog/providers.ts` shares the catalog with the picker, including each model’s speed and
@@ -87,9 +88,10 @@ reader input and uses consecutive viewport measurements to preserve a pause or r
 The local interaction adapter handles DOM events and uses the same ten-pixel boundary for **Jump to latest**.
 The public `createAutoScroll` hook owns the pause state and pins on content and viewport resize.
 The local `session/timeline/controller-projection.ts` follows the main app's projection boundary. The timeline
-and loader use the same revert filter and nine-dialog count. The runtime pages through the public client until the
-visible window is full or the cursor stops advancing, and retains staged rows for Redo. A server revert can
-schedule a refill through the existing refresh lifecycle. A commit invalidates any in-flight message page and
+and compact `runtime/server/global-sync/session-history.ts` driver use the same revert filter and nine-dialog count.
+The driver reads the first page and inbox in parallel, acknowledges receipts and pages through the public client until
+the visible window is full or the cursor stops advancing. The cache retains staged rows for Redo. A server revert
+can schedule a refill through the runtime's refresh lifecycle. A commit invalidates any in-flight message page and
 restarts the read from the latest messages.
 The README documents the local runtime/cache, desktop schemas, request widgets, context details and dialog lifecycle.
 `QuestionPrompt` and `PermissionPrompt` stay package-local; only their shell and styles come from `session-ui`.
@@ -253,12 +255,15 @@ own manager before returning focus to the composer.
 The public timeline’s `onNavigateToSession` callback opens a subagent task or completion notice in
 `shell/routes/session-transcript.tsx`. The viewer verifies the immediate parent. The shared Markdown provider's
 `sessionTitle` and `openSession` callbacks use the same viewer for references in prompts and answers.
-`shell/routes/session-reference-lookup.ts` resolves unknown titles on first mention. Opening a reference
-rechecks its ID, archive state and directory before reading messages. Copy and follow-up quotes keep the source token.
+`shell/routes/session-reference-lookup.ts` resolves unknown titles on first mention. Its local
+`session-reference-lookup-machine.ts` follows the main app's title lookup boundary and retains rename and removal
+events that overtake a metadata read. Opening a reference rechecks its ID, archive state and directory before
+reading messages. Copy and follow-up quotes keep the source token.
 The recent-session picker accepts raw IDs and prefixed references through `@opencode/util/session-mention`.
 
 Each open transcript uses the compact runtime’s latest nine dialogs and receives events from the existing stream.
-Closing a nested transcript returns focus to its opener. Read failures and deletion appear inside the viewer.
+The compact `shell/routes/session-transcript-model.ts` owns metadata validation, reads, reconnect and disposal.
+The dialog presents read failures and deletion and returns focus to the opener on close.
 `shell/routes/session-ui-provider.tsx` now wires the main timeline and read-only transcripts through the same
 public data and Markdown providers. Each view supplies its own session document and navigation callbacks.
 The shared compact wiring applies reasoning and tool expansion preferences and binds shell reads to the displayed runtime.
@@ -425,6 +430,15 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Session-read boundaries (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with typecheck and
+the standalone and shared builds. Focused tests covered a rename during title lookup and cancellation when
+Changed files was disabled. The production fixture verified nine-dialog hydration, Undo and Redo, and Retry
+after stalled history and review reads. Both versions made 139 requests with matching counts across 22 endpoints.
+Three-run medians for entry, switching and streaming went from 150.6, 72.6 and 85.1 ms to 162.7, 77.9 and 86.6 ms
+in the follow-up run after the component suite. Source maps contained zero app or desktop paths. On port 4777,
+Escape from Jump to message and Review returned focus to their openers with the same session and draft at `1/9`.
+Logs and benchmark results are in `node_modules/.cache/session-read-parity/`.
 
 Jump and Fork dialog boundaries (2026-12-11). All 789 Bun tests, 168 browser tests, typecheck and both builds
 passed. The browser fixture checked fork creation from an attachment-only prompt and closure when the active

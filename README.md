@@ -228,7 +228,10 @@ The compact app opens subagent tasks and session references in a read-only dialo
 direct child. Text references use the public Markdown provider’s `sessionTitle` and `openSession` callbacks and require
 an unarchived session in the same directory. Each open transcript owns its history and listens to the existing event stream.
 `shell/routes/session-reference-lookup.ts` resolves titles for IDs encountered in messages, including sessions beyond
-the latest Recent sessions page. Copy and Quote in follow-up preserve the original reference token.
+the latest Recent sessions page. Its `session-reference-lookup-machine.ts` owns title transitions so a rename can
+take precedence over a pending response and a removed reference stays unavailable. The compact
+`shell/routes/session-transcript-model.ts` owns target validation, transcript reads, reconnect and disposal.
+The dialog keeps presentation and focus handling. Copy and Quote in follow-up preserve the original reference token.
 `shell/routes/session-ui-provider.tsx` connects both the main timeline and the read-only transcripts to the
 public session data and Markdown providers. One adapter supplies shell callbacks, reference navigation and
 timeline preferences. Each view supplies the public session document for its own history, and the main timeline
@@ -378,6 +381,7 @@ entry displays the recorded model ID. `providers/catalog/providers.ts` reads the
 by the picker, and the public `@opencode/session-ui` rows format the labels.
 
 The optional rows use the public `SessionTimeline` and `TurnDiffSource` from `@opencode/session-ui`.
+The compact source owns the cache for the active runtime while the preference is enabled.
 The local `session/timeline/turn-diff-machine.ts` decides when a changed-files row can load or retry.
 `session/timeline/turn-diffs.ts` owns the requests and their cancellation. The compact cache lives
 with the visible nine-dialog window. Prompts steered into the same turn share the diff identified by its closing
@@ -506,10 +510,10 @@ discards late replies, and transport failures keep their original error. Drafts 
 compact view.
 
 `runtime/server/runtime.ts` and `runtime/server/data.ts` follow the main app's separate orchestration and data-adapter
-boundaries. The runtime owns the activation's disposable Solid root, cancellation, publication, refresh scheduling
-and nine-dialog hydration. The loader and timeline share the local `session/timeline/controller-projection.ts`
-selector, following the main app's projection boundary. Hydration starts at 36 records and pages until nine visible
-user or shell dialogs or no cursor can advance. The loader checks the current revert boundary after each page.
+boundaries. The runtime owns the activation's disposable Solid root, cancellation, publication and refresh scheduling.
+The compact `runtime/server/global-sync/session-history.ts` driver reads the inbox and first history page in parallel.
+It shares `session/timeline/controller-projection.ts` with the timeline and checks the current revert boundary
+after each page. Hydration starts at 36 records and pages until nine visible user or shell dialogs or the end of the cursor.
 The cache excludes queued prompts and retains staged messages for Redo. A server revert that leaves the window
 short can schedule another refresh through the same runtime. If a server commit overtakes a read, the cache
 discards the stale page and the runtime starts again at the latest messages. The data adapter creates one
