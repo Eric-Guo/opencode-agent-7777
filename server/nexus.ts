@@ -3,15 +3,8 @@ import { nexusService, type ServiceConnection } from "./native"
 import { APIError, Client, type Conversation, type Input, type ResolveTask, type TaskDetail } from "@cybros/agent"
 import { RealtimeClient } from "@cybros/agent/realtime"
 import { Schema } from "effect"
-import {
-  HISTORY_PAGE_SIZE,
-  loadTurns,
-  type Connection,
-  type ConversationOptions,
-  type Decision,
-  type Resolution,
-  type Snapshot,
-} from "../src/nexus/chat"
+import type { Connection, ConversationOptions, Decision, Resolution, Snapshot } from "../src/nexus/chat"
+import { HISTORY_PAGE_SIZE, loadTurns } from "../src/nexus/session-history"
 
 export class BridgeError extends Error {
   constructor(
