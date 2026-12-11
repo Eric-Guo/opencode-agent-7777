@@ -129,9 +129,9 @@ export function createNavigation(chat: ChatController) {
     },
     settingsOpener: () => settingsOpener,
     reconnect,
-    async open(workspace: string, conversation = "") {
+    async open(workspace: string, conversation = "", { keepPage = false } = {}) {
       const revision = ++owner.revision
-      set({ applying: true, page: "", item: "" })
+      set(keepPage ? { applying: true } : { applying: true, page: "", item: "" })
       await chat.connect(workspace, conversation)
 
       if (revision === owner.revision) set("applying", false)

@@ -1,5 +1,6 @@
 import { For, Show, Switch, Match, createEffect, onCleanup, on, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
+import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import type { WorkspaceSummary } from "@cybros/agent"
@@ -50,6 +51,7 @@ export function Management(props: {
 
   const [s, set] = createStore({
     workspaces: [] as WorkspaceSummary[],
+    defaultWorkspace: undefined as string | undefined,
     name: "",
     key: crypto.randomUUID(),
     terminal: null as { run: string; task: string } | null,
@@ -64,17 +66,19 @@ export function Management(props: {
   })
   const refresh = async () => {
     const scope = client.scope()
-    const workspaces = await client.command<{ items: WorkspaceSummary[] }>({ action: "workspace.list" })
+    const workspaces = await client.command<{ items: WorkspaceSummary[]; selected?: string }>({
+      action: "workspace.list",
+    })
 
     if (scope !== client.scope()) return
-    set("workspaces", workspaces.items ?? [])
+    set({ workspaces: workspaces.items ?? [], defaultWorkspace: workspaces.selected })
     await host.refresh()
   }
 
   createEffect(
     on(client.scope, (scope) => {
       host.close()
-      set({ terminal: null, workspaces: [] })
+      set({ terminal: null, workspaces: [], defaultWorkspace: undefined })
 
       if (scope) void client.perform(refresh)
     }),
@@ -83,6 +87,21 @@ export function Management(props: {
 
   const open = (workspace: string, conversation: string) => {
     void props.navigation.open(workspace, conversation)
+  }
+
+  const saveDefaultWorkspace = async (workspace: string) => {
+    const scope = client.scope()
+    await client.command({ action: "workspace.use", workspace })
+    if (client.scope() !== scope) return false
+    set("defaultWorkspace", workspace)
+
+    if (workspace !== client.workspace()) {
+      await props.navigation.open(workspace, "", { keepPage: true })
+      if (workspace !== client.workspace()) throw new Error("Default workspace saved. Could not open it.")
+    }
+
+    client.notice("Default workspace saved.")
+    return true
   }
 
   const tools = createDockTools(client, dock, open)
@@ -212,7 +231,7 @@ export function Management(props: {
                   </SettingsGeneral>
                 </Match>
                 <Match when={props.navigation.page() === "Settings"}>
-                  <Settings client={client} host={host} />
+                  <Settings client={client} host={host} saveDefaultWorkspace={saveDefaultWorkspace} />
                 </Match>
                 <Match when={props.navigation.page() === "Bots"}>
                   <Bots
@@ -288,14 +307,24 @@ export function Management(props: {
                   <section>
                     <SettingsPanelHeader
                       title="Workspaces"
-                      description="The default applies to new conversations. Existing conversations retain their workspace."
+                      description="The default becomes current. Existing conversations keep their workspace."
                     />
                     <SettingsList variant="catalog">
                       <For each={s.workspaces}>
                         {(row) => (
                           <SettingsRow
                             icon={<Icon name="outline-worktree" />}
-                            title={row.name}
+                            title={
+                              <div class="nexus-settings-row-heading">
+                                <span>{row.name}</span>
+                                <Show when={row.public_id === client.workspace()}>
+                                  <Badge>Current workspace</Badge>
+                                </Show>
+                                <Show when={row.public_id === s.defaultWorkspace}>
+                                  <Badge variant="subtle">Default workspace</Badge>
+                                </Show>
+                              </div>
+                            }
                             description={row.dedicated ? "Dedicated to this agent" : "Shared workspace"}
                           >
                             <div class="nexus-actions">
@@ -309,13 +338,8 @@ export function Management(props: {
                               </Button>
                               <Button
                                 variant="ghost-muted"
-                                disabled={client.state.busy}
-                                onClick={() =>
-                                  void client.perform(async () => {
-                                    await client.command({ action: "workspace.use", workspace: row.public_id })
-                                    client.notice("Default workspace saved.")
-                                  })
-                                }
+                                disabled={client.state.busy || props.chat.s.connecting || props.chat.s.sending}
+                                onClick={() => void client.perform(() => saveDefaultWorkspace(row.public_id))}
                               >
                                 Use as default
                               </Button>
