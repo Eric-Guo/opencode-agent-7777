@@ -136,9 +136,14 @@ export function ChatTranscript(p: {
               </Show>
               <For each={references()}>
                 {(id) => (
-                  <Show when={lookup()?.(id)}>
+                  <Show when={lookup()?.title(id)}>
                     {(title) => (
-                      <TranscriptButton chat={c} id={id} ancestors={p.ancestors}>
+                      <TranscriptButton
+                        chat={c}
+                        id={id}
+                        ancestors={p.ancestors}
+                        onUnavailable={() => lookup()?.unavailable(id)}
+                      >
                         @{title()}
                       </TranscriptButton>
                     )}

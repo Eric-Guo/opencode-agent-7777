@@ -35,7 +35,8 @@ import {
 } from "./nexus"
 import { openReply, sealReply } from "./reply"
 import { approvalChoices, defaultInputPolicy, readModes, updateModes } from "./input-policy"
-import { HISTORY_PAGE_SIZE, projectFrame, type Choices, type Resolution } from "../src/nexus/chat"
+import { projectFrame, type Choices, type Resolution } from "../src/nexus/chat"
+import { HISTORY_PAGE_SIZE } from "../src/nexus/session-history"
 
 const root = "/api/7777"
 function loopback(address = "") {

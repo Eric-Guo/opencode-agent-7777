@@ -1,6 +1,7 @@
 import { showToast, toaster, type ToastOptions } from "@opencode/ui/toast"
 import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js"
 import type { ConversationTarget } from "@/nexus/chat"
+import { publishConversationMetadata } from "@/nexus/conversation-metadata"
 import { request, type ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { bounded } from "@/runtime/server/operation"
@@ -94,6 +95,7 @@ export function createSessionTitleRegenerator(chat: ChatController) {
         { signal: run.controller.signal, timeoutMs: 70_000 },
       )
       if (!publishable()) return
+      if (result.changed) publishConversationMetadata({ ...target, type: "renamed", title: result.title })
       setSaved((revision) => revision + 1)
       if (target.id === chat.s.id) {
         await chat.refresh()

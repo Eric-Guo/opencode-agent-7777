@@ -1,55 +1,35 @@
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { createEffect, createMemo, Match, Show, Switch, type JSX } from "solid-js"
+import { Match, Show, Switch, type JSX } from "solid-js"
 import { ModuleContext } from "@/management/context"
-import { createChatController, type ChatController } from "@/nexus/controller"
-import { timeline } from "@/nexus/timeline"
+import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { NexusMessageTimeline } from "./session-ui-provider"
+import { createSessionTranscriptModel, sessionTranscriptTarget } from "./session-transcript-model"
 
 export function TranscriptButton(props: {
   chat: ChatController
   id: string
   child?: boolean
   ancestors?: readonly string[]
+  onUnavailable?: VoidFunction
   children?: JSX.Element
 }) {
   const dialog = useDialog()
   const language = useLanguage()
   function open() {
-    const parent = props.chat
-    const connection = parent.s.connection
-    const targetID = props.id
-    const parentID = parent.s.id
-    const signal = parent.selectionSignal()
-    if (
-      !connection ||
-      !parentID ||
-      !targetID ||
-      parentID === targetID ||
-      props.ancestors?.includes(targetID) ||
-      parent.s.accessDenied ||
-      signal.aborted ||
-      dialog.closing
-    )
-      return
-    const viewer = createChatController()
+    const target = sessionTranscriptTarget(props.chat, props.id, props.child, props.ancestors)
+    if (!target || dialog.closing) return
     void openScopedDialog(dialog, {
-      signal,
+      signal: target.signal,
       mode: "push",
       render: ({ close }) => {
-        viewer.observeTranscript(connection, targetID, props.child ? parentID : undefined)
-        createEffect(() => {
-          if (parent.s.accessDenied) close()
-        })
-        return (
-          <SessionTranscript chat={viewer} child={props.child} ancestors={[...(props.ancestors ?? []), parentID]} />
-        )
+        const model = createSessionTranscriptModel(target, close, props.onUnavailable)
+        return <SessionTranscript model={model} child={props.child} ancestors={target.ancestors} />
       },
-      onClose: viewer.close,
     })
   }
   return (
@@ -59,11 +39,14 @@ export function TranscriptButton(props: {
   )
 }
 
-function SessionTranscript(props: { chat: ChatController; child?: boolean; ancestors: string[] }) {
-  const chat = props.chat
+function SessionTranscript(props: {
+  model: ReturnType<typeof createSessionTranscriptModel>
+  child?: boolean
+  ancestors: string[]
+}) {
+  const { chat, document } = props.model
   const s = chat.s
   const language = useLanguage()
-  const doc = createMemo(() => timeline(s.id, s.snapshot, s.live, s.connection))
   return (
     <Dialog containerClass="!h-[min(80vh,900px)] !w-[min(calc(100vw_-_16px),960px)]">
       <DialogHeader>
@@ -84,9 +67,9 @@ function SessionTranscript(props: { chat: ChatController; child?: boolean; ances
             <p role="status">{language.t("common.loading")}</p>
           </Match>
           <Match when={true}>
-            <Show when={doc().messages.length} fallback={<p role="status">{language.t("context.noMessages")}</p>}>
+            <Show when={document().messages.length} fallback={<p role="status">{language.t("context.noMessages")}</p>}>
               <ModuleContext.Provider value={undefined}>
-                <NexusMessageTimeline chat={chat} document={doc()} ancestors={props.ancestors} />
+                <NexusMessageTimeline chat={chat} document={document()} ancestors={props.ancestors} />
               </ModuleContext.Provider>
             </Show>
           </Match>

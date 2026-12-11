@@ -134,8 +134,11 @@ consent and provider-selection forms on `main` use a separate OpenCode API.
 
 Nexus conversation references use public UUIDs. A bare UUID or `@session:<uuid>` in a prompt or answer
 can open a read-only transcript from the title button beside that turn. The original message keeps its text
-for copying and quoting. The viewer resolves titles through the workspace-scoped bridge and loads turns on open.
-Activity also opens linked peer transcripts and enforces the parent relationship for subagent transcripts.
+for copying and quoting. `src/shell/routes/session-reference-lookup.ts` resolves titles through the workspace-scoped
+bridge. Its lookup state keeps confirmed local renames, archives, and deletions that overtake an options read.
+`src/shell/routes/session-transcript-model.ts` owns the read-only viewer and retires it when its parent selection ends.
+The bridge checks workspace access and, for a subagent transcript, verifies the immediate parent.
+Activity also opens linked peer transcripts.
 The conversation and its read-only transcripts share the data and Markdown providers in
 `src/shell/routes/session-ui-provider.tsx`. Each viewer uses its own Nexus controller, and each turn
 resolves images against its recorded answer variant.
@@ -166,10 +169,16 @@ the two sibling renderers, it applies those exclusions to both entries.
 
 `src/nexus/controller.ts` bounds JSON reads through the scoped Nexus bridge, including response decoding.
 Conversation changes cancel pending snapshot, mode and history reads. A Nexus `turn_deleted` event cancels
-outstanding snapshot and older-page reads. The next snapshot uses the bridge’s latest-nine dialog window.
-The workspace model catalog stays available across conversation switches. Recorded changes in
-`src/nexus/output-files.tsx` have a 15-second inline deadline and a 30-second deadline when opened manually.
-Retry reads the same answer variant.
+outstanding snapshot and older-page reads. `src/nexus/session-history.ts` owns SDK turn pagination and applies the
+latest-nine dialog limit to snapshots. Nexus hydrates pending inputs alongside the initial turn history and stops
+paging once the window is full or the before-position cursor stops advancing. The workspace model catalog stays
+available across conversation switches. Recorded changes in `src/nexus/output-files.tsx` have a 15-second inline
+deadline and a 30-second deadline when opened manually. Closing or replacing the review cancels its read. Retry
+reads the same answer variant.
+
+`src/composer/editor/suggestion-popover.tsx` renders inline suggestions, command search, and the prompt-history
+preview. Command search, prompt history, and Recent sessions use `src/shell/commands/picker-search-field.tsx`
+to clear the query and return focus to the field. The Nexus model catalog uses the native selector in Run settings.
 
 Select assistant text and choose **Quote in follow-up**, or press Tab and Enter to add the selection.
 The action follows the selection back into view after scrolling. Escape dismisses it until the selection changes.

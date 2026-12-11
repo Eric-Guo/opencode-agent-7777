@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Turn } from "@cybros/agent"
-import { latestDialogs, loadTurns, projectTurn, updateLive, type Frame, type Snapshot } from "./chat"
+import { projectTurn, updateLive, type Frame, type Snapshot } from "./chat"
+import { latestDialogs, loadTurns } from "./session-history"
 import { timeline } from "./timeline"
 
 function reply(n: number, origin: string | null = null): Turn {
