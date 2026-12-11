@@ -2,6 +2,8 @@ import { For, Show, onMount, onCleanup } from "solid-js"
 import { Schema } from "effect"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Badge } from "@opencode/ui/badge"
+import { Icon } from "@opencode/ui/icon"
 import type { Terminal } from "@xterm/xterm"
 import type { TaskDetail } from "@cybros/agent"
 import type { ManagementClient } from "./client"
@@ -11,7 +13,8 @@ import { terminalConnection } from "./terminal-connection"
 import { terminalProgramStatus, type ProgramStatus } from "./terminal-program-status"
 import { terminalEnded } from "./terminal-stream"
 import { storageGet, storageSet, storageRemove } from "../runtime/persistence/storage"
-import { SettingsPanelHeader } from "@/settings/section"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { SettingsRow } from "@/settings/row"
 import "@xterm/xterm/css/xterm.css"
 
 type Target = { run: string; task: string }
@@ -90,8 +93,12 @@ export function Terminals(props: { client: ManagementClient; target?: Target; on
       <SettingsPanelHeader
         title="Terminals"
         description="A terminal runs on its selected runner. Closing this page detaches the viewer; Stop ends the shell."
-      />
-      <div class="nexus-card">
+      >
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(() => refresh())}>
+          Refresh
+        </Button>
+      </SettingsPanelHeader>
+      <SettingsSection title="Start a terminal">
         <FieldRow label="Runner">
           <select
             disabled={!!s.intent || !s.runners.length}
@@ -116,25 +123,38 @@ export function Terminals(props: { client: ManagementClient; target?: Target; on
           </select>
         </FieldRow>
         <div class="nexus-actions">
-          <Button disabled={c.state.busy || (!s.intent && !s.runners.length)} onClick={() => void c.perform(create)}>
+          <Button
+            icon="plus"
+            disabled={c.state.busy || (!s.intent && !s.runners.length)}
+            onClick={() => void c.perform(create)}
+          >
             {s.intent ? "Retry terminal creation" : "New terminal"}
           </Button>
-          <Button onClick={() => void c.perform(() => refresh())}>Refresh</Button>
         </div>
-        <For each={s.rows}>
+      </SettingsSection>
+      <SettingsSection title="Terminal sessions" variant="catalog">
+        <For
+          each={s.rows}
+          fallback={
+            <p class="nexus-settings-list-empty">{c.state.busy ? "Loading terminals…" : "No terminal sessions."}</p>
+          }
+        >
           {(row) => (
-            <div class="nexus-actions">
-              <span>
-                {row.created ? new Date(row.created).toLocaleString() : row.run} · {row.status}
-              </span>
-              <Button onClick={() => attach({ run: row.run, task: row.task })}>Attach</Button>
-            </div>
+            <SettingsRow
+              icon={<Icon name="terminal" />}
+              title={row.created ? new Date(row.created).toLocaleString() : row.run}
+              description={<Badge variant="subtle">{row.status}</Badge>}
+            >
+              <Button variant="ghost-muted" onClick={() => attach({ run: row.run, task: row.task })}>
+                Attach
+              </Button>
+            </SettingsRow>
           )}
         </For>
         <Show when={s.next}>
           <Button onClick={() => void c.perform(() => refresh(s.next!))}>Load older terminals</Button>
         </Show>
-      </div>
+      </SettingsSection>
       <Show when={s.target} keyed>
         {(target) => <TerminalSession client={c} target={target} />}
       </Show>

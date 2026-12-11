@@ -113,7 +113,7 @@ async function fixture(
   else await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
 
-test("settings panels share the Plugins column and stack form fields on narrow screens", async ({ page }) => {
+test("settings panels share the Plugins column, keep their headers in view and stack narrow fields", async ({ page }) => {
   await fixture(page, (input) => input.action === "extension.list" ? [] : { packages: [] })
   await openSettingsSection(page, "Plugins")
   const panel = page.getByRole("dialog")
@@ -134,6 +134,14 @@ test("settings panels share the Plugins column and stack form fields on narrow s
   }
   const wide = await fieldBounds()
   expect(wide.input.x).toBeGreaterThanOrEqual(wide.text.x + wide.text.width)
+  await expect(field).toHaveAttribute("data-slot", "text-input-v2-input")
+
+  await page.setViewportSize({ width: 1280, height: 320 })
+  const body = panel.locator(".nexus-management-body")
+  await body.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  const heading = header.getByRole("heading", { name: "Workspaces", exact: true })
+  await expect(heading).toBeInViewport()
+  await page.setViewportSize({ width: 1280, height: 720 })
 
   const tabs = panel.getByRole("tablist", { name: "Settings sections" })
   const workspaces = tabs.getByRole("tab", { name: "Workspaces", exact: true })
@@ -163,7 +171,6 @@ test("settings panels share the Plugins column and stack form fields on narrow s
   const narrow = await fieldBounds()
   expect(narrow.input.x).toBe(narrow.text.x)
   expect(narrow.input.y).toBeGreaterThanOrEqual(narrow.text.y + narrow.text.height)
-  const body = panel.locator(".nexus-management-body")
   expect(await body.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
 })
 
@@ -2625,7 +2632,7 @@ test("built-in settings save defaults and atomic hook groups without carrying dr
     await page.getByRole("button", { name: "Save", exact: true }).click()
     await expect.poll(() => configuration.saved("nexus.checkpoints")?.configuration).toEqual({ max_tree_bytes: 4096 })
     await page.getByRole("button", { name: "Lifecycle hooks", exact: true }).click()
-    const stop = page.getByRole("textbox", { name: /^stop Value/ })
+    const stop = page.getByRole("textbox", { name: "stop", exact: true })
     await stop.fill("{")
     await expect(stop).toHaveAttribute("aria-invalid", "true")
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
@@ -2635,7 +2642,7 @@ test("built-in settings save defaults and atomic hook groups without carrying dr
     await page.getByRole("button", { name: "Save", exact: true }).click()
     await expect.poll(() => configuration.saved("nexus.lifecycle-hooks")?.configuration).toEqual({ stop: hook })
     await page.reload()
-    await expect(page.getByRole("textbox", { name: /^stop Value/ })).toHaveValue(JSON.stringify(hook, null, 2))
+    await expect(stop).toHaveValue(JSON.stringify(hook, null, 2))
     await page.getByRole("button", { name: "Coding", exact: true }).click()
     await expect(timeout).toHaveValue("42")
     await page.getByRole("button", { name: "Restore default", exact: true }).click()

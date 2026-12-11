@@ -2,14 +2,17 @@ import { For, Show, Switch, Match, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Markdown } from "@opencode/session-ui/markdown"
 import type { MemoryCollection, MemoryDocument } from "@cybros/agent"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { SettingsRow } from "@/settings/row"
+import { PickerSearchField } from "@/shell/commands/picker-search-field"
 import { filterMemory, groupMemory, memoryGroups, memoryPathError, skillNameError } from "./knowledge-model"
 
 type Operation = Extract<typeof NexusCommand.Type, { action: "application.operation" }>["operation"]
@@ -25,13 +28,18 @@ export function Knowledge(props: { client: ManagementClient; selected?: string; 
       <SettingsPanelHeader
         title="Knowledge"
         description="Byte-stable memory pages and human-governed reusable skills for this workspace."
+        toolbar={
+          <SegmentedControl
+            class="segmented-control-v2--fit-content"
+            value={mode()}
+            aria-label="Knowledge view"
+            onChange={(value) => value && props.select(value)}
+          >
+            <SegmentedControlItem value="memory">Memory Wiki</SegmentedControlItem>
+            <SegmentedControlItem value="skills">Skills</SegmentedControlItem>
+          </SegmentedControl>
+        }
       />
-      <div class="nexus-actions">
-        <SegmentedControl value={mode()} aria-label="Knowledge view" onChange={(value) => value && props.select(value)}>
-          <SegmentedControlItem value="memory">Memory Wiki</SegmentedControlItem>
-          <SegmentedControlItem value="skills">Skills</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
       <Switch>
         <Match when={mode() === "skills"}>
           <SkillsPanel client={props.client} />
@@ -211,13 +219,14 @@ function MemoryWiki(props: { client: ManagementClient }) {
         </Button>
       </div>
       <div class="nexus-actions">
-        <FieldRow label="Filter memory paths">
-          <input
-            placeholder="Filter memory paths…"
-            value={s.query}
-            onInput={(e) => set("query", e.currentTarget.value)}
-          />
-        </FieldRow>
+        <PickerSearchField
+          type="search"
+          leadingIcon={<Icon name="magnifying-glass" />}
+          aria-label="Filter memory paths"
+          placeholder="Filter memory paths…"
+          value={s.query}
+          onQuery={(value) => set("query", value)}
+        />
         <For each={["all", ...memoryGroups] as const}>
           {(scope) => (
             <Button size="small" aria-pressed={s.scope === scope} onClick={() => set("scope", scope)}>
@@ -231,23 +240,26 @@ function MemoryWiki(props: { client: ManagementClient }) {
       </Show>
       <For each={groups()}>
         {(group) => (
-          <div class="nexus-card">
-            <h3>{group.folder}/</h3>
+          <SettingsSection title={`${group.folder}/`} variant="catalog">
             <For each={group.items}>
               {(row) => (
-                <div class="nexus-actions">
-                  <Button
-                    size="small"
-                    aria-pressed={row.path === s.path}
-                    onClick={() => void c.perform(() => read(row.path))}
-                  >
-                    {row.path}
-                  </Button>
+                <SettingsRow
+                  title={
+                    <Button
+                      variant="ghost"
+                      flush="start"
+                      aria-pressed={row.path === s.path}
+                      onClick={() => void c.perform(() => read(row.path))}
+                    >
+                      {row.path}
+                    </Button>
+                  }
+                >
                   <small>{row.bytesize}B</small>
-                </div>
+                </SettingsRow>
               )}
             </For>
-          </div>
+          </SettingsSection>
         )}
       </For>
       <Show when={s.doc} keyed>
@@ -350,14 +362,13 @@ function NewMemoryPage(props: {
           <Show when={c.state.error}>
             <p role="alert">{c.state.error}</p>
           </Show>
-          <FieldRow label="Logical path">
-            <input
-              required
-              placeholder="speaker/profile.md or workspace/projects/alpha.md"
-              value={s.path}
-              onInput={(e) => set("path", e.currentTarget.value)}
-            />
-          </FieldRow>
+          <TextField
+            label="Logical path"
+            required
+            placeholder="speaker/profile.md or workspace/projects/alpha.md"
+            value={s.path}
+            onInput={(e) => set("path", e.currentTarget.value)}
+          />
           <FieldRow label="Markdown content">
             <textarea required rows={8} value={s.content} onInput={(e) => set("content", e.currentTarget.value)} />
           </FieldRow>
@@ -676,23 +687,21 @@ function AuthorSkill(props: {
               <option value="workspace">Shared (workspace)</option>
             </select>
           </FieldRow>
-          <FieldRow label="Skill slug">
-            <input
-              required
-              placeholder="weekly-brief"
-              disabled={!!props.seed}
-              value={s.name}
-              onInput={(e) => set("name", e.currentTarget.value)}
-            />
-          </FieldRow>
-          <FieldRow label="Short catalog description">
-            <input
-              required
-              placeholder="When the agent should load and follow this skill"
-              value={s.description}
-              onInput={(e) => set("description", e.currentTarget.value)}
-            />
-          </FieldRow>
+          <TextField
+            label="Skill slug"
+            required
+            placeholder="weekly-brief"
+            disabled={!!props.seed}
+            value={s.name}
+            onInput={(e) => set("name", e.currentTarget.value)}
+          />
+          <TextField
+            label="Short catalog description"
+            required
+            placeholder="When the agent should load and follow this skill"
+            value={s.description}
+            onInput={(e) => set("description", e.currentTarget.value)}
+          />
           <FieldRow label="Markdown instructions">
             <textarea required rows={8} value={s.content} onInput={(e) => set("content", e.currentTarget.value)} />
           </FieldRow>

@@ -3,9 +3,10 @@ import { createStore, reconcile } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
+import { TextInput } from "@opencode/ui/text-input"
 import { Schema } from "effect"
 import type { Nexus } from "@opencode/schema/nexus"
-import { SettingsSection } from "../settings/section"
+import { SettingsPanelHeader, SettingsSection } from "../settings/section"
 import { SettingsRow } from "../settings/row"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
@@ -136,6 +137,7 @@ export function Plugins(props: {
     return (
       <div class="nexus-plugin">
         <SettingsRow
+          icon={<Icon name="extensions" />}
           title={
             <Button
               ref={trigger}
@@ -217,14 +219,12 @@ export function Plugins(props: {
 
   return (
     <section class="nexus-plugin-settings">
-      <SettingsSection
-        title="Installed plugins"
-        actions={
-          <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-            Refresh
-          </Button>
-        }
-      >
+      <SettingsPanelHeader title="Plugins">
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          Refresh
+        </Button>
+      </SettingsPanelHeader>
+      <SettingsSection title="Installed plugins" variant="catalog">
         <For
           each={[...plugins().keys()]}
           fallback={
@@ -252,7 +252,7 @@ export function Plugins(props: {
             description="Path on the service machine."
           >
             <div class="nexus-package-install">
-              <input
+              <TextInput
                 id="nexus-package-path"
                 required
                 value={s.path}

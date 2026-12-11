@@ -9,8 +9,9 @@ import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
 import { SlotView } from "./slot"
 import { SettingsList } from "@/settings/list"
+import { SettingsRow } from "@/settings/row"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 
 type Bot = NamedAgent & {
   settings: NexusBot.Settings
@@ -185,22 +186,36 @@ export function Bots(props: {
     <section>
       <SettingsPanelHeader title="Bots">
         <div class="nexus-actions">
-          <Button onClick={() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()]))}>Refresh</Button>
-          <Button onClick={() => fresh()}>New Bot</Button>
+          <Button
+            variant="ghost-muted"
+            onClick={() => void c.perform(() => Promise.all([refresh(), refreshCatalogs()]))}
+          >
+            Refresh
+          </Button>
+          <Button icon="plus" onClick={() => fresh()}>
+            New Bot
+          </Button>
         </div>
       </SettingsPanelHeader>
-      <SettingsList>
+      <SettingsList variant="catalog">
         <For each={s.rows}>
           {(bot) => (
-            <div class="nexus-card">
-              <h3>{bot.display_name || bot.name}</h3>
-              <p>{bot.description}</p>
-              <small>
-                {s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name ??
-                  (bot.settings.preset_public_id ? bot.settings.preset_public_id + " (unavailable)" : "")}
-              </small>
+            <SettingsRow
+              title={<h3>{bot.display_name || bot.name}</h3>}
+              description={
+                <>
+                  <p>{bot.description}</p>
+                  <small>
+                    {s.presets.find((preset) => preset.public_id === bot.settings.preset_public_id)?.name ??
+                      (bot.settings.preset_public_id ? bot.settings.preset_public_id + " (unavailable)" : "")}
+                  </small>
+                </>
+              }
+            >
               <div class="nexus-actions">
-                <Button onClick={() => edit(bot)}>Edit</Button>
+                <Button variant="ghost-muted" onClick={() => edit(bot)}>
+                  Edit
+                </Button>
                 <Show when={bot.current}>
                   <Button onClick={() => props.open(bot.current!.workspace_public_id, bot.current!.public_id)}>
                     Open current conversation
@@ -240,7 +255,7 @@ export function Bots(props: {
                   Duplicate Bot
                 </Button>
               </div>
-            </div>
+            </SettingsRow>
           )}
         </For>
       </SettingsList>
@@ -410,20 +425,17 @@ export function Bots(props: {
               !!(props.selected && props.selected !== "new" && !s.rows.some((row) => row.public_id === props.selected))
             }
           >
-            <FieldRow label="Stable name">
-              <input
-                ref={nameInput}
-                required
-                disabled={!!s.id}
-                value={s.name}
-                pattern="[a-z0-9][a-z0-9_\-]{0,27}"
-                maxLength={28}
-                onInput={(e) => set("name", e.currentTarget.value)}
-              />
-            </FieldRow>
-            <FieldRow label="Display name">
-              <input value={s.display} onInput={(e) => set("display", e.currentTarget.value)} />
-            </FieldRow>
+            <TextField
+              label="Stable name"
+              ref={nameInput}
+              required
+              disabled={!!s.id}
+              value={s.name}
+              pattern="[a-z0-9][a-z0-9_\-]{0,27}"
+              maxLength={28}
+              onInput={(e) => set("name", e.currentTarget.value)}
+            />
+            <TextField label="Display name" value={s.display} onInput={(e) => set("display", e.currentTarget.value)} />
             <Show when={!s.duplicateSource}>
               <FieldRow label="Description">
                 <textarea required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />

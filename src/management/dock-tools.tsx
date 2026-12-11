@@ -14,7 +14,7 @@ type Open = (workspace: string, conversation: string) => void
 function DockManagement(props: { chat: ChatController; children(client: ManagementClient): JSX.Element }) {
   const client = createManagementClient(props.chat)
   return (
-    <>
+    <div class="nexus-settings-content">
       <Show when={client.state.error}>
         <p role="alert">{client.state.error}</p>
       </Show>
@@ -22,7 +22,7 @@ function DockManagement(props: { chat: ChatController; children(client: Manageme
         <p role="status">{client.state.notice}</p>
       </Show>
       {props.children(client)}
-    </>
+    </div>
   )
 }
 
