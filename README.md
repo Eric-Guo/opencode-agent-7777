@@ -505,7 +505,8 @@ outlet. Adding a title makes an `id` registration selectable as a tab.
 
 ## Code Layout Parity Review: management
 
-The local settings shell in `src/settings/shell.tsx` follows the main app’s sidebar and compact section menu.
+The local settings shell in `src/settings/shell.tsx` follows the main app’s centered settings layout.
+It uses public OpenCode Tabs for the sidebar and a Menu for section navigation on narrow screens.
 The conversation dock uses the public OpenCode Tabs component in
 `src/management/conversation-dock.tsx`. Conversation-scoped tab state and the
 extension adapter live in `src/management`. The built-in tabs reuse the existing
@@ -520,8 +521,9 @@ primitives continue to come from the existing public UI packages. The terminal
 panel parses program status through xterm in `src/management/terminal-program-status.ts`.
 Built-in Coding, Checkpoints and Lifecycle hook settings use the same Plugins form. Atomic hook
 groups are edited as complete JSON objects, following the runtime descriptors.
-`src/management/preset-tools.tsx` uses shared OpenCode checkboxes to edit the same
-draft as the Preset JSON editor.
+The Nexus Presets catalog in `src/management/presets.tsx` uses settings rows with a shared action menu.
+The selected row expands in place for configuration and role edits. New presets start above the catalog.
+`src/management/preset-tools.tsx` uses shared OpenCode checkboxes to edit the same draft as the Preset JSON editor.
 `src/management/channels.tsx` and `src/management/knowledge.tsx` follow the Rho
 WebUI Channels & Peers and Knowledge workbenches. The scoped management bridge
 resolves the Personal Desk and lists memory across its speaker, agent, conversation
