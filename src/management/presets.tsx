@@ -1,22 +1,40 @@
-import { For, Show, onMount } from "solid-js"
-import { createStore, reconcile, unwrap } from "solid-js/store"
-import { Button } from "@opencode/ui/button"
 import { NexusPreset } from "@opencode/schema/nexus-preset"
-import type { ManagementClient } from "./client"
-import { PresetTools } from "./preset-tools"
-import { FieldRow, JsonInput } from "./fields"
-import { SettingsList } from "@/settings/list"
-import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
+import { Menu } from "@opencode/ui/menu"
 import { Schema } from "effect"
+import { createUniqueId, For, Show, onMount } from "solid-js"
+import { createStore, reconcile, unwrap } from "solid-js/store"
+import { useLanguage } from "@/runtime/i18n/language"
+import { SettingsList } from "@/settings/list"
+import { SettingsRow } from "@/settings/row"
+import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import type { ManagementClient } from "./client"
+import { FieldRow, JsonInput } from "./fields"
+import { PresetTools } from "./preset-tools"
+
+const PRESET_ACTIONS = [
+  { action: "select-main", label: "settings.presets.useForMain" },
+  { action: "select-default-bot", label: "settings.presets.useForBots" },
+  { action: "duplicate", label: "settings.presets.duplicate" },
+  { action: "remove", label: "settings.presets.remove" },
+  { action: "unpublish", label: "settings.presets.unpublish" },
+] as const
+
+type PresetEditorTarget = { type: "new" } | { type: "edit"; id: string }
 
 export function Presets(props: { client: ManagementClient }) {
   const c = props.client
+  const language = useLanguage()
+  let nameInput: HTMLInputElement | undefined
+  let newButton!: HTMLButtonElement
 
   const [s, set] = createStore({
     catalog: null as NexusPreset.Catalog | null,
     choices: null as NexusPreset.ToolChoices | null,
     discoveryError: "",
-    id: "",
+    editor: null as PresetEditorTarget | null,
     name: "",
     description: "",
     config: {} as NexusPreset.Configuration,
@@ -34,7 +52,9 @@ export function Presets(props: { client: ManagementClient }) {
 
   const refresh = async () => {
     await Promise.all([
-      c.command<NexusPreset.Catalog>({ action: "preset.list" }).then((catalog) => set("catalog", catalog)),
+      c
+        .command<NexusPreset.Catalog>({ action: "preset.list" })
+        .then((catalog) => set("catalog", reconcile(catalog, { key: "public_id" }))),
       c.command<NexusPreset.ToolChoices>({ action: "preset.tools" }).then(
         (choices) => set({ choices, discoveryError: "" }),
         (error: Error) => set("discoveryError", error.message),
@@ -53,12 +73,27 @@ export function Presets(props: { client: ManagementClient }) {
   const edit = (entry: NexusPreset.Entry) => {
     loadConfiguration(entry.configuration)
     set({
-      id: entry.public_id,
+      editor: { type: "edit", id: entry.public_id },
       name: entry.name,
       description: entry.description,
       role: entry.role?.name ?? "",
       roleDescription: entry.role?.description ?? "",
     })
+  }
+
+  const editId = () => (s.editor?.type === "edit" ? s.editor.id : undefined)
+  const showTopEditor = () =>
+    !!s.editor && (s.editor.type === "new" || !s.catalog?.presets.some((entry) => entry.public_id === editId()))
+  const focusEditor = () => queueMicrotask(() => nameInput?.focus())
+  const closeEditor = (opener: HTMLButtonElement) => {
+    set("editor", null)
+    queueMicrotask(() => opener.focus())
+  }
+  const newPreset = () => {
+    if (s.editor?.type === "new") return closeEditor(newButton)
+    set({ editor: { type: "new" }, name: "", description: "", role: "", roleDescription: "" })
+    loadConfiguration({})
+    focusEditor()
   }
 
   const models = () => c.chat.s.choices?.models ?? []
@@ -71,140 +106,68 @@ export function Presets(props: { client: ManagementClient }) {
       .map((item) => item.trim())
       .filter(Boolean)
 
-  return (
-    <section>
-      <SettingsPanelHeader title="Agent Presets and roles">
-        <div class="nexus-actions">
-          <Button onClick={() => void c.perform(refresh)}>Refresh</Button>
-          <Button
-            onClick={() => {
-              set({ id: "", name: "", description: "" })
-              loadConfiguration({})
-            }}
-          >
-            New Preset
-          </Button>
-          <Button
-            disabled={c.state.busy}
-            onClick={() =>
-              void c.perform(async () => {
-                set("project", await c.command<NexusPreset.ProjectImport>({ action: "preset.import-project" }))
-                await refresh()
-              })
-            }
-          >
-            Import project Presets
-          </Button>
-        </div>
-      </SettingsPanelHeader>
-      <Show when={s.project}>
-        {(project) => (
-          <div role="status">
-            <p>{project().imported.length} Presets imported</p>
-            <For each={project().skipped}>
-              {(file) => (
-                <p>
-                  {file.path} — {file.reason}
-                </p>
-              )}
-            </For>
-          </div>
-        )}
-      </Show>
-      <SettingsList>
-        <For each={s.catalog?.presets}>
-          {(entry) => (
-            <div class="nexus-card">
-              <h3>{entry.name}</h3>
-              <p>{entry.description}</p>
-              <small>
-                {entry.role ? "Role: " + entry.role.name : ""}
-                {s.catalog?.main_preset_public_id === entry.public_id ? " · Main Agent" : ""}
-                {s.catalog?.default_bot_preset_public_id === entry.public_id ? " · New Bots" : ""}
-              </small>
-              <div class="nexus-actions">
-                <Button onClick={() => edit(entry)}>Edit</Button>
-                <For each={["select-main", "select-default-bot", "duplicate", "remove", "unpublish"] as const}>
-                  {(action) => (
-                    <Button
-                      disabled={c.state.busy}
-                      onClick={() =>
-                        void c.perform(async () => {
-                          await c.command(
-                            action === "duplicate"
-                              ? { action: "preset.duplicate", id: entry.public_id, name: entry.name + " copy" }
-                              : { action: `preset.${action}`, id: entry.public_id },
-                          )
-                          await refresh()
-                        })
-                      }
-                    >
-                      {
-                        {
-                          "select-main": "Use for Main",
-                          "select-default-bot": "Default for new Bots",
-                          duplicate: "Duplicate",
-                          remove: "Remove",
-                          unpublish: "Unpublish role",
-                        }[action]
-                      }
-                    </Button>
-                  )}
-                </For>
-                <For each={["md", "json"] as const}>
-                  {(format) => (
-                    <Button
-                      onClick={() =>
-                        void c.perform(async () => {
-                          const result = await c.command<{ content: string } | string>({
-                            action: "preset.export-document",
-                            id: entry.public_id,
-                            format,
-                          })
+  const presetDetails = (entry: NexusPreset.Entry) =>
+    [
+      entry.role && language.t("settings.presets.role", { role: entry.role.name }),
+      s.catalog?.main_preset_public_id === entry.public_id && language.t("settings.presets.mainAgent"),
+      s.catalog?.default_bot_preset_public_id === entry.public_id && language.t("settings.presets.newBots"),
+    ]
+      .filter(Boolean)
+      .join(" · ")
 
-                          const content = typeof result === "string" ? result : result.content
-                          set("exported", content)
-                          const url = URL.createObjectURL(
-                            new Blob([content], {
-                              type: format === "md" ? "text/markdown;charset=utf-8" : "application/json",
-                            }),
-                          )
-                          const link = document.createElement("a")
-                          link.href = url
-                          link.download = entry.name + "." + format
-                          link.click()
-                          setTimeout(() => URL.revokeObjectURL(url), 1000)
-                        })
-                      }
-                    >
-                      Export {format.toUpperCase()}
-                    </Button>
-                  )}
-                </For>
-              </div>
-            </div>
-          )}
-        </For>
-      </SettingsList>
-      <SettingsSection title={s.id ? "Edit Preset" : "New Preset"}>
+  const runAction = (entry: NexusPreset.Entry, action: (typeof PRESET_ACTIONS)[number]["action"]) =>
+    void c.perform(async () => {
+      await c.command(
+        action === "duplicate"
+          ? { action: "preset.duplicate", id: entry.public_id, name: entry.name + " copy" }
+          : { action: `preset.${action}`, id: entry.public_id },
+      )
+      if (action === "remove" && editId() === entry.public_id) set("editor", null)
+      await refresh()
+    })
+
+  const exportDocument = (entry: NexusPreset.Entry, format: "md" | "json") =>
+    void c.perform(async () => {
+      const result = await c.command<{ content: string } | string>({
+        action: "preset.export-document",
+        id: entry.public_id,
+        format,
+      })
+      const content = typeof result === "string" ? result : result.content
+      set("exported", content)
+      const url = URL.createObjectURL(
+        new Blob([content], { type: format === "md" ? "text/markdown;charset=utf-8" : "application/json" }),
+      )
+      const link = document.createElement("a")
+      link.href = url
+      link.download = entry.name + "." + format
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+
+  const PresetEditor = (editor: { id?: string; onCancel: () => void }) => (
+    <div id={editor.id} class="nexus-preset-editor" data-inline={editor.id ? "" : undefined}>
+      <SettingsSection title={language.t(editId() ? "settings.presets.editTitle" : "settings.presets.new")}>
         <form
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault()
-            void c.perform(async () => {
+            const id = editId()
+            const saved = await c.perform(async () => {
               const value = { name: s.name, description: s.description, configuration: s.config }
-
               const entry = await c.command<NexusPreset.Entry>(
-                s.id ? { action: "preset.replace", id: s.id, value } : { action: "preset.create", value },
+                id ? { action: "preset.replace", id, value } : { action: "preset.create", value },
               )
 
               edit(entry)
               await refresh()
             })
+
+            if (saved && !id) focusEditor()
           }}
         >
           <fieldset disabled={c.state.busy}>
             <FieldRow label="Name">
-              <input required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
+              <input ref={nameInput} required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
             </FieldRow>
             <FieldRow label="Description">
               <input required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
@@ -281,50 +244,180 @@ export function Presets(props: { client: ManagementClient }) {
               change={(value) => loadConfiguration(Schema.decodeUnknownSync(NexusPreset.Configuration)(value))}
             />
             <div class="nexus-actions">
+              <Button variant="ghost-muted" onClick={editor.onCancel}>
+                {language.t("ui.common.cancel")}
+              </Button>
               <Button type="submit">Save Preset</Button>
             </div>
           </fieldset>
         </form>
       </SettingsSection>
-      <Show when={s.id}>
-        <SettingsSection title="Publish subagent role">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              void c.perform(async () => {
-                await c.command({
-                  action: "preset.publish",
-                  id: s.id,
-                  role: { name: s.role, description: s.roleDescription },
+      <Show when={editId()}>
+        {(id) => (
+          <SettingsSection title="Publish subagent role">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void c.perform(async () => {
+                  await c.command({
+                    action: "preset.publish",
+                    id: id(),
+                    role: { name: s.role, description: s.roleDescription },
+                  })
+                  await refresh()
                 })
+              }}
+            >
+              <FieldRow label="Role name">
+                <input required value={s.role} onInput={(e) => set("role", e.currentTarget.value)} />
+              </FieldRow>
+              <FieldRow label="When to choose this role">
+                <textarea
+                  required
+                  value={s.roleDescription}
+                  onInput={(e) => set("roleDescription", e.currentTarget.value)}
+                />
+              </FieldRow>
+              <div class="nexus-actions">
+                <Button type="submit" disabled={c.state.busy}>
+                  Publish role
+                </Button>
+              </div>
+            </form>
+          </SettingsSection>
+        )}
+      </Show>
+    </div>
+  )
+
+  return (
+    <section class="nexus-presets">
+      <SettingsPanelHeader title={language.t("settings.presets.title")}>
+        <div class="nexus-actions">
+          <Button variant="ghost-muted" onClick={() => void c.perform(refresh)}>
+            {language.t("settings.presets.refresh")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={c.state.busy}
+            onClick={() =>
+              void c.perform(async () => {
+                set("project", await c.command<NexusPreset.ProjectImport>({ action: "preset.import-project" }))
                 await refresh()
               })
-            }}
+            }
           >
-            <FieldRow label="Role name">
-              <input required value={s.role} onInput={(e) => set("role", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="When to choose this role">
-              <textarea
-                required
-                value={s.roleDescription}
-                onInput={(e) => set("roleDescription", e.currentTarget.value)}
-              />
-            </FieldRow>
-            <div class="nexus-actions">
-              <Button type="submit" disabled={c.state.busy}>
-                Publish role
-              </Button>
-            </div>
-          </form>
-        </SettingsSection>
+            {language.t("settings.presets.importProject")}
+          </Button>
+          <Button
+            ref={newButton}
+            icon="plus"
+            aria-expanded={s.editor?.type === "new"}
+            disabled={c.state.busy}
+            onClick={newPreset}
+          >
+            {language.t("settings.presets.new")}
+          </Button>
+        </div>
+      </SettingsPanelHeader>
+      <Show when={s.project}>
+        {(project) => (
+          <div role="status">
+            <p>{project().imported.length} Presets imported</p>
+            <For each={project().skipped}>
+              {(file) => (
+                <p>
+                  {file.path} — {file.reason}
+                </p>
+              )}
+            </For>
+          </div>
+        )}
       </Show>
+      <Show when={showTopEditor()}>
+        <PresetEditor onCancel={() => closeEditor(newButton)} />
+      </Show>
+      <SettingsList variant="catalog">
+        <For each={s.catalog?.presets}>
+          {(entry) => {
+            const titleId = createUniqueId()
+            const editorId = createUniqueId()
+            const editing = () => editId() === entry.public_id
+            let editButton!: HTMLButtonElement
+
+            return (
+              <div class="nexus-preset-entry" role="group" aria-labelledby={titleId}>
+                <SettingsRow
+                  title={<h3 id={titleId}>{entry.name}</h3>}
+                  description={
+                    <>
+                      <p>{entry.description}</p>
+                      <Show when={presetDetails(entry)}>
+                        {(details) => <p class="nexus-preset-status">{details()}</p>}
+                      </Show>
+                    </>
+                  }
+                >
+                  <Button
+                    ref={editButton}
+                    variant="ghost-muted"
+                    aria-expanded={editing()}
+                    aria-controls={editing() ? editorId : undefined}
+                    disabled={c.state.busy}
+                    onClick={() => {
+                      if (editing()) return closeEditor(editButton)
+                      edit(entry)
+                      focusEditor()
+                    }}
+                  >
+                    {language.t("settings.presets.edit")}
+                  </Button>
+                  <Menu gutter={4} placement="bottom-end">
+                    <Menu.Trigger
+                      as={IconButton}
+                      variant="ghost-muted"
+                      icon={<Icon name="outline-dots" />}
+                      aria-label={language.t("settings.presets.actions", { name: entry.name })}
+                    />
+                    <Menu.Portal>
+                      <Menu.Content onEscapeKeyDown={(event) => event.stopPropagation()}>
+                        <For each={PRESET_ACTIONS}>
+                          {({ action, label }) => (
+                            <Menu.Item
+                              data-variant={action === "remove" ? "critical" : undefined}
+                              disabled={c.state.busy}
+                              onSelect={() => runAction(entry, action)}
+                            >
+                              {language.t(label)}
+                            </Menu.Item>
+                          )}
+                        </For>
+                        <Menu.Separator />
+                        <For each={["md", "json"] as const}>
+                          {(format) => (
+                            <Menu.Item onSelect={() => exportDocument(entry, format)}>
+                              {language.t("settings.presets.export", { format: format.toUpperCase() })}
+                            </Menu.Item>
+                          )}
+                        </For>
+                      </Menu.Content>
+                    </Menu.Portal>
+                  </Menu>
+                </SettingsRow>
+                <Show when={editing()}>
+                  <PresetEditor id={editorId} onCancel={() => closeEditor(editButton)} />
+                </Show>
+              </div>
+            )
+          }}
+        </For>
+      </SettingsList>
       <SettingsSection title="Import definition">
         <form
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault()
             const form = event.currentTarget
-            void c.perform(async () => {
+            const imported = await c.perform(async () => {
               const entry = await c.command<NexusPreset.Entry>({
                 action: "preset.import-document",
                 content: s.importText,
@@ -337,6 +430,8 @@ export function Presets(props: { client: ManagementClient }) {
               edit(entry)
               await refresh()
             })
+
+            if (imported) focusEditor()
           }}
         >
           <input
