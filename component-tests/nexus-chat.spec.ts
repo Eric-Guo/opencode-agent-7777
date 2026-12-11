@@ -2155,6 +2155,70 @@ test("Jump and Fork share the picker while a Nexus fork preserves the source dra
   await expect(editor).toHaveText("Keep my source draft")
 })
 
+test("a confirmed rename wins over a pending reference lookup and the transcript returns focus", async ({ page }) => {
+  await mockEvents(page)
+  const reference = "018d6000-e500-7bc8-b542-6a5a329aa301"
+  const pending = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const scope = JSON.stringify(["account", "human", "shared", "agent"])
+  let title = "Original title"
+  let optionsReads = 0
+  await page.route("**/api/7777/**", async (route) => {
+    const url = new URL(route.request().url())
+    const [resource, id, action] = url.pathname.slice("/api/7777/".length).split("/")
+    const json = (body: unknown) => route.fulfill({ json: body })
+    if (resource === "connection") return json({ scope, workspace: "Shared", agent: "Agent", model: "m" })
+    if (resource === "choices") return json({ models: [], runners: [], approvals: ["ask"] })
+    if (resource !== "chats") return json([])
+    if (!id) return json({ items: [{ id: reference, title, time: { created: 2 } }], next: null })
+    const detail = { title: id === reference ? title : "Source", version: 1, archived: false, owned: false, writable: true }
+    if (action === "options" && ++optionsReads === 1) {
+      pending.resolve()
+      await release.promise
+    }
+    if (action === "options") return json(detail)
+    if (action === "rename") {
+      title = route.request().postDataJSON().title
+      return json({})
+    }
+    if (id === reference) expect(url.searchParams.get("view")).toBe("transcript")
+    return json({
+      detail,
+      turns: [{
+        id: "turn",
+        position: 1,
+        variant: "answer",
+        prompt: id === reference ? "Referenced prompt" : "Read @session:" + reference,
+        text: "Reply",
+        status: "completed",
+        created: 1000,
+      }],
+      pending: [],
+      decisions: [],
+      busy: false,
+    })
+  })
+
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared/conversations/source")
+  await pending.promise
+  const recent = page.getByRole("button", { name: "Recent sessions", exact: true })
+  await recent.click()
+  await page.getByRole("option", { name: /Original title/ }).click({ button: "right" })
+  await sessionItem(page, "Rename session").click()
+  const rename = page.getByRole("textbox", { name: "Rename session" })
+  await rename.fill("Updated title")
+  await rename.press("Enter")
+  await expect(rename).toBeHidden()
+  release.resolve()
+  const referenceButton = page.getByRole("button", { name: "@Updated title", exact: true })
+  await referenceButton.click()
+  const transcript = page.getByRole("dialog", { name: "Session transcript" })
+  await expect(transcript.getByText("Referenced prompt")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(transcript).toBeHidden()
+  await expect(referenceButton).toBeFocused()
+})
+
 test("history keeps the visible turn anchored and hides Load earlier at the last short page", async ({ page }) => {
   await mockEvents(page)
   const recent = Array.from({ length: 9 }, (_, i) => ({
