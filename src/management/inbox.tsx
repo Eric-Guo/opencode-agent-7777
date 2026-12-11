@@ -1,6 +1,9 @@
 import { For, Show, createEffect, on, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Badge } from "@opencode/ui/badge"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { TextInput } from "@opencode/ui/text-input"
 import { Markdown } from "@opencode/session-ui/markdown"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
@@ -176,7 +179,36 @@ export function Inbox(props: {
             </Show>
           </>
         }
-      />
+        toolbar={
+          <>
+            <SegmentedControl
+              class="segmented-control-v2--fit-content"
+              aria-label="Inbox filter"
+              value={s.filter}
+              onChange={(value) => {
+                const tab = tabs().find((tab) => tab.key === value)
+                if (tab) set("filter", tab.key)
+              }}
+            >
+              <For each={tabs()}>
+                {(tab) => (
+                  <SegmentedControlItem value={tab.key}>
+                    {tab.label} ({tab.count})
+                  </SegmentedControlItem>
+                )}
+              </For>
+            </SegmentedControl>
+            <small>
+              <kbd>J</kbd>
+              <kbd>K</kbd> navigate · <kbd>E</kbd> done · <kbd>↵</kbd> open
+            </small>
+          </>
+        }
+      >
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          Refresh
+        </Button>
+      </SettingsPanelHeader>
       <Show when={s.data?.counts.skill_drafts}>
         {(count) => (
           <p class="nexus-card" role="status">
@@ -188,22 +220,6 @@ export function Inbox(props: {
           </p>
         )}
       </Show>
-      <div class="nexus-actions">
-        <For each={tabs()}>
-          {(tab) => (
-            <Button size="small" aria-pressed={s.filter === tab.key} onClick={() => set("filter", tab.key)}>
-              {tab.label} ({tab.count})
-            </Button>
-          )}
-        </For>
-        <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-          Refresh
-        </Button>
-        <small>
-          <kbd>J</kbd>
-          <kbd>K</kbd> navigate · <kbd>E</kbd> done · <kbd>↵</kbd> open
-        </small>
-      </div>
       <div class="nexus-inbox">
         <div class="nexus-inbox-list">
           <Show when={s.data}>
@@ -230,14 +246,14 @@ export function Inbox(props: {
                       <small>{new Date(row.last_activity_at).toLocaleString()}</small>
                     </span>
                     <span class="nexus-inbox-row-badges">
-                      <span class={"nexus-badge nexus-badge-" + inboxReason(row.reason).tone}>
+                      <Badge class={"nexus-badge-" + inboxReason(row.reason).tone}>
                         {inboxReason(row.reason).label}
-                      </span>
+                      </Badge>
                       <Show when={row.is_personal_desk}>
-                        <span class="nexus-badge">Personal Desk</span>
+                        <Badge variant="subtle">Personal Desk</Badge>
                       </Show>
                       <Show when={row.snoozed_until}>
-                        {(until) => <span class="nexus-badge">Snoozed · {snoozeLabel(until())}</span>}
+                        {(until) => <Badge variant="subtle">Snoozed · {snoozeLabel(until())}</Badge>}
                       </Show>
                     </span>
                   </button>
@@ -357,7 +373,7 @@ export function Inbox(props: {
                     send()
                   }}
                 >
-                  <input
+                  <TextInput
                     aria-label={"Reply to " + (row().title || "task")}
                     placeholder={"Reply or steer “" + (row().title || "task") + "”…"}
                     disabled={readOnly()}

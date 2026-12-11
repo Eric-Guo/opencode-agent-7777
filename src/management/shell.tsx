@@ -1,6 +1,7 @@
 import { For, Show, Switch, Match, createEffect, onCleanup, on, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
 import type { WorkspaceSummary } from "@cybros/agent"
 import type { Navigation } from "../nexus/navigation"
 import type { ChatController } from "../nexus/controller"
@@ -28,7 +29,7 @@ import { SettingsScreen } from "@/settings/shell"
 import { SettingsGeneral } from "@/settings/general/general"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Updates } from "./updates"
-import { FieldRow } from "./fields"
+import { TextField } from "./fields"
 import modelConfig from "../providers/models/default-config.json"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
@@ -289,15 +290,17 @@ export function Management(props: {
                       title="Workspaces"
                       description="The default applies to new conversations. Existing conversations retain their workspace."
                     />
-                    <SettingsList>
+                    <SettingsList variant="catalog">
                       <For each={s.workspaces}>
                         {(row) => (
                           <SettingsRow
+                            icon={<Icon name="outline-worktree" />}
                             title={row.name}
                             description={row.dedicated ? "Dedicated to this agent" : "Shared workspace"}
                           >
                             <div class="nexus-actions">
                               <Button
+                                variant="ghost-muted"
                                 onClick={() => {
                                   void props.navigation.open(row.public_id)
                                 }}
@@ -305,6 +308,7 @@ export function Management(props: {
                                 Open workspace
                               </Button>
                               <Button
+                                variant="ghost-muted"
                                 disabled={client.state.busy}
                                 onClick={() =>
                                   void client.perform(async () => {
@@ -336,13 +340,12 @@ export function Management(props: {
                         })
                       }}
                     >
-                      <FieldRow label="New dedicated workspace">
-                        <input
-                          required
-                          value={s.name}
-                          onInput={(e) => set({ name: e.currentTarget.value, key: crypto.randomUUID() })}
-                        />
-                      </FieldRow>
+                      <TextField
+                        label="New dedicated workspace"
+                        required
+                        value={s.name}
+                        onInput={(event) => set({ name: event.currentTarget.value, key: crypto.randomUUID() })}
+                      />
                       <div class="nexus-actions">
                         <Button type="submit" disabled={client.state.busy}>
                           Create workspace

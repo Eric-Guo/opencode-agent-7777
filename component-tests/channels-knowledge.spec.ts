@@ -481,7 +481,7 @@ test("the memory wiki groups documents, reads a page and saves edits with CAS fi
   await expect(panel.getByText("Prefers concise answers.")).toBeVisible()
   await expect(editor).toHaveCount(0)
 
-  await panel.getByRole("textbox", { name: "Filter memory paths", exact: true }).fill("misc")
+  await panel.getByRole("searchbox", { name: "Filter memory paths", exact: true }).fill("misc")
   await expect(panel.getByRole("heading", { name: "speaker/", exact: true })).toHaveCount(0)
   await expect(panel.getByRole("button", { name: "misc.txt", exact: true })).toBeVisible()
 })

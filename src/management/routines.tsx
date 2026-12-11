@@ -1,12 +1,15 @@
 import { For, Show, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Badge } from "@opencode/ui/badge"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { SettingsList } from "@/settings/list"
+import { SettingsRow } from "@/settings/row"
 import { SettingsPanelHeader } from "@/settings/section"
 import {
   clampDailyLimit,
@@ -23,6 +26,13 @@ import {
 
 type Operation = Extract<typeof NexusCommand.Type, { action: "application.operation" }>["operation"]
 type Rule = Extract<typeof NexusCommand.Type, { action: "routine.create" }>["rule"]
+
+const filters = [
+  { id: "all", label: "All routines" },
+  { id: "time", label: "Scheduled" },
+  { id: "event", label: "Event-triggered" },
+  { id: "check_in", label: "Silent check-ins" },
+] as const
 
 const operation = <T,>(c: ManagementClient, input: Operation) =>
   c.command<T>({ action: "application.operation", operation: input })
@@ -94,9 +104,25 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
             </strong>
           </>
         }
+        toolbar={
+          <SegmentedControl
+            class="segmented-control-v2--fit-content"
+            aria-label="Routine filter"
+            value={s.filter}
+            onChange={(value) => {
+              const filter = filters.find((filter) => filter.id === value)
+              if (filter) set("filter", filter.id)
+            }}
+          >
+            <For each={filters}>
+              {(filter) => <SegmentedControlItem value={filter.id}>{filter.label}</SegmentedControlItem>}
+            </For>
+          </SegmentedControl>
+        }
       >
         <div class="nexus-actions">
           <Button
+            variant="ghost-muted"
             onClick={() =>
               dialog.show(() => (
                 <AttentionDialog
@@ -111,40 +137,26 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
             {attentionSummary()}
           </Button>
           <Show when={s.data?.observations.length}>
-            <Button onClick={() => dialog.show(() => <ObservationsDialog observations={s.data?.observations ?? []} />)}>
+            <Button
+              variant="ghost-muted"
+              onClick={() => dialog.show(() => <ObservationsDialog observations={s.data?.observations ?? []} />)}
+            >
               {s.data?.observations.length} observed
             </Button>
           </Show>
           <Button
+            icon="plus"
             onClick={() =>
               dialog.show(() => <CreateRoutineDialog client={c} close={() => dialog.close()} saved={refresh} />)
             }
           >
             New routine
           </Button>
-          <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
             Refresh
           </Button>
         </div>
       </SettingsPanelHeader>
-      <div class="nexus-actions">
-        <For
-          each={
-            [
-              ["all", "All routines"],
-              ["time", "Scheduled"],
-              ["event", "Event-triggered"],
-              ["check_in", "Silent check-ins"],
-            ] as const
-          }
-        >
-          {([filter, label]) => (
-            <Button size="small" aria-pressed={s.filter === filter} onClick={() => set("filter", filter)}>
-              {label}
-            </Button>
-          )}
-        </For>
-      </div>
       <Show when={s.data} fallback={<p>Loading routines…</p>}>
         <Show
           when={rows().length}
@@ -159,33 +171,45 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
             </div>
           }
         >
-          <SettingsList>
+          <SettingsList variant="catalog">
             <For each={rows()}>
               {(row) => (
-                <div class="nexus-card">
-                  <h3>{row.name || "Untitled routine"}</h3>
-                  <p>
-                    <small>{routineStarts(row)}</small>
-                  </p>
-                  <p>{row.what.length > 240 ? row.what.slice(0, 240) + "…" : row.what}</p>
-                  <p>
-                    <span class="nexus-badge">{row.does === "check_in" ? "Silent check-in" : "Act & report"}</span>{" "}
-                    <span
-                      class={
-                        "nexus-badge" +
-                        (row.status === "active" ? " nexus-badge-ok" : row.status === "observe" ? " nexus-badge-warn" : "")
-                      }
-                    >
-                      {row.status}
-                    </span>
-                  </p>
-                  <small>
-                    {row.kind === "time" && row.next_run_at
-                      ? "Next: " + new Date(row.next_run_at).toLocaleString()
-                      : row.kind === "event"
-                        ? "Triggered by channel gate"
-                        : ""}
-                  </small>
+                <SettingsRow
+                  title={
+                    <div class="nexus-settings-row-heading">
+                      <h3>{row.name || "Untitled routine"}</h3>
+                      <Badge
+                        class={
+                          row.status === "active"
+                            ? "nexus-badge-ok"
+                            : row.status === "observe"
+                              ? "nexus-badge-warn"
+                              : undefined
+                        }
+                      >
+                        {row.status}
+                      </Badge>
+                    </div>
+                  }
+                  description={
+                    <>
+                      <p>
+                        <small>{routineStarts(row)}</small>
+                      </p>
+                      <p>{row.what.length > 240 ? row.what.slice(0, 240) + "…" : row.what}</p>
+                      <p>
+                        <Badge variant="subtle">{row.does === "check_in" ? "Silent check-in" : "Act & report"}</Badge>
+                      </p>
+                      <small>
+                        {row.kind === "time" && row.next_run_at
+                          ? "Next: " + new Date(row.next_run_at).toLocaleString()
+                          : row.kind === "event"
+                            ? "Triggered by channel gate"
+                            : ""}
+                      </small>
+                    </>
+                  }
+                >
                   <div class="nexus-actions">
                     <Show when={row.kind === "time" ? row.conversation_public_id : undefined}>
                       {(conversation) => (
@@ -221,7 +245,7 @@ export function Routines(props: { client: ManagementClient; open(workspace: stri
                       </Button>
                     </Show>
                   </div>
-                </div>
+                </SettingsRow>
               )}
             </For>
           </SettingsList>
@@ -306,13 +330,12 @@ function CreateRoutineDialog(props: { client: ManagementClient; close(): void; s
               <option value="event">Channel event</option>
             </select>
           </FieldRow>
-          <FieldRow label="Routine name">
-            <input
-              placeholder="e.g. Morning invoice & commitment check"
-              value={s.name}
-              onInput={(event) => set("name", event.currentTarget.value)}
-            />
-          </FieldRow>
+          <TextField
+            label="Routine name"
+            placeholder="e.g. Morning invoice & commitment check"
+            value={s.name}
+            onInput={(event) => set("name", event.currentTarget.value)}
+          />
           <FieldRow label="What should the agent do?">
             <textarea
               required
@@ -336,39 +359,51 @@ function CreateRoutineDialog(props: { client: ManagementClient; close(): void; s
               </select>
             </FieldRow>
             <Show when={s.cadence === "daily"}>
-              <FieldRow label="Time (HH:MM)">
-                <input required type="time" value={s.localTime} onInput={(event) => set("localTime", event.currentTarget.value)} />
-              </FieldRow>
-              <FieldRow label="Time zone">
-                <input required value={s.zone} onInput={(event) => set("zone", event.currentTarget.value)} />
-              </FieldRow>
+              <TextField
+                label="Time (HH:MM)"
+                required
+                type="time"
+                value={s.localTime}
+                onInput={(event) => set("localTime", event.currentTarget.value)}
+              />
+              <TextField
+                label="Time zone"
+                required
+                value={s.zone}
+                onInput={(event) => set("zone", event.currentTarget.value)}
+              />
             </Show>
             <Show when={s.cadence === "interval"}>
-              <FieldRow label="Every (seconds)">
-                <input
-                  required
-                  type="number"
-                  min={1}
-                  value={s.seconds}
-                  onInput={(event) => set("seconds", event.currentTarget.valueAsNumber)}
-                />
-              </FieldRow>
-              <FieldRow label="First run">
-                <input required type="datetime-local" step="1" value={s.startsAt} onInput={(event) => set("startsAt", event.currentTarget.value)} />
-              </FieldRow>
+              <TextField
+                label="Every (seconds)"
+                required
+                type="number"
+                min={1}
+                value={s.seconds}
+                onInput={(event) => set("seconds", event.currentTarget.valueAsNumber)}
+              />
+              <TextField
+                label="First run"
+                required
+                type="datetime-local"
+                step="1"
+                value={s.startsAt}
+                onInput={(event) => set("startsAt", event.currentTarget.value)}
+              />
             </Show>
           </Show>
           <Show when={s.kind === "event"}>
-            <FieldRow label="Source key">
-              <input value={s.source} onInput={(event) => set("source", event.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Keyword / text filter (optional)">
-              <input
-                placeholder="e.g. invoice, urgent, review requested"
-                value={s.pattern}
-                onInput={(event) => set("pattern", event.currentTarget.value)}
-              />
-            </FieldRow>
+            <TextField
+              label="Source key"
+              value={s.source}
+              onInput={(event) => set("source", event.currentTarget.value)}
+            />
+            <TextField
+              label="Keyword / text filter (optional)"
+              placeholder="e.g. invoice, urgent, review requested"
+              value={s.pattern}
+              onInput={(event) => set("pattern", event.currentTarget.value)}
+            />
           </Show>
           <div class="nexus-actions">
             <Button type="submit" disabled={c.state.busy}>
@@ -482,9 +517,7 @@ function EditRoutineDialog(props: { client: ManagementClient; row: RoutineItem; 
           <Show when={c.state.error}>
             <p role="alert">{c.state.error}</p>
           </Show>
-          <FieldRow label="Routine name">
-            <input value={s.name} onInput={(event) => set("name", event.currentTarget.value)} />
-          </FieldRow>
+          <TextField label="Routine name" value={s.name} onInput={(event) => set("name", event.currentTarget.value)} />
           <FieldRow label={row.kind === "time" ? "Prompt" : "Instructions"}>
             <textarea required rows={3} value={s.what} onInput={(event) => set("what", event.currentTarget.value)} />
           </FieldRow>
@@ -495,9 +528,11 @@ function EditRoutineDialog(props: { client: ManagementClient; row: RoutineItem; 
                 <option value="act">Act &amp; report outcome</option>
               </select>
             </FieldRow>
-            <FieldRow label="Keyword / text filter (optional)">
-              <input value={s.pattern} onInput={(event) => set("pattern", event.currentTarget.value)} />
-            </FieldRow>
+            <TextField
+              label="Keyword / text filter (optional)"
+              value={s.pattern}
+              onInput={(event) => set("pattern", event.currentTarget.value)}
+            />
           </Show>
           <Show when={row.kind === "time"}>
             <FieldRow label="Cadence">
@@ -510,28 +545,39 @@ function EditRoutineDialog(props: { client: ManagementClient; row: RoutineItem; 
               </select>
             </FieldRow>
             <Show when={s.cadence === "daily"}>
-              <FieldRow label="Time (HH:MM)">
-                <input required type="time" value={s.localTime} onInput={(event) => set("localTime", event.currentTarget.value)} />
-              </FieldRow>
-              <FieldRow label="Time zone">
-                <input required value={s.zone} onInput={(event) => set("zone", event.currentTarget.value)} />
-              </FieldRow>
+              <TextField
+                label="Time (HH:MM)"
+                required
+                type="time"
+                value={s.localTime}
+                onInput={(event) => set("localTime", event.currentTarget.value)}
+              />
+              <TextField
+                label="Time zone"
+                required
+                value={s.zone}
+                onInput={(event) => set("zone", event.currentTarget.value)}
+              />
             </Show>
             <Show when={s.cadence === "interval"}>
-              <FieldRow label="Every (seconds)">
-                <input
-                  required
-                  type="number"
-                  min={1}
-                  value={s.seconds}
-                  onInput={(event) => set("seconds", event.currentTarget.valueAsNumber)}
-                />
-              </FieldRow>
+              <TextField
+                label="Every (seconds)"
+                required
+                type="number"
+                min={1}
+                value={s.seconds}
+                onInput={(event) => set("seconds", event.currentTarget.valueAsNumber)}
+              />
             </Show>
             <Show when={s.cadence !== "daily"}>
-              <FieldRow label={s.cadence === "once" ? "Run at" : "First run"}>
-                <input required type="datetime-local" step="1" value={s.instant} onInput={(event) => set("instant", event.currentTarget.value)} />
-              </FieldRow>
+              <TextField
+                label={s.cadence === "once" ? "Run at" : "First run"}
+                required
+                type="datetime-local"
+                step="1"
+                value={s.instant}
+                onInput={(event) => set("instant", event.currentTarget.value)}
+              />
             </Show>
           </Show>
           <div class="nexus-actions">
@@ -595,18 +641,32 @@ function AttentionDialog(props: {
           <FieldRow label="Enable quiet hours">
             <input type="checkbox" checked={s.enabled} onChange={(event) => set("enabled", event.currentTarget.checked)} />
           </FieldRow>
-          <FieldRow label="Start">
-            <input required type="time" value={s.start} onInput={(event) => set("start", event.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="End">
-            <input required type="time" value={s.end} onInput={(event) => set("end", event.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="Time zone">
-            <input required value={s.zone} onInput={(event) => set("zone", event.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="Daily proactive outreach cap">
-            <input type="number" value={s.cap} onInput={(event) => set("cap", event.currentTarget.value)} />
-          </FieldRow>
+          <TextField
+            label="Start"
+            required
+            type="time"
+            value={s.start}
+            onInput={(event) => set("start", event.currentTarget.value)}
+          />
+          <TextField
+            label="End"
+            required
+            type="time"
+            value={s.end}
+            onInput={(event) => set("end", event.currentTarget.value)}
+          />
+          <TextField
+            label="Time zone"
+            required
+            value={s.zone}
+            onInput={(event) => set("zone", event.currentTarget.value)}
+          />
+          <TextField
+            label="Daily proactive outreach cap"
+            type="number"
+            value={s.cap}
+            onInput={(event) => set("cap", event.currentTarget.value)}
+          />
           <div class="nexus-actions">
             <Button type="submit" disabled={c.state.busy}>
               Save policy

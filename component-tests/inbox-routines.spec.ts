@@ -200,6 +200,13 @@ test("inbox tabs show counts, selection follows the queue and a wake refreshes t
 
   await expect(panel.getByRole("button", { name: "Needs you (2)", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(panel.getByRole("button", { name: "All (4)", exact: true })).toBeVisible()
+  const labels = panel
+    .getByRole("group", { name: "Inbox filter" })
+    .locator('[data-slot="segmented-control-v2-item-label"]')
+  await expect(labels).toHaveCount(5)
+  await expect
+    .poll(() => labels.evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth)))
+    .toBe(true)
   await expect(panel.getByText("2 proposed skills drafted by the agent", { exact: false })).toBeVisible()
   await expect(panel.locator(".nexus-inbox-row")).toHaveCount(2)
   await expect(detail).toHaveText("Task alpha")
@@ -540,7 +547,7 @@ test("routine cards list both kinds with counts, filters and next runs", async (
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
 
   await expect(panel.getByText("2 active · 1 silent check-in", { exact: false })).toBeVisible()
-  const cards = panel.locator(".nexus-card")
+  const cards = panel.locator('[data-component="settings-row"]')
   await expect(cards).toHaveCount(2)
   await expect(cards.nth(0)).toContainText("Morning invoice check")
   await expect(cards.nth(0)).toContainText("Daily at 09:00 (UTC)")
@@ -553,14 +560,14 @@ test("routine cards list both kinds with counts, filters and next runs", async (
   await expect(cards.nth(1)).toContainText("Triggered by channel gate")
 
   await panel.getByRole("button", { name: "Event-triggered", exact: true }).click()
-  await expect(panel.locator(".nexus-card")).toHaveCount(1)
-  await expect(panel.locator(".nexus-card")).toContainText("GitHub invoice watch")
+  await expect(panel.locator('[data-component="settings-row"]')).toHaveCount(1)
+  await expect(panel.locator('[data-component="settings-row"]')).toContainText("GitHub invoice watch")
   await panel.getByRole("button", { name: "Silent check-ins", exact: true }).click()
-  await expect(panel.locator(".nexus-card")).toHaveCount(1)
-  await expect(panel.locator(".nexus-card")).toContainText("Morning invoice check")
+  await expect(panel.locator('[data-component="settings-row"]')).toHaveCount(1)
+  await expect(panel.locator('[data-component="settings-row"]')).toContainText("Morning invoice check")
   await panel.getByRole("button", { name: "Scheduled", exact: true }).click()
-  await expect(panel.locator(".nexus-card")).toHaveCount(1)
-  await expect(panel.locator(".nexus-card")).toContainText("Morning invoice check")
+  await expect(panel.locator('[data-component="settings-row"]')).toHaveCount(1)
+  await expect(panel.locator('[data-component="settings-row"]')).toContainText("Morning invoice check")
 })
 
 test("a time routine's thread link opens its conversation", async ({ page }) => {
@@ -572,7 +579,7 @@ test("a time routine's thread link opens its conversation", async ({ page }) => 
   })
   await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
-  const cards = panel.locator(".nexus-card")
+  const cards = panel.locator('[data-component="settings-row"]')
   await expect(cards).toHaveCount(2)
   await expect(cards.nth(1).getByRole("button", { name: "Thread", exact: true })).toHaveCount(0)
   await cards.nth(0).getByRole("button", { name: "Thread", exact: true }).click()
@@ -714,8 +721,8 @@ test("toggling and removing routines posts scoped operations and refreshes the c
   })
   await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
-  const time = panel.locator(".nexus-card").filter({ hasText: "Morning invoice check" })
-  const event = panel.locator(".nexus-card").filter({ hasText: "GitHub invoice watch" })
+  const time = panel.locator('[data-component="settings-row"]').filter({ hasText: "Morning invoice check" })
+  const event = panel.locator('[data-component="settings-row"]').filter({ hasText: "GitHub invoice watch" })
 
   await time.getByRole("button", { name: "Pause", exact: true }).click()
   await expect.poll(() => operations.filter((op) => op.action === "routines.toggle").length).toBe(1)
@@ -737,7 +744,7 @@ test("toggling and removing routines posts scoped operations and refreshes the c
     kind: "event",
     public_id: "event-1",
   })
-  await expect(panel.locator(".nexus-card").filter({ hasText: "GitHub invoice watch" })).toHaveCount(0)
+  await expect(panel.locator('[data-component="settings-row"]').filter({ hasText: "GitHub invoice watch" })).toHaveCount(0)
 })
 
 test("event routines edit name, instructions, pattern and behavior", async ({ page }) => {
@@ -752,7 +759,7 @@ test("event routines edit name, instructions, pattern and behavior", async ({ pa
   })
   await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
-  await panel.locator(".nexus-card").getByRole("button", { name: "Edit", exact: true }).click()
+  await panel.locator('[data-component="settings-row"]').getByRole("button", { name: "Edit", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Edit event routine", exact: true })
 
   await expect(dialog.getByRole("textbox", { name: "Routine name", exact: true })).toHaveValue("GitHub invoice watch")
@@ -798,7 +805,7 @@ test("a stale time-routine edit surfaces the conflict and keeps the draft", asyn
   })
   await openSettingsSection(page, "Routines")
   const panel = page.getByRole("dialog", { name: "Routines", exact: true })
-  await panel.locator(".nexus-card").getByRole("button", { name: "Edit", exact: true }).click()
+  await panel.locator('[data-component="settings-row"]').getByRole("button", { name: "Edit", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Edit scheduled routine", exact: true })
 
   await expect(dialog.getByRole("textbox", { name: "Routine name", exact: true })).toHaveValue("Morning invoice check")

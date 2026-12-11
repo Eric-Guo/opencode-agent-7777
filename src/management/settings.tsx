@@ -9,8 +9,9 @@ import type { NexusSettings } from "@opencode/schema/nexus-settings"
 import type { ManagementClient } from "./client"
 import type { ModuleHost } from "./modules"
 import { SlotView } from "./slot"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { SettingsSection } from "@/settings/section"
+import { SettingsRow } from "@/settings/row"
 import { request } from "../nexus/controller"
 
 type KernelTool = { canonical: string; name: string; description: string }
@@ -115,45 +116,60 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
   return (
     <section>
       <SettingsSection title="Nexus account">
-        <p>
-          {s.setup?.status.origin} · {s.setup?.status.state}
-        </p>
         <Show when={s.setup?.status.error}>
           <p class="nexus-error">{s.setup?.status.error}</p>
         </Show>
-        <p>
-          {s.setup?.account
-            ? `Signed in: ${s.setup.account.id} (${s.setup.account.role})`
-            : "Sign in to manage your Nexus account and persona. The host retains your credentials."}
-        </p>
-        <div class="nexus-actions">
-          <Show
-            when={!s.setup?.account}
-            fallback={
-              <Button disabled={c.state.busy} onClick={() => void c.perform(() => account("logout"))}>
-                Sign out
+        <SettingsRow
+          title={s.setup?.account ? `Signed in: ${s.setup.account.id} (${s.setup.account.role})` : "Sign in to Nexus"}
+          description={
+            <>
+              <Show when={s.setup?.status}>
+                {(status) => <p>{[status().origin, status().state].filter(Boolean).join(" · ")}</p>}
+              </Show>
+              <Show when={!s.setup?.account}>
+                <p>Sign in to manage your Nexus account and persona. The host retains your credentials.</p>
+              </Show>
+            </>
+          }
+        >
+          <div class="nexus-actions">
+            <Show
+              when={!s.setup?.account}
+              fallback={
+                <Button
+                  variant="ghost-muted"
+                  disabled={c.state.busy}
+                  onClick={() => void c.perform(() => account("logout"))}
+                >
+                  Sign out
+                </Button>
+              }
+            >
+              <Button disabled={c.state.busy} onClick={() => void c.perform(() => account("login"))}>
+                Sign in with browser
               </Button>
-            }
-          >
-            <Button disabled={c.state.busy} onClick={() => void c.perform(() => account("login"))}>
-              Sign in with browser
+              <Button
+                variant="ghost-muted"
+                disabled={c.state.busy}
+                onClick={() => void c.perform(() => account("device"))}
+              >
+                Sign in with device code
+              </Button>
+            </Show>
+            <Button
+              variant="ghost-muted"
+              disabled={c.state.busy}
+              onClick={() =>
+                void c.perform(async () => {
+                  await c.chat.connect(c.workspace(), c.chat.s.id)
+                  if (!c.scope()) await refresh()
+                })
+              }
+            >
+              Refresh connection
             </Button>
-            <Button disabled={c.state.busy} onClick={() => void c.perform(() => account("device"))}>
-              Sign in with device code
-            </Button>
-          </Show>
-          <Button
-            disabled={c.state.busy}
-            onClick={() =>
-              void c.perform(async () => {
-                await c.chat.connect(c.workspace(), c.chat.s.id)
-                if (!c.scope()) await refresh()
-              })
-            }
-          >
-            Refresh connection
-          </Button>
-        </div>
+          </div>
+        </SettingsRow>
         <Show when={s.url}>
           <p>
             <a target="_blank" rel="noreferrer" href={s.url}>
@@ -188,15 +204,23 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
             }}
           >
             <h3>Pair this OpenCode service</h3>
-            <FieldRow label="Default model (provider/model)">
-              <input required value={s.model} onInput={(e) => set("model", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Workspace ID (optional; leave empty to create one)">
-              <input value={s.workspace} onInput={(e) => set("workspace", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Working directory on this machine">
-              <input required value={s.directory} onInput={(e) => set("directory", e.currentTarget.value)} />
-            </FieldRow>
+            <TextField
+              label="Default model (provider/model)"
+              required
+              value={s.model}
+              onInput={(e) => set("model", e.currentTarget.value)}
+            />
+            <TextField
+              label="Workspace ID (optional; leave empty to create one)"
+              value={s.workspace}
+              onInput={(e) => set("workspace", e.currentTarget.value)}
+            />
+            <TextField
+              label="Working directory on this machine"
+              required
+              value={s.directory}
+              onInput={(e) => set("directory", e.currentTarget.value)}
+            />
             <div class="nexus-actions">
               <Button type="submit" disabled={c.state.busy}>
                 Pair agent
@@ -294,15 +318,16 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
                     onChange={(e) => edit({ subagent_default: e.currentTarget.checked })}
                   />
                 </FieldRow>
-                <FieldRow label="Adaptations">
-                  <input value={current().adaptations} onInput={(e) => edit({ adaptations: e.currentTarget.value })} />
-                </FieldRow>
-                <FieldRow label="Custom adaptation directory">
-                  <input
-                    value={current().adaptations_dir ?? ""}
-                    onInput={(e) => edit({ adaptations_dir: e.currentTarget.value || null })}
-                  />
-                </FieldRow>
+                <TextField
+                  label="Adaptations"
+                  value={current().adaptations}
+                  onInput={(e) => edit({ adaptations: e.currentTarget.value })}
+                />
+                <TextField
+                  label="Custom adaptation directory"
+                  value={current().adaptations_dir ?? ""}
+                  onInput={(e) => edit({ adaptations_dir: e.currentTarget.value || null })}
+                />
                 <FieldRow label="Automatic title model">
                   <select
                     value={current().conversation_title_model ?? ""}
@@ -379,9 +404,7 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
         </Show>
         <Show when={c.chat.s.id}>
           <SettingsSection title="Memory review for this conversation">
-            <FieldRow label="Memory file path">
-              <input value={s.path} onInput={(e) => set("path", e.currentTarget.value)} />
-            </FieldRow>
+            <TextField label="Memory file path" value={s.path} onInput={(e) => set("path", e.currentTarget.value)} />
             <FieldRow label="Review model">
               <select value={s.reviewModel} onChange={(e) => set("reviewModel", e.currentTarget.value)}>
                 <option value="">Default</option>

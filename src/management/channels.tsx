@@ -8,8 +8,9 @@ import type { NamedAgent, OutboxMessage } from "@cybros/agent"
 import type { NexusBot } from "@opencode/schema/nexus-bot"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { SettingsRow } from "@/settings/row"
 import { acceptModes, ingestSummary, parseList, sourceError, type GateMode } from "./channels-model"
 
 type Operation = Extract<typeof NexusCommand.Type, { action: "application.operation" }>["operation"]
@@ -118,21 +119,24 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
       <SettingsPanelHeader
         title="Channels & Peers"
         description="Personal reach connectors with deterministic off / observe / auto intake gates, a durable outbox and scoped peer bots."
-      />
-      <div class="nexus-actions">
-        <SegmentedControl
-          aria-label="Channels view"
-          value={activeTab()}
-          onChange={(tab) => {
-            if (tab === "sources" || tab === "telegram" || tab === "peers") selectTab(tab)
-          }}
-        >
-          <SegmentedControlItem value="sources">Sources &amp; Gate</SegmentedControlItem>
-          <SegmentedControlItem value="telegram">Telegram</SegmentedControlItem>
-          <SegmentedControlItem value="peers">Peers</SegmentedControlItem>
-        </SegmentedControl>
+        toolbar={
+          <SegmentedControl
+            class="segmented-control-v2--fit-content"
+            aria-label="Channels view"
+            value={activeTab()}
+            onChange={(tab) => {
+              if (tab === "sources" || tab === "telegram" || tab === "peers") selectTab(tab)
+            }}
+          >
+            <SegmentedControlItem value="sources">Sources &amp; Gate</SegmentedControlItem>
+            <SegmentedControlItem value="telegram">Telegram</SegmentedControlItem>
+            <SegmentedControlItem value="peers">Peers</SegmentedControlItem>
+          </SegmentedControl>
+        }
+      >
         <Show when={activeTab() === "sources"}>
           <Button
+            variant="ghost-muted"
             onClick={() =>
               dialog.show(() => (
                 <SimulateDialog
@@ -150,19 +154,18 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
             Simulate event
           </Button>
           <Button
+            icon="plus"
             onClick={() =>
-              dialog.show(() => (
-                <SourceDialog client={c} close={() => dialog.close()} saved={() => refresh()} />
-              ))
+              dialog.show(() => <SourceDialog client={c} close={() => dialog.close()} saved={() => refresh()} />)
             }
           >
             Add source
           </Button>
         </Show>
-        <Button disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
           Refresh
         </Button>
-      </div>
+      </SettingsPanelHeader>
       <Show when={activeTab() === "sources"}>
         <Show when={s.outcome}>
           <p role="status">Event outcome: {s.outcome}</p>
@@ -170,72 +173,78 @@ export function Channels(props: { client: ManagementClient; selected?: string; s
         <Show when={s.overview} fallback={<p>Loading channels…</p>}>
           {(overview) => (
             <>
-              <h3>Intake sources ({overview().sources.length})</h3>
-              <Show when={overview().active_adapters.length}>
-                <p>
-                  <small>Active outbound adapters: {overview().active_adapters.join(", ")}</small>
-                </p>
-              </Show>
-              <Show when={!overview().sources.length}>
-                <p>
-                  No external sources registered. Start new sources in observe mode to audit event volume at zero
-                  token cost before switching to auto.
-                </p>
-              </Show>
-              <For each={overview().sources}>
-                {(source) => (
-                  <div class="nexus-card">
-                    <h3>{source.name}</h3>
-                    <p>
-                      <code>{source.source_key}</code>
-                    </p>
-                    <p>
-                      <small>
-                        {source.kind} · routes to{" "}
-                        {source.target === "personal" ? "Personal Desk (owner)" : source.target}
-                        {source.allowed_senders.length ? " · senders: " + source.allowed_senders.join(", ") : ""}
-                        {source.allowed_bots.length ? " · bots: " + source.allowed_bots.join(", ") : ""}
-                      </small>
-                    </p>
-                    <div class="nexus-actions">
-                      <For each={acceptModes}>
-                        {(mode) => (
-                          <Button
-                            size="small"
-                            aria-pressed={source.accept_mode === mode}
-                            disabled={c.state.busy}
-                            onClick={() => upsert(source, { accept_mode: mode })}
-                          >
-                            {mode}
-                          </Button>
-                        )}
-                      </For>
-                      <Button
-                        size="small"
-                        disabled={c.state.busy}
-                        onClick={() => upsert(source, { enabled: !source.enabled })}
-                      >
-                        {source.enabled ? "Disable" : "Enable"}
-                      </Button>
-                      <Show
-                        when={s.removing === source.source_key}
-                        fallback={
-                          <Button size="small" onClick={() => set("removing", source.source_key)}>
-                            Remove
-                          </Button>
-                        }
-                      >
-                        <Button size="small" disabled={c.state.busy} onClick={() => remove(source)}>
-                          Confirm remove
+              <SettingsSection title={`Intake sources (${overview().sources.length})`} variant="catalog">
+                <Show when={overview().active_adapters.length}>
+                  <p>
+                    <small>Active outbound adapters: {overview().active_adapters.join(", ")}</small>
+                  </p>
+                </Show>
+                <Show when={!overview().sources.length}>
+                  <p>
+                    No external sources registered. Start new sources in observe mode to audit event volume at zero
+                    token cost before switching to auto.
+                  </p>
+                </Show>
+                <For each={overview().sources}>
+                  {(source) => (
+                    <SettingsRow
+                      title={<h4>{source.name}</h4>}
+                      description={
+                        <>
+                          <p>
+                            <code>{source.source_key}</code>
+                          </p>
+                          <p>
+                            <small>
+                              {source.kind} · routes to{" "}
+                              {source.target === "personal" ? "Personal Desk (owner)" : source.target}
+                              {source.allowed_senders.length ? " · senders: " + source.allowed_senders.join(", ") : ""}
+                              {source.allowed_bots.length ? " · bots: " + source.allowed_bots.join(", ") : ""}
+                            </small>
+                          </p>
+                        </>
+                      }
+                    >
+                      <div class="nexus-actions">
+                        <For each={acceptModes}>
+                          {(mode) => (
+                            <Button
+                              size="small"
+                              aria-pressed={source.accept_mode === mode}
+                              disabled={c.state.busy}
+                              onClick={() => upsert(source, { accept_mode: mode })}
+                            >
+                              {mode}
+                            </Button>
+                          )}
+                        </For>
+                        <Button
+                          size="small"
+                          disabled={c.state.busy}
+                          onClick={() => upsert(source, { enabled: !source.enabled })}
+                        >
+                          {source.enabled ? "Disable" : "Enable"}
                         </Button>
-                        <Button size="small" onClick={() => set("removing", "")}>
-                          Cancel
-                        </Button>
-                      </Show>
-                    </div>
-                  </div>
-                )}
-              </For>
+                        <Show
+                          when={s.removing === source.source_key}
+                          fallback={
+                            <Button size="small" onClick={() => set("removing", source.source_key)}>
+                              Remove
+                            </Button>
+                          }
+                        >
+                          <Button size="small" disabled={c.state.busy} onClick={() => remove(source)}>
+                            Confirm remove
+                          </Button>
+                          <Button size="small" onClick={() => set("removing", "")}>
+                            Cancel
+                          </Button>
+                        </Show>
+                      </div>
+                    </SettingsRow>
+                  )}
+                </For>
+              </SettingsSection>
               <SettingsSection title="Durable outbox">
                 <p>
                   <small>Lease-claimed replies delivered to external channels.</small>
@@ -414,23 +423,16 @@ function SourceDialog(props: { client: ManagementClient; close(): void; saved():
           <Show when={c.state.error}>
             <p role="alert">{c.state.error}</p>
           </Show>
-          <FieldRow label="Source key">
-            <input
-              required
-              placeholder="webhook:github"
-              value={s.key}
-              onInput={(e) => set("key", e.currentTarget.value)}
-            />
-          </FieldRow>
-          <FieldRow label="Display name">
-            <input required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="Kind">
-            <input value={s.kind} onInput={(e) => set("kind", e.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="Target agent">
-            <input value={s.target} onInput={(e) => set("target", e.currentTarget.value)} />
-          </FieldRow>
+          <TextField
+            label="Source key"
+            required
+            placeholder="webhook:github"
+            value={s.key}
+            onInput={(e) => set("key", e.currentTarget.value)}
+          />
+          <TextField label="Display name" required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
+          <TextField label="Kind" value={s.kind} onInput={(e) => set("kind", e.currentTarget.value)} />
+          <TextField label="Target agent" value={s.target} onInput={(e) => set("target", e.currentTarget.value)} />
           <FieldRow label="Initial gate mode">
             <select value={s.mode} onChange={(e) => set("mode", e.currentTarget.value as GateMode)}>
               <option value="observe">Observe (audit only, 0 tokens)</option>
@@ -438,20 +440,18 @@ function SourceDialog(props: { client: ManagementClient; close(): void; saved():
               <option value="off">Off</option>
             </select>
           </FieldRow>
-          <FieldRow label="Allowed senders">
-            <input
-              placeholder="Comma separated sender ids"
-              value={s.senders}
-              onInput={(e) => set("senders", e.currentTarget.value)}
-            />
-          </FieldRow>
-          <FieldRow label="Allowed bots">
-            <input
-              placeholder="Comma separated bot ids"
-              value={s.bots}
-              onInput={(e) => set("bots", e.currentTarget.value)}
-            />
-          </FieldRow>
+          <TextField
+            label="Allowed senders"
+            placeholder="Comma separated sender ids"
+            value={s.senders}
+            onInput={(e) => set("senders", e.currentTarget.value)}
+          />
+          <TextField
+            label="Allowed bots"
+            placeholder="Comma separated bot ids"
+            value={s.bots}
+            onInput={(e) => set("bots", e.currentTarget.value)}
+          />
           <FieldRow label="Enabled">
             <input type="checkbox" checked={s.enabled} onChange={(e) => set("enabled", e.currentTarget.checked)} />
           </FieldRow>
@@ -525,12 +525,18 @@ function SimulateDialog(props: {
               <For each={props.sources}>{(source) => <option value={source.source_key} />}</For>
             </datalist>
           </FieldRow>
-          <FieldRow label="External event id">
-            <input required value={s.external} onInput={(e) => set("external", e.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="External thread key">
-            <input required value={s.thread} onInput={(e) => set("thread", e.currentTarget.value)} />
-          </FieldRow>
+          <TextField
+            label="External event id"
+            required
+            value={s.external}
+            onInput={(e) => set("external", e.currentTarget.value)}
+          />
+          <TextField
+            label="External thread key"
+            required
+            value={s.thread}
+            onInput={(e) => set("thread", e.currentTarget.value)}
+          />
           <FieldRow label="Event text">
             <textarea
               required
@@ -541,11 +547,7 @@ function SimulateDialog(props: {
             />
           </FieldRow>
           <FieldRow label="Addressed to the agent">
-            <input
-              type="checkbox"
-              checked={s.addressed}
-              onChange={(e) => set("addressed", e.currentTarget.checked)}
-            />
+            <input type="checkbox" checked={s.addressed} onChange={(e) => set("addressed", e.currentTarget.checked)} />
           </FieldRow>
           <div class="nexus-actions">
             <Button type="submit" disabled={c.state.busy}>
