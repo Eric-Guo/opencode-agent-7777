@@ -12,7 +12,6 @@ import { bounded } from "../runtime/server/operation"
 import {
   updateLive,
   projectTurn,
-  HISTORY_PAGE_SIZE,
   type Choices,
   type ConversationAction,
   type ConversationTarget,
@@ -25,6 +24,8 @@ import {
   type Resolution,
   type Snapshot,
 } from "./chat"
+import { publishConversationMetadata } from "./conversation-metadata"
+import { olderTurnCursor } from "./session-history"
 
 const root = "/api/7777"
 const DEFAULT_APPROVALS: readonly Approval[] = ["ask", "rules"]
@@ -465,11 +466,18 @@ export function createChatController(
     follow(id)
     persist()
   }
-  async function manageSession(target: ConversationTarget, action: ConversationAction, body: object = {}) {
+  async function manageSession(
+    target: ConversationTarget,
+    action: ConversationAction,
+    body: { title?: string; version?: number } = {},
+  ) {
     if (s.connection?.scope !== target.scope || s.sending || (target.id === s.id && !manageable())) return false
     set("sending", true)
     try {
       await api(`/chats/${encodeURIComponent(target.id)}/${action}`, target.scope, body, AbortSignal.timeout(15_000))
+      if (action === "rename" && body.title !== undefined)
+        publishConversationMetadata({ ...target, type: "renamed", title: body.title.trim() || target.id })
+      if (action === "archive" || action === "delete") publishConversationMetadata({ ...target, type: "unavailable" })
       if (action === "delete") storage.removeItem?.(`7777.nexus.${target.scope}.draft.${target.id}`)
       if (s.connection?.scope === target.scope && s.id === target.id) {
         if (action === "delete") openSelection("")
@@ -705,8 +713,9 @@ export function createChatController(
     const signal = historyReads.signal
     set("loadingHistory", true)
     try {
+      const before = s.snapshot.turns[0]?.position ?? 2_147_483_647
       const page = await api<TurnPage>(
-        path() + "/history?before=" + (s.snapshot.turns[0]?.position ?? 2147483647),
+        path() + "/history?before=" + before,
         s.connection.scope,
         undefined,
         signal,
@@ -719,7 +728,7 @@ export function createChatController(
       ].sort((a, b) => a.position - b.position)
       const restorePosition = beforePrepend?.()
       set("snapshot", reconcile({ ...s.snapshot, turns, expanded: true }))
-      set("hasOlder", page.before_position !== null && page.items.length === HISTORY_PAGE_SIZE)
+      set("hasOlder", olderTurnCursor(page, before) !== undefined)
       restorePosition?.()
     } catch (error) {
       if (!signal.aborted) fail(error)

@@ -1,6 +1,5 @@
-import type { Conversation, JsonObject, TaskDetail, TranscriptItem, Turn, TurnPage } from "@cybros/agent"
+import type { Conversation, JsonObject, TaskDetail, TranscriptItem, Turn } from "@cybros/agent"
 import type { McpTarget } from "./inspection"
-import { HISTORY_DIALOG_LIMIT } from "../constants/session"
 
 export type Connection = {
   scope: string
@@ -182,31 +181,6 @@ export function projectTurn(turn: Turn, parentID?: string): ChatTurn {
     text: userMessage && !internal ? "" : text,
     status,
   }
-}
-
-export function latestDialogs(turns: ChatTurn[]) {
-  const first = turns.filter((turn) => turn.prompt !== null).at(-HISTORY_DIALOG_LIMIT)
-  return first ? turns.slice(turns.indexOf(first)) : turns
-}
-
-export const HISTORY_PAGE_SIZE = 36
-
-export async function loadTurns(page: (before?: number) => Promise<TurnPage>, parentID?: string) {
-  const rows = new Map<string, ChatTurn>()
-  let before: number | undefined
-  let more = false
-  do {
-    const result = await page(before)
-    for (const turn of result.items) rows.set(turn.public_id, projectTurn(turn, parentID))
-    more =
-      result.items.length === HISTORY_PAGE_SIZE &&
-      result.before_position !== null &&
-      (before === undefined || result.before_position < before)
-    if (!more) break
-    before = result.before_position ?? undefined
-  } while (Array.from(rows.values()).filter((row) => row.prompt !== null).length < HISTORY_DIALOG_LIMIT)
-  const turns = latestDialogs(Array.from(rows.values()).sort((a, b) => a.position - b.position))
-  return { turns, hasOlder: more || turns.length < rows.size }
 }
 
 export type Frame = Pick<TranscriptItem, "type" | "turn_public_id" | "variant_public_id"> & {

@@ -2,7 +2,7 @@ import { isRecord } from "@opencode/util/record"
 import { mcpTarget } from "../src/nexus/inspection"
 import type { Conversation, JsonValue, Run, TaskDetail, Turn } from "@cybros/agent"
 import { outputPaths } from "./output-paths"
-import { HISTORY_PAGE_SIZE, loadTurns } from "../src/nexus/chat"
+import { HISTORY_PAGE_SIZE, loadTurns } from "../src/nexus/session-history"
 import { BridgeError, type Backend } from "./nexus"
 
 export function field(value: unknown, name: string) {
