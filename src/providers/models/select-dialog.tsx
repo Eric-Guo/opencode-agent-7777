@@ -3,7 +3,6 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Popover } from "@opencode/ui/popover"
 import { SearchList, type SearchListHandle } from "@opencode/ui/search-list"
-import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { abort } from "@opencode/util/abort"
@@ -36,6 +35,7 @@ import { currentData, currentDirectory } from "@/runtime/server/session-store-co
 import { sessionEvents } from "@/runtime/server/sync-session-compact"
 import { handleDocumentSearchKeydown } from "@/shell/commands/search-keydown"
 import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
+import { PickerSearchField } from "@/shell/commands/picker-search-field"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { matchesModelSearch } from "./search"
 import { isFreeModel } from "./models"
@@ -279,23 +279,17 @@ export function ModelSelectorPopoverView(props: {
           onSelect={(item) => closeWith(() => props.select(item))}
           field={(field) => (
             <div class="border-b border-v2-border-border-muted p-0.5">
-              <TextInput
+              <PickerSearchField
                 {...field}
                 ref={(el) => (searchRef = el)}
                 value={store.search}
+                onQuery={setSearch}
                 placeholder={language.t("dialog.model.search.placeholder")}
                 aria-label={language.t("dialog.model.search.placeholder")}
                 class="w-full"
                 leadingIcon={<Icon name="magnifying-glass" size="small" />}
                 showClearButton={!!store.search.trim()}
-                clearIcon="close"
-                onClearClick={() => {
-                  setSearch("")
-                  searchRef?.focus()
-                }}
-                spellcheck={false}
                 autocorrect="off"
-                autocomplete="off"
                 autocapitalize="off"
                 onKeyDown={(event) => {
                   if (event.key === "Escape" || event.key === "Tab") return

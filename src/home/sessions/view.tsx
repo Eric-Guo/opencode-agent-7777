@@ -1,9 +1,9 @@
 import type { SessionInfo } from "@opencode/client/promise"
 import { Icon } from "@opencode/ui/icon"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { TextInput } from "@opencode/ui/text-input"
 import { createMemo, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PickerSearchField } from "@/shell/commands/picker-search-field"
 import type { HomeSessionsController } from "./controller"
 import { groupSessions, recentSessionDescription, recentSessionTitle } from "./records"
 import type { HomeSessionSearchController } from "./search"
@@ -45,9 +45,8 @@ export function HomeSessionsView(props: {
 
   return (
     <div data-component="home-sessions">
-      <TextInput
+      <PickerSearchField
         ref={input}
-        type="text"
         role="combobox"
         aria-label={language.t("home.sessions.search.placeholder")}
         aria-controls={navigation.listID}
@@ -55,19 +54,11 @@ export function HomeSessionsView(props: {
         aria-autocomplete="list"
         aria-activedescendant={navigation.activeID()}
         value={props.search.query.value()}
+        onQuery={props.search.query.input}
         placeholder={language.t("home.sessions.search.placeholder")}
-        autocomplete="off"
-        spellcheck={false}
         class="w-full"
         appearance="large"
         leadingIcon={<Icon name="magnifying-glass" size="small" />}
-        showClearButton={!!props.search.query.value()}
-        clearIcon="close"
-        onClearClick={() => {
-          props.search.query.input("")
-          input.focus()
-        }}
-        onInput={(event) => props.search.query.input(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
           if (event.key === "Enter" && event.repeat) {

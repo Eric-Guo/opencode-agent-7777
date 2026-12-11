@@ -121,6 +121,9 @@ one row builder, and context/file mentions are independent of runtime wiring. At
 `@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.
 Suggestion and recent-session popups reuse public `@opencode/ui/menu-scroll`, following the main app's
 menu-scroll boundary. Local adapters retain height limits, viewport padding, keyboard reveal and search behavior.
+The compact `composer/editor/suggestion-popover.tsx` renders inline suggestions, command search and the prompt-history
+preview. Command, history, model and recent-session search use `shell/commands/picker-search-field.tsx` to compose
+public `TextInput` with query clearing and focus return. The pickers retain their own navigation and selection handlers.
 The composer editor keeps native scrolling; the timeline retains `ScrollView` for its custom thumb and keyboard navigation.
 The compact composer catalog adapter reads live shared location catalogs. Owned Solid resources track each read,
 replacing its status store and generation counter. Source changes and cleanup retire previous observations without
@@ -430,6 +433,14 @@ reordering, staged-only/end-revision diffs and GUI host contexts.
 
 Run `bun test`, `bun run typecheck`, `bun run build`, and browser interactions without restarting app/server.
 Request widgets, pickers and the composer also use `bun run test:components`. Keep evidence in ignored `node_modules/.cache/`.
+
+Composer and picker search fields (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with
+typecheck and the standalone and shared builds. The composer fixtures exercised pointer Clear in command search
+and keyboard Clear in prompt history, including focus and highlight restoration. Both source-map sets contained
+zero app or desktop paths. On port 4777, Clear returned focus to model, recent-session and history search.
+Escape returned focus to the composer or the Recent sessions trigger. Inline command navigation worked and the
+tab returned to the original empty draft with the session Ready at `1/9`. Evidence is in
+`node_modules/.cache/composer-picker-parity/`.
 
 Session-read boundaries (2026-12-11). All 791 Bun tests and 168 browser tests passed, along with typecheck and
 the standalone and shared builds. Focused tests covered a rename during title lookup and cancellation when

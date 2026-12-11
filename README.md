@@ -759,12 +759,12 @@ state. Activity ordering (including ID ties), local dates, invalid-date fallback
 search are preserved. The existing grouping and ordering tests now live in `home/sessions/records.test.ts`;
 `controller.test.ts` retains coverage for selecting the latest record and rejecting stale selections.
 
-Composer suggestion popups reuse `TextInput` and `MenuScroll` in `composer/editor/editor.tsx`.
-The shared field handles styling and clearing for command and prompt-history search. The shared viewport owns the
-popup scrollbar.
-Local code retains filtering, compact shortcuts, focus restoration, draft preservation and boundary-based sizing,
-including the 28 px search row and partial next-row hint. Inline slash commands and context suggestions use the
-same viewport without adding a separate search field.
+The compact `composer/editor/suggestion-popover.tsx` owns the suggestion list, viewport sizing and history preview.
+It uses public `MenuScroll` for the popup scrollbar, including the viewport shared by inline slash and mention suggestions.
+Command, prompt-history, model and recent-session search use `shell/commands/picker-search-field.tsx`.
+The adapter wraps public `TextInput` and restores focus to the field on Clear. Each picker supplies its own query,
+keyboard navigation and dismissal. Composer search cancels its initial focus frame if its field unmounts.
+The compact popup keeps the 28 px search row and partial next-row hint.
 
 `composer/editor/interaction.ts` also delegates active-row reconciliation, wrapping and selection to public
 `@opencode/ui/typeahead`. Its list and option IDs connect each listbox to the editor for inline suggestions or to
