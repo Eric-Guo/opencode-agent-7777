@@ -827,7 +827,8 @@ The local queue machine owns the operation and attempt; its driver listens to th
 Undo restores once after HTTP success or an explicit cancellation event. A delivered event settles without restoring,
 and a missing inbox row alone cannot confirm cancellation. Queue writes retain the transport's 60-second header
 limit. Failures schedule the existing runtime refresh without replaying mutations. Session changes or disposal
-settle the old caller and detach its listener; late responses cannot modify another activation or its draft.
+settle the old caller and detach its listener. Late responses cannot modify another activation or its draft.
+Queue cleanup checks for a live edit before restoring a draft so a detached client cannot leave a readiness warning.
 
 Editing temporarily loads a queued row into the composer and keeps the prior draft, caret, and retry state.
 `composer/queued-prompt.ts` builds replacements from editable mentions, attachments, and cards. It carries forward

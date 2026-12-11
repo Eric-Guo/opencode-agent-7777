@@ -125,7 +125,9 @@ export function createSessionQueue(input: {
   )
   onCleanup(() => {
     retireProjection()
-    dispatch({ type: "disposed" }, captureSessionOwnership())
+    // Cleanup can outlive the client. Only a live edit needs ownership to restore its draft.
+    const restore = selectQueueEditing(untrack(mutation)) && currentRuntime()?.alive() && state.session
+    dispatch({ type: "disposed" }, restore ? captureSessionOwnership() : undefined)
   })
   const [rows, setRows] = createStore<QueueRow[]>([])
   const pendingQueue = createMemo(() =>

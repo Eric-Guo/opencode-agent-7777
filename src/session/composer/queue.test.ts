@@ -59,6 +59,15 @@ browserSuite(import.meta.path, () => {
     setState({ session: undefined, error: "" })
   })
 
+  test.each(["", "existing read failure"])("detached queue cleanup preserves the session error %j", (error) => {
+    makeQueue()
+    setState("error", error)
+    // The session screen can release its client before Solid disposes the composer's queue.
+    connect(undefined)
+    disposers.pop()!()
+    expect(state.error).toBe(error)
+  })
+
   test("uses upstream's default delivery and offers Queue only while work is running", () => {
     let working = false
     const queue = makeQueue({ working: () => working, disabled: () => false })
