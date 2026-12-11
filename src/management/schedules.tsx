@@ -1,12 +1,14 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
 import type { Schedule, ScheduleExecutionPage } from "@cybros/agent"
 import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { request } from "../nexus/controller"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { SettingsRow } from "@/settings/row"
 import type { RecentPage } from "../nexus/chat"
 
 type ScheduleRow = Schedule & { writable?: boolean }
@@ -215,20 +217,19 @@ export function Schedules(props: {
     <section>
       <SettingsPanelHeader title="Scheduled jobs">
         <div class="nexus-actions">
-          <Button disabled={c.state.busy} onClick={() => void c.perform(() => refresh())}>
+          <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(() => refresh())}>
             Refresh
           </Button>
           <Show when={props.selected}>
-            <Button onClick={() => props.select("")}>All scheduled jobs</Button>
+            <Button icon="arrow-left" variant="ghost-muted" onClick={() => props.select("")}>
+              All scheduled jobs
+            </Button>
           </Show>
         </div>
       </SettingsPanelHeader>
       <For each={props.selected ? ["Detail"] : ["Active", "Paused", "Finished"]}>
         {(group) => (
-          <div class="nexus-card">
-            <Show when={group !== "Detail"}>
-              <h3>{group}</h3>
-            </Show>
+          <SettingsSection title={group === "Detail" ? "Scheduled job" : group} variant="catalog">
             <For
               each={
                 group === "Detail"
@@ -250,49 +251,71 @@ export function Schedules(props: {
                           : 0,
                       )
               }
+              fallback={<p class="nexus-settings-list-empty">{group === "Detail" ? "No job details." : "No jobs."}</p>}
             >
               {(row) => (
-                <article>
-                  <Show
-                    when={!props.selected && row.conversation_public_id}
-                    fallback={<strong>{row.name || row.prompt}</strong>}
-                  >
-                    <Button onClick={() => props.select(row.conversation_public_id + "/" + row.public_id)}>
-                      {row.name || row.prompt}
-                    </Button>
-                  </Show>
-                  <p>{row.prompt}</p>
-                  <small>
-                    {scheduleRule(row)} · {row.next_run_at ? new Date(row.next_run_at).toLocaleString() : row.status}
-                  </small>
-                  <Show when={row.last_error_code}>{(error) => <p>Last error: {error()}</p>}</Show>
-                  <Show when={row.last_execution}>
-                    {(execution) => (
+                <SettingsRow
+                  as="article"
+                  icon={<Icon name="calendar" />}
+                  title={
+                    <Show
+                      when={!props.selected && row.conversation_public_id}
+                      fallback={<strong>{row.name || row.prompt}</strong>}
+                    >
                       <Button
-                        disabled={!execution().child_conversation_public_id}
-                        onClick={() => props.open(c.workspace(), execution().child_conversation_public_id)}
+                        variant="ghost"
+                        flush="start"
+                        onClick={() => props.select(row.conversation_public_id + "/" + row.public_id)}
                       >
-                        Latest execution: {execution().status}
+                        {row.name || row.prompt}
                       </Button>
-                    )}
-                  </Show>
-                  <Show when={row.writable === false}>
-                    <p>Read-only conversation</p>
-                  </Show>
+                    </Show>
+                  }
+                  description={
+                    <>
+                      <p>{row.prompt}</p>
+                      <small>
+                        {scheduleRule(row)} ·{" "}
+                        {row.next_run_at ? new Date(row.next_run_at).toLocaleString() : row.status}
+                      </small>
+                      <Show when={row.last_error_code}>{(error) => <p>Last error: {error()}</p>}</Show>
+                      <Show when={row.writable === false}>
+                        <p>Read-only conversation</p>
+                      </Show>
+                    </>
+                  }
+                >
                   <div class="nexus-actions">
+                    <Show when={row.last_execution}>
+                      {(execution) => (
+                        <Button
+                          variant="ghost-muted"
+                          disabled={!execution().child_conversation_public_id}
+                          onClick={() => props.open(c.workspace(), execution().child_conversation_public_id)}
+                        >
+                          Latest execution: {execution().status}
+                        </Button>
+                      )}
+                    </Show>
                     <Button
+                      variant="ghost-muted"
                       disabled={!row.conversation_public_id}
                       onClick={() => props.open(c.workspace(), row.conversation_public_id!)}
                     >
                       {row.conversation_title || row.conversation_public_id || "Open conversation"}
                     </Button>
                     <Show when={row.writable !== false && ["active", "paused"].includes(row.status)}>
-                      <Button disabled={c.state.busy || !row.conversation_public_id} onClick={() => edit(row)}>
+                      <Button
+                        variant="ghost-muted"
+                        disabled={c.state.busy || !row.conversation_public_id}
+                        onClick={() => edit(row)}
+                      >
                         Edit
                       </Button>
                       <For each={["run", row.status === "paused" ? "resume" : "pause", "cancel"] as const}>
                         {(action) => (
                           <Button
+                            variant="ghost-muted"
                             disabled={c.state.busy || !row.conversation_public_id}
                             onClick={() =>
                               void c.perform(async () => {
@@ -318,16 +341,17 @@ export function Schedules(props: {
                       </For>
                     </Show>
                     <Button
+                      variant="ghost-muted"
                       disabled={c.state.busy || !row.conversation_public_id}
                       onClick={() => void c.perform(() => executions(row))}
                     >
                       Executions
                     </Button>
                   </div>
-                </article>
+                </SettingsRow>
               )}
             </For>
-          </div>
+          </SettingsSection>
         )}
       </For>
       <Show when={s.after}>
@@ -425,9 +449,7 @@ export function Schedules(props: {
                   </For>
                 </select>
               </FieldRow>
-              <FieldRow label="Name">
-                <input value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
-              </FieldRow>
+              <TextField label="Name" value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
               <FieldRow label="Prompt">
                 <textarea required value={s.prompt} onInput={(e) => set("prompt", e.currentTarget.value)} />
               </FieldRow>
@@ -456,33 +478,32 @@ export function Schedules(props: {
                 </select>
               </FieldRow>
               <Show when={s.kind !== "daily"}>
-                <FieldRow label="First run">
-                  <input
-                    required
-                    type="datetime-local"
-                    step="1"
-                    value={s.instant}
-                    onInput={(e) => set("instant", e.currentTarget.value)}
-                  />
-                </FieldRow>
+                <TextField
+                  label="First run"
+                  required
+                  type="datetime-local"
+                  step="1"
+                  value={s.instant}
+                  onInput={(e) => set("instant", e.currentTarget.value)}
+                />
               </Show>
               <Show when={s.kind === "interval"}>
-                <FieldRow label="Every (seconds)">
-                  <input
-                    type="number"
-                    min={1}
-                    value={s.seconds}
-                    onInput={(e) => set("seconds", e.currentTarget.valueAsNumber)}
-                  />
-                </FieldRow>
+                <TextField
+                  label="Every (seconds)"
+                  type="number"
+                  min={1}
+                  value={s.seconds}
+                  onInput={(e) => set("seconds", e.currentTarget.valueAsNumber)}
+                />
               </Show>
               <Show when={s.kind === "daily"}>
-                <FieldRow label="Local time">
-                  <input type="time" value={s.local} onInput={(e) => set("local", e.currentTarget.value)} />
-                </FieldRow>
-                <FieldRow label="Time zone">
-                  <input value={s.zone} onInput={(e) => set("zone", e.currentTarget.value)} />
-                </FieldRow>
+                <TextField
+                  label="Local time"
+                  type="time"
+                  value={s.local}
+                  onInput={(e) => set("local", e.currentTarget.value)}
+                />
+                <TextField label="Time zone" value={s.zone} onInput={(e) => set("zone", e.currentTarget.value)} />
               </Show>
               <FieldRow label="Permissions">
                 <select

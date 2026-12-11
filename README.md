@@ -520,9 +520,12 @@ The conversation dock uses the public OpenCode Tabs component in
 `src/management/conversation-dock.tsx`. Conversation-scoped tab state and the
 extension adapter live in `src/management`. The built-in tabs reuse the existing
 task, activity, context usage, schedule and WebRTC terminal views.
-The built-in panels share the Plugins page’s content width, section headings, grouped rows and responsive form layout.
-The Nexus Providers page in `src/management/providers.tsx` follows the main app’s settings catalog layout with shared
-OpenCode controls. It opens credential, definition and model management in a detail view inside the Providers tab.
+The built-in panels use a shared sticky page header with room for actions and filters, grouped settings rows, and a
+responsive form layout. Workspace, bot, routine, schedule, channel and terminal catalogs use these rows for their
+metadata and actions. Inbox, Routines, Knowledge, Integrations and Channels use the public OpenCode segmented control
+for their views. Text fields and JSON editors use public OpenCode field and input components.
+The Nexus Providers page in `src/management/providers.tsx` opens credential, definition and model management in a
+detail view inside the Providers tab.
 Extension panel entries appear in its navigation, and conversation header utilities appear under **Conversation preferences**.
 Management pages and extension lifecycle are owned by `src/management`; their
 service bridge boundaries live in `server/management.ts`, `server/setup.ts` and

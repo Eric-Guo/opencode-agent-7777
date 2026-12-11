@@ -1,6 +1,9 @@
-import { For, Show, createEffect, on, type JSX } from "solid-js"
+import { For, Show, createEffect, on, splitProps, type JSX } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Field } from "@opencode/ui/field"
+import { TextInput, type TextInputProps } from "@opencode/ui/text-input"
+import { Textarea } from "@opencode/ui/textarea"
 import { Schema } from "effect"
 import type { Nexus } from "@opencode/schema/nexus"
 
@@ -28,9 +31,21 @@ export function FieldRow(props: { label: string; children: JSX.Element; descript
   )
 }
 
+export function TextField(props: TextInputProps & { label: string; description?: string }) {
+  const [field, input] = splitProps(props, ["label", "description"])
+  return (
+    <Field class="nexus-field" invalid={input.invalid}>
+      <Field.Label>{field.label}</Field.Label>
+      <TextInput {...input} />
+      <Show when={field.description}>{(description) => <Field.Suffix>{description()}</Field.Suffix>}</Show>
+    </Field>
+  )
+}
+
 export function JsonInput(props: {
   value: unknown
   label: string
+  description?: string
   change(value: Schema.Json): void
   valid?(value: boolean): void
 }) {
@@ -48,8 +63,9 @@ export function JsonInput(props: {
   )
 
   return (
-    <FieldRow label={props.label}>
-      <textarea
+    <Field class="nexus-field" invalid={!!s.error}>
+      <Field.Label>{props.label}</Field.Label>
+      <Textarea
         rows={6}
         value={s.text}
         onInput={(event) => {
@@ -69,10 +85,11 @@ export function JsonInput(props: {
           props.valid?.(!s.error)
         }}
         ref={input}
-        aria-invalid={!!s.error}
+        invalid={!!s.error}
       />
+      <Show when={props.description}>{(description) => <Field.Suffix>{description()}</Field.Suffix>}</Show>
       <small role="status">{s.error}</small>
-    </FieldRow>
+    </Field>
   )
 }
 
@@ -137,9 +154,11 @@ export function ConfigurationForm(props: {
             }
           </For>
           <Show when={typeof definition.additionalProperties === "object"}>
-            <FieldRow label={`New ${path.at(-1)} entry`}>
-              <input value={group.name} onInput={(event) => setGroup("name", event.currentTarget.value)} />
-            </FieldRow>
+            <TextField
+              label={`New ${path.at(-1)} entry`}
+              value={group.name}
+              onInput={(event) => setGroup("name", event.currentTarget.value)}
+            />
             <Button
               disabled={props.busy || !group.name.trim() || entries().includes(group.name.trim())}
               onClick={() => {
@@ -158,68 +177,78 @@ export function ConfigurationForm(props: {
       )
     }
 
-    return (
-      <div class="nexus-field-group">
-        <FieldRow label={definition.title ?? path.at(-1)!} description={definition.description}>
-          <Show
-            when={!definition.writeOnly}
-            fallback={
-              <input
-                type="password"
-                autocomplete="new-password"
-                placeholder="Keep saved secret"
-                onInput={(e) => update(e.currentTarget.value)}
-              />
-            }
-          >
-            <Show
-              when={definition.enum}
-              fallback={
-                type === "boolean" ? (
-                  <input type="checkbox" checked={value() === true} onChange={(e) => update(e.currentTarget.checked)} />
-                ) : type === "string" ? (
-                  <input
-                    value={typeof value() === "string" ? String(value()) : ""}
-                    list={definition["x-nexus-choices"] ? "nexus-model-choices" : undefined}
-                    onInput={(e) => {
-                      if (
-                        !e.currentTarget.value &&
-                        Array.isArray(definition.type) &&
-                        definition.type.includes("null")
-                      ) {
-                        change(path, { op: "unset", path })
-                        return
-                      }
-                      update(e.currentTarget.value)
-                    }}
-                  />
-                ) : type === "number" || type === "integer" ? (
-                  <input
-                    type="number"
-                    step={type === "integer" ? 1 : "any"}
-                    value={Number(value() ?? 0)}
-                    onInput={(e) => update(e.currentTarget.valueAsNumber)}
-                  />
-                ) : (
-                  <JsonInput label="Value" value={value() ?? {}} change={update} />
-                )
+    const label = definition.title ?? path.at(-1)!
+    const description = definition.description
+    const control = () => {
+      if (definition.writeOnly)
+        return (
+          <TextField
+            label={label}
+            description={description}
+            type="password"
+            autocomplete="new-password"
+            placeholder="Keep saved secret"
+            onInput={(event) => update(event.currentTarget.value)}
+          />
+        )
+      if (definition.enum)
+        return (
+          <FieldRow label={label} description={description}>
+            <select
+              value={JSON.stringify(value())}
+              onChange={(event) =>
+                update(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(event.currentTarget.value))
               }
             >
-              {(values) => (
-                <select
-                  value={JSON.stringify(value())}
-                  onChange={(e) =>
-                    update(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(e.currentTarget.value))
-                  }
-                >
-                  <For each={values()}>
-                    {(choice) => <option value={JSON.stringify(choice)}>{String(choice ?? "Not set")}</option>}
-                  </For>
-                </select>
-              )}
-            </Show>
-          </Show>
-        </FieldRow>
+              <For each={definition.enum}>
+                {(choice) => <option value={JSON.stringify(choice)}>{String(choice ?? "Not set")}</option>}
+              </For>
+            </select>
+          </FieldRow>
+        )
+      if (type === "boolean")
+        return (
+          <FieldRow label={label} description={description}>
+            <input
+              type="checkbox"
+              checked={value() === true}
+              onChange={(event) => update(event.currentTarget.checked)}
+            />
+          </FieldRow>
+        )
+      if (type === "string")
+        return (
+          <TextField
+            label={label}
+            description={description}
+            value={typeof value() === "string" ? String(value()) : ""}
+            list={definition["x-nexus-choices"] ? "nexus-model-choices" : undefined}
+            onInput={(e) => {
+              if (!e.currentTarget.value && Array.isArray(definition.type) && definition.type.includes("null")) {
+                change(path, { op: "unset", path })
+                return
+              }
+              update(e.currentTarget.value)
+            }}
+          />
+        )
+      if (type === "number" || type === "integer")
+        return (
+          <TextField
+            label={label}
+            description={description}
+            type="number"
+            step={type === "integer" ? 1 : "any"}
+            value={Number(value() ?? 0)}
+            onInput={(e) => update(e.currentTarget.valueAsNumber)}
+          />
+        )
+      return <JsonInput label={label} description={description} value={value() ?? {}} change={update} />
+    }
+
+    return (
+      <div class="nexus-field-group">
+        {control()}
         <div class="nexus-actions">
           <Button size="small" onClick={() => change(path, { op: "unset", path })}>
             Restore default

@@ -7,7 +7,7 @@
     white-space: normal;
     text-align: start;
     font-weight: 530;
-    scroll-margin-block: 12px;
+    scroll-margin-block-end: 12px;
   }
 
   .nexus-plugin-toggle svg {
@@ -60,6 +60,10 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
+
+    > [data-component="text-input-v2"] {
+      width: 100%;
+    }
   }
 
   .nexus-package-activation {

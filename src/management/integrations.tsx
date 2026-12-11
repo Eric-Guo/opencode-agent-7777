@@ -8,7 +8,7 @@ import type { Nexus } from "@opencode/schema/nexus"
 import type { NamedAgent } from "@cybros/agent"
 import type { ManagementClient } from "./client"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
-import { FieldRow, ConfigurationForm } from "./fields"
+import { FieldRow, ConfigurationForm, TextField } from "./fields"
 
 export function Integrations(props: { client: ManagementClient }) {
   const c = props.client
@@ -21,19 +21,24 @@ export function Integrations(props: { client: ManagementClient }) {
 
   return (
     <section>
-      <SettingsPanelHeader title="Integrations">
-        <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+      <SettingsPanelHeader
+        title="Integrations"
+        toolbar={
+          <SegmentedControl
+            class="segmented-control-v2--fit-content"
+            value={s.selected}
+            aria-label="Integration"
+            onChange={(value) => value && set("selected", value)}
+          >
+            <SegmentedControlItem value="nexus.ingress-telegram">Telegram</SegmentedControlItem>
+            <SegmentedControlItem value="nexus.mcp">MCP</SegmentedControlItem>
+          </SegmentedControl>
+        }
+      >
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
           Refresh
         </Button>
       </SettingsPanelHeader>
-      <SegmentedControl
-        value={s.selected}
-        aria-label="Integration"
-        onChange={(value) => value && set("selected", value)}
-      >
-        <SegmentedControlItem value="nexus.ingress-telegram">Telegram</SegmentedControlItem>
-        <SegmentedControlItem value="nexus.mcp">MCP</SegmentedControlItem>
-      </SegmentedControl>
       <Show
         when={s.rows.find((row) => row.id === s.selected)}
         keyed
@@ -217,18 +222,20 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
             })
           }}
         >
-          <FieldRow label="Connection name">
-            <input required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
-          </FieldRow>
-          <FieldRow label="BotFather token">
-            <input
-              type="password"
-              autocomplete="new-password"
-              placeholder="Keep saved token"
-              value={s.token}
-              onInput={(e) => set("token", e.currentTarget.value)}
-            />
-          </FieldRow>
+          <TextField
+            label="Connection name"
+            required
+            value={s.name}
+            onInput={(e) => set("name", e.currentTarget.value)}
+          />
+          <TextField
+            label="BotFather token"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Keep saved token"
+            value={s.token}
+            onInput={(e) => set("token", e.currentTarget.value)}
+          />
           <FieldRow label="Clear saved token">
             <input type="checkbox" checked={s.clear} onChange={(e) => set("clear", e.currentTarget.checked)} />
           </FieldRow>
@@ -295,31 +302,27 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
               }
             >
               {([key, label]) => (
-                <FieldRow label={label}>
-                  <input value={s[key]} onInput={(e) => set(key, e.currentTarget.value)} />
-                </FieldRow>
+                <TextField label={label} value={s[key]} onInput={(e) => set(key, e.currentTarget.value)} />
               )}
             </For>
             <FieldRow label="Enabled">
               <input type="checkbox" checked={s.active} onChange={(e) => set("active", e.currentTarget.checked)} />
             </FieldRow>
-            <FieldRow label="Discard messages older than (seconds)">
-              <input
-                type="number"
-                min={1}
-                value={s.stale}
-                onInput={(e) => set("stale", e.currentTarget.valueAsNumber)}
-              />
-            </FieldRow>
-            <FieldRow label="Input debounce (seconds)">
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={s.debounce}
-                onInput={(e) => set("debounce", e.currentTarget.valueAsNumber)}
-              />
-            </FieldRow>
+            <TextField
+              label="Discard messages older than (seconds)"
+              type="number"
+              min={1}
+              value={s.stale}
+              onInput={(e) => set("stale", e.currentTarget.valueAsNumber)}
+            />
+            <TextField
+              label="Input debounce (seconds)"
+              type="number"
+              min={0}
+              max={10}
+              value={s.debounce}
+              onInput={(e) => set("debounce", e.currentTarget.valueAsNumber)}
+            />
             <div class="nexus-actions">
               <Button type="submit" disabled={c.state.busy}>
                 Save routing
@@ -354,9 +357,7 @@ function Telegram(props: { client: ManagementClient; configuration: Record<strin
               <option>ignored_users</option>
             </select>
           </FieldRow>
-          <FieldRow label="Telegram ID">
-            <input value={s.value} onInput={(e) => set("value", e.currentTarget.value)} />
-          </FieldRow>
+          <TextField label="Telegram ID" value={s.value} onInput={(e) => set("value", e.currentTarget.value)} />
           <div class="nexus-actions">
             <For each={["add", "remove"]}>
               {(operation) => (
@@ -423,17 +424,23 @@ function Mcp(props: { client: ManagementClient }) {
   onMount(() => void c.perform(refresh))
 
   return (
-    <SettingsSection title="MCP servers">
+    <SettingsSection title="MCP servers" variant="catalog">
       <For each={s.rows}>
         {(row) => (
-          <div class="nexus-card">
-            <h3>{row.server}</h3>
-            <p>Tools: {(row.tools ?? []).map((tool) => tool.name).join(", ")}</p>
-            <p>Documents: {(row.documents ?? []).map((document) => document.name).join(", ")}</p>
+          <SettingsRow
+            title={<h4>{row.server}</h4>}
+            description={
+              <>
+                <p>Tools: {(row.tools ?? []).map((tool) => tool.name).join(", ")}</p>
+                <p>Documents: {(row.documents ?? []).map((document) => document.name).join(", ")}</p>
+              </>
+            }
+          >
             <div class="nexus-actions">
               <For each={["probe", "enable", "disable", "login", "logout"]}>
                 {(action) => (
                   <Button
+                    variant="ghost-muted"
                     disabled={c.state.busy}
                     onClick={() =>
                       void c.perform(async () => {
@@ -457,7 +464,7 @@ function Mcp(props: { client: ManagementClient }) {
                 )}
               </For>
             </div>
-          </div>
+          </SettingsRow>
         )}
       </For>
       <Show when={s.url}>
@@ -466,9 +473,7 @@ function Mcp(props: { client: ManagementClient }) {
         </a>
       </Show>
       <Show when={s.attempt}>
-        <FieldRow label="Authorization code">
-          <input value={s.code} onInput={(e) => set("code", e.currentTarget.value)} />
-        </FieldRow>
+        <TextField label="Authorization code" value={s.code} onInput={(e) => set("code", e.currentTarget.value)} />
         <div class="nexus-actions">
           <For each={[false, true]}>
             {(cancel) => (

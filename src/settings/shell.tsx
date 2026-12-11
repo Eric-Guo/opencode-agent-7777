@@ -173,10 +173,7 @@ export function SettingsScreen(props: {
         >
           <div class="nexus-settings-content">
             <Show
-              when={
-                ["Plugins", "Settings"].includes(props.page) ||
-                props.host.entries("main").some((entry) => entry.id === props.page)
-              }
+              when={props.page === "Settings" || props.host.entries("main").some((entry) => entry.id === props.page)}
             >
               <SettingsPanelHeader title={label()} />
             </Show>

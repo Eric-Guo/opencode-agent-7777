@@ -4,7 +4,6 @@ import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Icon } from "@opencode/ui/icon"
-import { TextInput } from "@opencode/ui/text-input"
 import { Schema } from "effect"
 import type { ModelProvider, PlatformModelProviderConfiguration, PlatformDiscoveredModel } from "@cybros/agent"
 import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
@@ -14,6 +13,7 @@ import { ProviderModelIcon } from "../providers/provider-icon"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
 import { SettingsPanelHeader } from "@/settings/section"
+import { PickerSearchField } from "@/shell/commands/picker-search-field"
 import { FieldRow, JsonInput } from "./fields"
 
 const Definition = Schema.Record(Schema.String, Schema.Json)
@@ -116,41 +116,36 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
   return (
     <section ref={panel}>
       <div hidden={editing()}>
-        <div class="nexus-provider-catalog-header">
-          <SettingsPanelHeader title="Providers" description="Managing Nexus providers requires administrator access.">
-            <div class="nexus-actions">
-              <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-                Refresh providers
-              </Button>
-              <Button
-                icon="plus"
-                disabled={c.state.busy}
-                onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-                  set({ adding: true, newId: "", newDefinition: {} })
-                  focusEditor(event.currentTarget)
-                }}
-              >
-                Add provider
-              </Button>
-            </div>
-          </SettingsPanelHeader>
-          <TextInput
-            ref={searchInput}
-            class="nexus-provider-search"
-            type="search"
-            leadingIcon={<Icon name="magnifying-glass" />}
-            aria-label="Search providers"
-            placeholder="Search providers"
-            value={s.search}
-            onInput={(event) => set("search", event.currentTarget.value)}
-            showClearButton={!!s.search}
-            clearLabel="Clear provider search"
-            onClearClick={() => {
-              set("search", "")
-              searchInput.focus()
+        <SettingsPanelHeader
+          title="Providers"
+          description="Managing Nexus providers requires administrator access."
+          toolbar={
+            <PickerSearchField
+              ref={searchInput}
+              type="search"
+              leadingIcon={<Icon name="magnifying-glass" />}
+              aria-label="Search providers"
+              placeholder="Search providers"
+              value={s.search}
+              clearLabel="Clear provider search"
+              onQuery={(value) => set("search", value)}
+            />
+          }
+        >
+          <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+            Refresh providers
+          </Button>
+          <Button
+            icon="plus"
+            disabled={c.state.busy}
+            onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+              set({ adding: true, newId: "", newDefinition: {} })
+              focusEditor(event.currentTarget)
             }}
-          />
-        </div>
+          >
+            Add provider
+          </Button>
+        </SettingsPanelHeader>
         <div class="nexus-provider-catalog">
           <SettingsList variant="catalog">
             <For each={providers()}>
@@ -215,6 +210,7 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
               Back to providers
             </Button>
             <SettingsPanelHeader
+              sticky={false}
               title={
                 s.configuration ? (
                   <span class="nexus-provider-name">
