@@ -16,6 +16,7 @@ async function fixture(
   address = "/component-tests/nexus-chat.html",
   workspace = "one",
 ) {
+  let defaultWorkspace = "one"
   await page.route("**/api/7777/**", async (route) => {
     const url = new URL(route.request().url())
 
@@ -30,7 +31,7 @@ async function fixture(
       })
 
     if (url.pathname.endsWith("/connection")) {
-      const workspace = url.searchParams.get("workspace") ?? "one"
+      const workspace = url.searchParams.get("workspace") ?? defaultWorkspace
 
       return route.fulfill({
         json: {
@@ -94,6 +95,7 @@ async function fixture(
       if (input.action === "workspace.list")
         return route.fulfill({
           json: {
+            selected: defaultWorkspace,
             items: [
               { public_id: "one", name: "First workspace", dedicated: true },
               { public_id: "two", name: "Shared workspace", dedicated: false },
@@ -103,6 +105,7 @@ async function fixture(
 
       const result = await command(input)
       if (result instanceof Error) return route.fulfill({status: 503, json: {error: result.message}})
+      if (input.action === "workspace.use") defaultWorkspace = String(input.workspace)
       return route.fulfill({json: result})
     }
 
@@ -112,6 +115,68 @@ async function fixture(
   if (address.includes("/panels/")) await expect(page.getByRole("dialog")).toBeVisible()
   else await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue(workspace)
 }
+
+test("the Workspaces list marks the current and saved default workspaces independently", async ({ page }) => {
+  let refuse = true
+  const writes: unknown[] = []
+  await fixture(
+    page,
+    (input) => {
+      if (input.action !== "workspace.use") return []
+      writes.push(input.workspace)
+      if (input.workspace === "two" && refuse) return new Error("Workspace save refused")
+      return { public_id: input.workspace }
+    },
+    "/component-tests/nexus-chat.html#/workspaces/one/conversations/conversation",
+  )
+  const panel = page.getByRole("dialog", { name: "Workspaces", exact: true })
+  const row = (name: string) => panel.locator('[data-component="settings-row"]').filter({ hasText: name })
+  const save = (name: string) => row(name).getByRole("button", { name: "Use as default" })
+  const current = (name: string) => row(name).getByText("Current workspace", { exact: true })
+  const savedDefault = (name: string) => row(name).getByText("Default workspace", { exact: true })
+  const picker = page.getByRole("combobox", { name: "Workspace", exact: true })
+
+  await openSettingsSection(page, "Workspaces")
+  await expect(current("First workspace")).toBeVisible()
+  await expect(savedDefault("First workspace")).toBeVisible()
+  await save("First workspace").click()
+  await expect(panel.getByRole("status")).toHaveText("Default workspace saved.")
+  await panel.getByRole("button", { name: "Back to conversation" }).click()
+  await expect(page).toHaveURL(/#\/workspaces\/one\/conversations\/conversation$/)
+
+  await openSettingsSection(page, "Workspaces")
+  await save("Shared workspace").click()
+  await expect(panel.getByRole("alert")).toHaveText("Workspace save refused")
+  await expect(page).toHaveURL(/#\/workspaces\/one\/panels\/workspaces$/)
+  await expect(current("First workspace")).toBeVisible()
+  await expect(savedDefault("First workspace")).toBeVisible()
+
+  refuse = false
+  await save("Shared workspace").click()
+  await expect(panel.getByRole("status")).toHaveText("Default workspace saved.")
+  await expect(page).toHaveURL(/#\/workspaces\/two\/panels\/workspaces$/)
+  await expect(current("Shared workspace")).toBeVisible()
+  await expect(savedDefault("Shared workspace")).toBeVisible()
+  await expect(current("First workspace")).toHaveCount(0)
+  await expect(savedDefault("First workspace")).toHaveCount(0)
+  await panel.getByRole("button", { name: "Back to conversation" }).click()
+  await expect(picker).toHaveValue("two")
+  await expect(page).toHaveURL(/#\/workspaces\/two$/)
+  await page.reload()
+  await expect(picker).toHaveValue("two")
+  await picker.selectOption("one")
+  await expect(picker).toHaveValue("one")
+  await openSettingsSection(page, "Workspaces")
+  await expect(current("First workspace")).toBeVisible()
+  await expect(current("Shared workspace")).toHaveCount(0)
+  await expect(savedDefault("Shared workspace")).toBeVisible()
+  await expect(savedDefault("First workspace")).toHaveCount(0)
+
+  await save("First workspace").click()
+  await expect(savedDefault("First workspace")).toBeVisible()
+  await expect(savedDefault("Shared workspace")).toHaveCount(0)
+  expect(writes).toEqual(["one", "two", "two", "one"])
+})
 
 test("settings panels share the Plugins column, keep their headers in view and stack narrow fields", async ({ page }) => {
   await fixture(page, (input) => input.action === "extension.list" ? [] : { packages: [] })
@@ -1606,6 +1671,9 @@ test("untouched package activation omits configuration and installation controls
   await settings.getByRole("button", { name: "Save default runner" }).click()
   await settings.getByRole("combobox", { name: "Default workspace", exact: true }).selectOption("two")
   await settings.getByRole("button", { name: "Save default workspace" }).click()
+  await expect(page).toHaveURL(/#\/workspaces\/two\/panels\/settings$/)
+  await expect(settings.getByRole("combobox", { name: "Default workspace", exact: true })).toHaveValue("two")
+  await expect(settings.getByRole("status")).toHaveText("Default workspace saved.")
   await settings.getByRole("textbox", { name: "Default working directory" }).fill("/scratch")
   await settings.getByRole("button", { name: "Save default directory" }).click()
   await settings.getByRole("button", { name: "Restore configured directory" }).click()
@@ -1616,6 +1684,8 @@ test("untouched package activation omits configuration and installation controls
     { action: "extension.call", name: "env", input: { root: "/scratch" } },
     { action: "extension.call", name: "env", input: { clear: true } },
   ])
+  await settings.getByRole("button", { name: "Back to conversation" }).click()
+  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveValue("two")
 })
 
 test("simulated channel intake refreshes the gate and Inbox replies steer active work", async ({ page }) => {

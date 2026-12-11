@@ -24,10 +24,10 @@ export function createManagementClient(chat: ChatController) {
   const pending = new Set<symbol>()
   const reportError = (error: unknown) => set("error", error instanceof Error ? error.message : String(error))
 
-  async function perform(action: () => Promise<unknown>) {
+  async function perform(action: () => Promise<unknown>, { keepNotice = false } = {}) {
     const operation = Symbol()
     pending.add(operation)
-    set({ busy: true, error: "", notice: "" })
+    set({ busy: true, error: "", notice: keepNotice ? state.notice : "" })
 
     try {
       await action()

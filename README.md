@@ -553,8 +553,11 @@ and `routines-model.ts`. Held decisions reuse the conversation `DecisionDock`,
 the transcript preview reads the existing `/chats/<id>` snapshot and quick
 replies use the composer's sealed prepare/inputs flow with steering delivery.
 Installation defaults for runner, workspace and working directory are kept in
-`src/management/settings.tsx`. The terminal key strip and viewport fitting stay
-with the WebRTC viewer in `src/management/terminals.tsx`. Output previews in
+`src/management/settings.tsx`. Saving the default workspace there or in the
+Workspaces catalog also switches the current workspace through `src/nexus/navigation.ts`.
+The catalog marks the workspace selected in the conversation header and the saved installation default independently.
+The terminal key strip and viewport fitting stay with the WebRTC viewer in
+`src/management/terminals.tsx`. Output previews in
 `src/nexus/output-files.tsx` use the shared file-media renderer.
 
 Run `bun run test`, `bun run typecheck`, `bun run build` and `bun run test:components`

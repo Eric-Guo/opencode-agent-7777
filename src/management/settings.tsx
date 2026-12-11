@@ -23,7 +23,11 @@ type Setup = {
   account: { id: string; role: string } | null
 }
 
-export function Settings(props: { client: ManagementClient; host: ModuleHost }) {
+export function Settings(props: {
+  client: ManagementClient
+  host: ModuleHost
+  saveDefaultWorkspace: (workspace: string) => Promise<boolean>
+}) {
   const c = props.client
 
   const [s, set] = createStore({
@@ -239,7 +243,7 @@ export function Settings(props: { client: ManagementClient; host: ModuleHost }) 
         </Show>
       </SettingsSection>
       <Show when={c.scope() && s.setup?.status.state === "ready"}>
-        <InstallationDefaults client={c} />
+        <InstallationDefaults client={c} saveDefaultWorkspace={props.saveDefaultWorkspace} />
       </Show>
       <Show when={values()}>
         {(current) => (
@@ -459,7 +463,10 @@ function modelOptions(models: string[], saved: string | null | undefined, select
   return [...new Set([...models, ...(saved ? [saved] : []), ...(selected ? [selected] : [])])]
 }
 
-function InstallationDefaults(props: { client: ManagementClient }) {
+function InstallationDefaults(props: {
+  client: ManagementClient
+  saveDefaultWorkspace: (workspace: string) => Promise<boolean>
+}) {
   const c = props.client
   type Environment = { root: string; source: "api" | "settings" }
   type Runners = {
@@ -494,7 +501,7 @@ function InstallationDefaults(props: { client: ManagementClient }) {
       c.notice("Default working directory saved.")
     })
 
-  onMount(() => void c.perform(load))
+  onMount(() => void c.perform(load, { keepNotice: true }))
 
   return (
     <SettingsSection title="Installation defaults">
@@ -546,10 +553,8 @@ function InstallationDefaults(props: { client: ManagementClient }) {
             onSubmit={(event) => {
               event.preventDefault()
               void c.perform(async () => {
-                const workspace = await c.command<WorkspaceSummary>({ action: "workspace.use", workspace: s.workspace })
-
-                set("workspaces", "selected", workspace.public_id)
-                c.notice("Default workspace saved.")
+                const workspace = s.workspace
+                if (await props.saveDefaultWorkspace(workspace)) set("workspaces", "selected", workspace)
               })
             }}
           >
@@ -570,7 +575,16 @@ function InstallationDefaults(props: { client: ManagementClient }) {
               </select>
             </FieldRow>
             <div class="nexus-actions">
-              <Button type="submit" disabled={c.state.busy || !s.workspace || s.workspace === s.workspaces?.selected}>
+              <Button
+                type="submit"
+                disabled={
+                  c.state.busy ||
+                  c.chat.s.connecting ||
+                  c.chat.s.sending ||
+                  !s.workspace ||
+                  (s.workspace === s.workspaces?.selected && s.workspace === c.workspace())
+                }
+              >
                 Save default workspace
               </Button>
             </div>
