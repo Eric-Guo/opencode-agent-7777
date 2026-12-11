@@ -232,6 +232,82 @@
     color: var(--v2-text-text-muted);
   }
 
+  .nexus-provider-catalog-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: grid;
+    gap: 20px;
+    padding-block-end: 16px;
+    background: var(--v2-background-bg-base);
+
+    .nexus-panel-header {
+      align-items: flex-start;
+      margin: 0;
+    }
+
+    .nexus-panel-header p {
+      font-size: 12px;
+    }
+
+    .nexus-provider-search {
+      width: min(100%, 280px);
+    }
+  }
+
+  .nexus-provider-catalog {
+    [data-component="settings-row"] {
+      padding-block: 10px;
+    }
+
+    [data-slot="settings-row-description"] {
+      margin-inline-start: 24px;
+      font-size: 12px;
+    }
+
+    button {
+      scroll-margin-block-start: 8rem;
+    }
+  }
+
+  .nexus-provider-name {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+
+    > h3 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+
+  .nexus-provider-detail {
+    display: grid;
+    gap: 16px;
+    outline: none;
+
+    .nexus-panel-header {
+      margin-block: 12px 0;
+    }
+
+    .nexus-card {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+
+      > [data-component="button-v2"] {
+        justify-self: start;
+      }
+    }
+
+    [data-slot="collapsible-trigger"] [data-slot="collapsible-arrow"] {
+      opacity: 1;
+    }
+  }
+
   .nexus-preset-entry {
     & + &,
     .nexus-preset-editor {
@@ -305,6 +381,12 @@
 
 @container nexus-panel (max-width: 520px) {
   #oc-agent .nexus-settings-content {
+    .nexus-provider-catalog-header .nexus-provider-search {
+      width: 100%;
+    }
+    .nexus-provider-catalog button {
+      scroll-margin-block-start: 10rem;
+    }
     .nexus-field:has(> input[type="checkbox"]) {
       grid-template-columns: 1fr auto;
       align-items: center;
