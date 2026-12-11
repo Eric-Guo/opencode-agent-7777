@@ -88,6 +88,8 @@ test("edits a queued message in place and restores the draft and caret", async (
   await expect(editor).toHaveText("My draft")
   await expect.poll(() => editor.evaluate(() => window.getSelection()?.anchorOffset)).toBe(1)
   await editor.press("Meta+ArrowUp")
+  await expect(editor).toHaveText("First")
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.anchorOffset)).toBe("First".length)
   await editor.fill("/export")
   await editor.press("Control+Enter")
   await expect(page.getByText("Press Enter to save. Nexus keeps this message queued.")).toBeVisible()
