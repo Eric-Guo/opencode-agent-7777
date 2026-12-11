@@ -12,10 +12,15 @@
   gap: 8px;
   margin: 12px 0;
 }
-.nexus-field {
+.nexus-field,
+.nexus-field[data-component="field-v2"] {
   display: grid;
   gap: 6px;
   margin: 12px 0;
+  min-width: 0;
+}
+.nexus-field > :is([data-component="text-input-v2"], [data-component="textarea-v2"]) {
+  width: 100%;
   min-width: 0;
 }
 .nexus-field > span {
@@ -101,24 +106,15 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.nexus-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 11px;
-  background: var(--v2-background-bg-layer-02);
-  color: var(--v2-text-text-muted);
-}
-.nexus-badge-warn {
+[data-component="tag"].nexus-badge-warn {
   background: var(--v2-state-bg-warning);
   color: var(--v2-state-fg-warning);
 }
-.nexus-badge-danger {
+[data-component="tag"].nexus-badge-danger {
   background: var(--v2-state-bg-danger);
   color: var(--v2-state-fg-danger);
 }
-.nexus-badge-ok {
+[data-component="tag"].nexus-badge-ok {
   background: var(--v2-state-bg-success);
   color: var(--v2-state-fg-success);
 }
@@ -188,8 +184,9 @@
   align-items: center;
   gap: 8px;
 }
-.nexus-inbox-reply input {
-  flex: 1;
+.nexus-inbox-reply [data-component="text-input-v2"] {
+  flex: 1 1 0;
+  min-width: 0;
 }
 @container nexus-panel (max-width: 650px) {
   .nexus-inbox {

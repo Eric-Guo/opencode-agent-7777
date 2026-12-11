@@ -1,4 +1,5 @@
 import { Switch } from "@opencode/ui/switch"
+import { Icon } from "@opencode/ui/icon"
 import { For, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
@@ -35,8 +36,9 @@ export function SettingsGeneral(props: { children?: JSX.Element }) {
   return (
     <section>
       <SettingsPanelHeader title={language.t("settings.general.title")} />
-      <SettingsList>
+      <SettingsList variant="catalog">
         <SettingsRow
+          icon={<Icon name="sliders" />}
           title={language.t("settings.general.row.followUpBehavior.title")}
           description={language.t("settings.general.row.followUpBehavior.description", {
             keybind: usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter",

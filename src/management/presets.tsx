@@ -11,7 +11,7 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
 import type { ManagementClient } from "./client"
-import { FieldRow, JsonInput } from "./fields"
+import { FieldRow, JsonInput, TextField } from "./fields"
 import { PresetTools } from "./preset-tools"
 
 const PRESET_ACTIONS = [
@@ -166,12 +166,19 @@ export function Presets(props: { client: ManagementClient }) {
           }}
         >
           <fieldset disabled={c.state.busy}>
-            <FieldRow label="Name">
-              <input ref={nameInput} required value={s.name} onInput={(e) => set("name", e.currentTarget.value)} />
-            </FieldRow>
-            <FieldRow label="Description">
-              <input required value={s.description} onInput={(e) => set("description", e.currentTarget.value)} />
-            </FieldRow>
+            <TextField
+              label="Name"
+              ref={nameInput}
+              required
+              value={s.name}
+              onInput={(e) => set("name", e.currentTarget.value)}
+            />
+            <TextField
+              label="Description"
+              required
+              value={s.description}
+              onInput={(e) => set("description", e.currentTarget.value)}
+            />
             <FieldRow label="System instructions">
               <textarea
                 rows={8}
@@ -268,9 +275,12 @@ export function Presets(props: { client: ManagementClient }) {
                 })
               }}
             >
-              <FieldRow label="Role name">
-                <input required value={s.role} onInput={(e) => set("role", e.currentTarget.value)} />
-              </FieldRow>
+              <TextField
+                label="Role name"
+                required
+                value={s.role}
+                onInput={(e) => set("role", e.currentTarget.value)}
+              />
               <FieldRow label="When to choose this role">
                 <textarea
                   required
@@ -453,9 +463,11 @@ export function Presets(props: { client: ManagementClient }) {
                 })
             }}
           />
-          <FieldRow label="Import name override">
-            <input value={s.importName} onInput={(e) => set("importName", e.currentTarget.value)} />
-          </FieldRow>
+          <TextField
+            label="Import name override"
+            value={s.importName}
+            onInput={(e) => set("importName", e.currentTarget.value)}
+          />
           <FieldRow label="Format">
             <select value={s.format} onChange={(e) => set("format", e.currentTarget.value as "md" | "json")}>
               <option value="md">Markdown</option>

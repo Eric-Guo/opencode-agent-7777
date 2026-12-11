@@ -1,11 +1,14 @@
 import { For, Show, onMount, createEffect, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
 import type { PlatformDeploymentState, PlatformDeploymentUpgrade, PlatformDeploymentLog } from "@cybros/agent"
 import type { ManagementClient } from "./client"
-import { FieldRow } from "./fields"
+import { FieldRow, TextField } from "./fields"
 import { Schema } from "effect"
 import { SettingsPanelHeader, SettingsSection } from "@/settings/section"
+import { SettingsList } from "@/settings/list"
+import { SettingsRow } from "@/settings/row"
 import { RequestError } from "../nexus/controller"
 
 const Pending = Schema.Struct({
@@ -160,21 +163,24 @@ export function Updates(props: { client: ManagementClient }) {
 
   return (
     <section>
-      <SettingsPanelHeader title="Updates" />
-      <SettingsSection title="OpenCode host">
-        <p>
-          Use the desktop application's update control, or run <code>opencode upgrade</code> on the host. Restart the
-          service after upgrading when the host asks you to.
-        </p>
-      </SettingsSection>
-      <SettingsSection
-        title="Nexus deployment"
-        actions={
-          <Button size="small" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
-            Refresh deployment
-          </Button>
-        }
-      >
+      <SettingsPanelHeader title="Updates">
+        <Button variant="ghost-muted" disabled={c.state.busy} onClick={() => void c.perform(refresh)}>
+          Refresh deployment
+        </Button>
+      </SettingsPanelHeader>
+      <SettingsList variant="catalog">
+        <SettingsRow
+          icon={<Icon name="outline-list-changelog" />}
+          title={<h3>OpenCode host</h3>}
+          description={
+            <p>
+              Use the desktop application's update control, or run <code>opencode upgrade</code> on the host. Restart
+              the service after upgrading when the host asks you to.
+            </p>
+          }
+        />
+      </SettingsList>
+      <SettingsSection title="Nexus deployment">
         <Show when={s.pending}>
           {(pending) => (
             <div role="status">
@@ -217,13 +223,12 @@ export function Updates(props: { client: ManagementClient }) {
                     })
                   }}
                 >
-                  <FieldRow label="Release tag (optional)">
-                    <input
-                      disabled={!!s.pending || !!deployment().active_operation}
-                      value={s.tag}
-                      onInput={(e) => set("tag", e.currentTarget.value)}
-                    />
-                  </FieldRow>
+                  <TextField
+                    label="Release tag (optional)"
+                    disabled={!!s.pending || !!deployment().active_operation}
+                    value={s.tag}
+                    onInput={(e) => set("tag", e.currentTarget.value)}
+                  />
                   <FieldRow label="Back up the database">
                     <input
                       type="checkbox"
