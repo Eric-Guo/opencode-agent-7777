@@ -1,11 +1,11 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
+import type { MessagePickerRow } from "@opencode/session-ui/message-picker"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
-import type { MessagePickerRow } from "./message-picker-rows"
 
 type MessagePickerOptions<Row> = {
   title: TranslationKey

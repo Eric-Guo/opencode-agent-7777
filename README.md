@@ -234,8 +234,8 @@ including Code Mode's false, zero and null selections alongside ordered printed 
 `src/session/commands/export-session.tsx` owns downloads from the options menu, context dialog and `/export`.
 New session and the desktop Browser toggle use the public `@opencode/ui/icon-button` in the header.
 `src/session/commands/message-picker.tsx` uses the shared search list for delivered prompts in the latest-nine window.
-Its local `message-picker-rows.ts` builds newest-first previews and matches queries against loaded prompt text,
-attachments and card excerpts. `src/session/timeline/interaction.ts` scrolls and focuses the selected prompt.
+`@opencode/session-ui/message-picker` builds newest-first previews for Jump and Fork. Jump matches prompt text,
+attachments and card excerpts, while Fork matches the displayed prompt labels. `src/session/timeline/interaction.ts` scrolls and focuses the selected prompt.
 `src/nexus/output-files.tsx` shows recorded file changes beneath completed answers using the shared session review.
 The bridge reads the latest saved checkpoint diff for each original runner and project, including changes made through an interactive terminal. A retained local checkpoint can restore changes from several tasks even when the task that captured it produced no patch.
 The **Conversation preferences → Timeline → Changed files** setting controls inline display. When it is off, **Review changes** opens the same recording on demand.
