@@ -145,6 +145,7 @@ export function ComposerEditorPopover(props: {
                 aria-selected={props.activeID === item.id}
                 tabIndex={-1}
                 data-suggestion-id={item.id}
+                title={item.mention?.type === "session" ? item.mention.id : undefined}
                 data-active={props.activeID === item.id ? "" : undefined}
                 class="flex h-7 w-full shrink-0 items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-v2-overlay-simple-overlay-hover"
                 classList={{ "bg-v2-overlay-simple-overlay-hover": props.activeID === item.id }}
@@ -156,7 +157,10 @@ export function ComposerEditorPopover(props: {
                   <bdi
                     dir="auto"
                     class="text-v2-text-text-base"
-                    classList={{ "min-w-0 truncate": item.kind === "history", "shrink-0": item.kind !== "history" }}
+                    classList={{
+                      "min-w-0 truncate": item.kind === "history" || item.kind === "session",
+                      "shrink-0": item.kind !== "history" && item.kind !== "session",
+                    }}
                   >
                     {item.kind === "history"
                       ? item.label.trim() || item.description || i18n.t("ui.promptInput.history.contextOnly")
@@ -212,6 +216,7 @@ function composerSuggestionMaxHeight(boundaryHeight: number, search: boolean) {
 }
 
 function ComposerSuggestionIcon(props: { item: ComposerSuggestion }) {
+  if (props.item.kind === "session") return <Icon name="comment" size="small" class="shrink-0" />
   if (props.item.kind === "agent") return <Icon name="brain" size="small" class="shrink-0 text-icon-info-active" />
   if (props.item.kind === "skill") return <Icon name="post-skill" size="small" class="shrink-0" />
   if (props.item.kind === "command" || props.item.kind === "history") return null

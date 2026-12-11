@@ -780,19 +780,20 @@ preservation.
 
 The local `composer/editor/mention-search-machine.ts` tracks one search at a time. Its compact driver in
 `composer/editor/mention-search.ts` runs the timers and cancellation that previously lived in `interaction.ts`.
-File searches debounce for 150 ms and settle within ten seconds, including response decoding.
-Closing the menu, changing the query or source, or disposing the composer cancels the request.
-The server, directory and runtime or draft identify the source. Reactivating the same session rejects earlier
-results. Reopening the same query starts a fresh search. Immutable snapshots stay outside Solid stores.
-The public `useFilteredList` now receives synchronous context rows: skills, agents and recent entries filter
-immediately while file search runs. Previous query/source file results remain hidden. Compact grouping, mention
-offsets, shortcuts and focus behavior stay local. Failure or timeout keeps local suggestions usable and uses the
-existing failure copy when there are no rows; editing or reopening retries without an automatic retry loop.
-`workspaces/files/model.tsx` forwards the caller's abort signal and settles cancelled reads even if the transport
-ignores cancellation, while retaining its status API, 50-result limit and path deduplication. Machine/driver tests
-cover attempt ownership and cleanup; the composer browser suite covers local filtering during a delayed search,
-Escape cancellation, same-query reopening, timeout recovery and stale-file exclusion. No session mentions, shared
-exports or app-source imports are introduced.
+The editor creates independent file and session searches. Each waits 150 ms and allows ten seconds for the
+request and decoding. Closing the menu or changing the search, draft, session, server, directory or data source
+retires the corresponding attempt. Reopening the same query starts fresh. Immutable snapshots stay outside
+Solid stores. The public `useFilteredList` receives synchronous rows, so one slow or failed search leaves the
+other results, skills and agents available. `workspaces/files/model.tsx` retains its cancellation, status,
+50-result limit and path deduplication.
+
+Session matching follows the main app’s `composer/session-match.ts` boundary. A bare `@` uses the recent-session
+snapshot. In `composer/model.ts`, the current session or draft client searches up to 50 titles by first word or
+looks up an exact ID. Later words filter the same results locally. `composer/suggestions/catalog-compact.ts`
+merges them by ID with recent sessions, ranks consecutive word prefixes and shows up to five other unarchived
+root sessions in the directory. Search results stay local to the editor. Drafts and history keep the displayed
+label and ID. `composer/request.ts` uses `@opencode/util/session-mention` to send the ID and adjust subsequent
+mention ranges. `composer/prompt.ts` restores explicit session tokens from messages and queued prompts.
 
 Composer DOM synchronization follows the main app's `composer/editor/{dom,machine}.ts` boundaries with local
 implementations. The editor compares inline text and mention targets before rendering instead of skipping the next
@@ -889,7 +890,7 @@ Agent suggestions exclude hidden and primary-only agents. Local session actions 
 the broader app command provider remains unavailable.
 
 `composer/suggestions/catalog-compact.ts` owns the compact catalog-to-suggestion conversion. It gives local and
-server slash commands one row builder, retains local-trigger precedence, and constructs skill, agent and file
+server slash commands one row builder, retains local-trigger precedence, and constructs skill, agent, session and file
 mentions without importing the runtime store. The main app keeps these projections in `composer/model.ts`;
 7777 deliberately separates them so its model only wires location resources, editor actions and submission.
 Catalog order, labels, agent filtering and original-directory file URLs remain unchanged. The local projection
@@ -1126,6 +1127,11 @@ a neighboring root session from the loaded directory history, or a fresh draft w
 
 ## Session references
 
+Type **@** in a draft to see up to five recent conversations in the current directory. Type the start of
+one or more consecutive title words to narrow the list, or enter `@ses_…` or `@session:ses_…` with the full ID.
+Suggestions exclude the current session, subagents and archived sessions. Select a title with **Tab** or
+**Enter**. Sending uses the session ID so conversations with the same title stay distinct.
+
 Select a named session reference in a prompt or an answer to read that conversation’s latest nine dialogs.
 You can follow another reference from inside the viewer. Escape returns to the link you opened.
 Your active conversation and draft stay in place. Unavailable sessions and sessions in other directories
@@ -1168,8 +1174,9 @@ session or its draft.
 
 ## Composer History and Follow-ups
 
-Type **/** at the start of a prompt to search the active directory's server commands, or **@** to search its skills
-and eligible agents. Hidden agents and agents restricted to primary mode are excluded.
+Type **/** at the start of a prompt to search the active directory’s server commands. Type **@** to find skills,
+[session references](#session-references) and eligible agents. Hidden agents and agents restricted to primary
+mode are excluded.
 Type a filename or path after **@** to also search files and directories in the active session directory (up to 50
 results). File search cancels superseded requests and hides stale file results while the next query loads. Selected
 files stay attached through edits, reloads, and prompt recall, retaining their original absolute server URI when

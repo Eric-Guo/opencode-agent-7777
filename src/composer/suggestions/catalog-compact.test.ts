@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
-import type { AgentInfo, SkillInfo } from "@opencode/client/promise"
+import type { AgentInfo, SessionInfo, SkillInfo } from "@opencode/client/promise"
 import { Skill } from "@opencode/schema/skill"
 import { createClientSlashCommands } from "../client-slash-command"
 import { createComposerEditorActions } from "../editor/actions"
 import { buildPromptRequest } from "../request"
 import { createPromptState } from "../state"
-import { commandSuggestions, contextSuggestions, fileSuggestions } from "./catalog-compact"
+import { commandSuggestions, contextSuggestions, fileSuggestions, sessionSuggestions } from "./catalog-compact"
 
 test("local command triggers win without reordering or losing server command metadata", () => {
   const local = createClientSlashCommands({
@@ -120,4 +120,39 @@ test("file suggestions preserve the search directory through draft restoration a
       },
     ],
   })
+})
+
+test("session suggestions rank consecutive title prefixes and keep five eligible, distinct roots", () => {
+  const id = (n: number) => "ses_" + String(n).padStart(26, "0")
+  const scope = { sessionID: id(9), directory: "C:\\Work", locale: "en" }
+  const session = (n: number, title: string): SessionInfo => ({
+    id: id(n),
+    title,
+    projectID: "project",
+    location: { directory: "c:/work/" },
+    time: { created: n, updated: n },
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    cost: 0,
+  })
+  const rows = [
+    session(1, "Build plan"),
+    session(2, "Build plan B"),
+    session(3, "Preliminary build plans"),
+    session(4, "Build public plan"),
+    session(5, "Build plans"),
+    session(5, "Old title"),
+    session(6, "Build plan"),
+    { ...session(7, "Build plan"), parentID: id(6) },
+    { ...session(8, "Build plan"), time: { created: 8, updated: 8, archived: 10 } },
+    session(9, "Build plan"),
+    { ...session(10, "Build plan"), location: { directory: "C:/elsewhere" } },
+    { ...session(11, "Build plan"), id: "ses_invalid" },
+  ]
+  const list = (query: string) => sessionSuggestions(query, rows, scope).map((item) => item.id)
+  const ids = (...indices: number[]) => indices.map((index) => "session:" + id(index))
+  expect(list("")).toEqual(ids(6, 5, 4, 3, 2))
+  expect(list("BUILD plAn")).toEqual(ids(6, 1, 5, 2, 3))
+  expect(list("bu pl ")).toEqual(ids(2))
+  expect(list(id(4))).toEqual(ids(4))
+  expect(list("session:" + id(4))).toEqual(ids(4))
 })

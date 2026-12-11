@@ -1,3 +1,4 @@
+import type { SessionInfo } from "@opencode/client/promise"
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import { useFilteredList } from "@opencode/ui/hooks"
 import { createTypeahead } from "@opencode/ui/typeahead"
@@ -66,6 +67,10 @@ export function createComposerEditor(input: {
   commands: Accessor<ComposerSuggestion[]>
   context: Accessor<ComposerSuggestion[]>
   searchContextFiles: (query: string, signal?: AbortSignal) => ComposerSuggestion[] | Promise<ComposerSuggestion[]>
+  sessions?: {
+    search: (word: string, signal: AbortSignal) => Promise<readonly SessionInfo[]>
+    suggestions: (query: string, results: readonly SessionInfo[]) => ComposerSuggestion[]
+  }
   searchSource?: Accessor<unknown>
   openAttachment?: (attachment: ComposerAttachment) => void
   openContext?: (key: string) => void
@@ -210,32 +215,42 @@ export function createComposerEditor(input: {
     source: input.searchSource?.(),
   }))
   const query = createMemo(() => (state.popover.type === "context" ? state.popover.query : undefined))
-  const fileSearch = createMentionSearch(searchOwner, query, input.searchContextFiles)
+  const fileSearch = createMentionSearch(
+    searchOwner,
+    () => (query()?.includes(" ") ? undefined : query()),
+    input.searchContextFiles,
+  )
+  // Only the first word goes to the server. Keep that request as the user narrows a title locally.
+  const sessionSearch =
+    input.sessions && createMentionSearch(searchOwner, () => query()?.split(" ", 1)[0], input.sessions.search)
   const contextList = useFilteredList<ComposerSuggestion>({
     get filter() {
       return query() ?? ""
     },
-    items: () => {
+    items: (query) => {
       if (state.popover.type !== "context") return []
+      const sessions = input.sessions?.suggestions(query, sessionSearch?.items() ?? []) ?? []
+      if (query.includes(" ")) return sessions
       const fixed = input.context().filter((item) => item.kind !== "file")
       const recent = input.context().filter((item) => item.kind === "file" && item.recent)
       const seen = new Set(recent.map((item) => item.id))
       const files = fileSearch.items().filter((item) => !seen.has(item.id))
-      return [...fixed, ...recent, ...files]
+      return [...fixed, ...sessions, ...recent, ...files]
     },
     key: (item) => item.id,
     filterKeys: ["label"],
-    skipFilter: (item) => item.kind === "file" && !item.recent,
+    skipFilter: (item) => item.kind === "session" || (item.kind === "file" && !item.recent),
     groupBy: (item) => {
       if (item.kind === "reference") return "reference"
       if (item.kind === "skill") return "skill"
       if (item.kind === "agent") return "agent"
+      if (item.kind === "session") return "session"
       if (item.kind === "resource") return "resource"
       if (item.recent) return "recent"
       return "file"
     },
     sortGroupsBy: (a, b) => {
-      const order = ["reference", "skill", "agent", "resource", "recent", "file"]
+      const order = ["reference", "skill", "agent", "resource", "session", "recent", "file"]
       return order.indexOf(a.category) - order.indexOf(b.category)
     },
   })
@@ -497,6 +512,12 @@ export function createComposerEditor(input: {
     })
   }
 
+  // A space can continue a session title. Once no titles match, give Enter back to ordinary prose.
+  createEffect(() => {
+    if (!query()?.includes(" ") || sessionSearch?.status() === "loading") return
+    if (!contextList.flat().length) dispatch({ type: "popover.close" })
+  })
+
   return {
     capabilities,
     owner: createMemo(() => ({ identity: input.identity?.(), scope: scope(), store: draft.state })),
@@ -505,6 +526,7 @@ export function createComposerEditor(input: {
     view: input.view,
     suggestions,
     fileSearchStatus: fileSearch.status,
+    sessionSearchStatus: () => sessionSearch?.status() ?? "ready",
     activeSuggestionID: () => navigation.activeItem()?.id,
     activeSuggestionOptionID: navigation.activeID,
     suggestionListID: navigation.listID,

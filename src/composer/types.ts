@@ -110,11 +110,11 @@ type ComposerSuggestionFields = {
   path?: string
   keybind?: string[]
   recent?: boolean
-  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart
+  mention?: ComposerFilePart | ComposerAgentPart | ComposerSkillPart | SessionPart
 }
 
 export type ComposerHistorySuggestion = ComposerSuggestionFields & { kind: "history"; history: ComposerHistoryEntry }
 
 export type ComposerSuggestion =
-  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "skill" })
+  | (ComposerSuggestionFields & { kind: "agent" | "command" | "file" | "reference" | "resource" | "session" | "skill" })
   | ComposerHistorySuggestion

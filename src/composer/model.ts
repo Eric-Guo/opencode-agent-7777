@@ -7,7 +7,14 @@ import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { createPersistedBlobReference } from "@/runtime/persistence/drafts"
 import { createPlatformAttachments } from "@/runtime/platform/platform-bridge"
 import { createDirectorySdk } from "@/runtime/server/directory-client-compact"
-import { currentData, currentDirectory, state } from "@/runtime/server/session-store-compact"
+import { isSessionNotFoundError } from "@/runtime/server/errors"
+import {
+  currentData,
+  currentDirectory,
+  currentDraft,
+  currentRuntime,
+  state,
+} from "@/runtime/server/session-store-compact"
 import { createFileSearch } from "@/workspaces/files/model"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
 import { createComposerCatalog } from "./catalog-compact"
@@ -15,7 +22,13 @@ import { createClientSlashCommands, parseSlashCommand } from "./client-slash-com
 import { useComposerCommands } from "./commands"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
 import { composerHistory } from "./history/store"
-import { commandSuggestions, contextSuggestions, fileSuggestions } from "./suggestions/catalog-compact"
+import { sessionQueryID } from "./session-match"
+import {
+  commandSuggestions,
+  contextSuggestions,
+  fileSuggestions,
+  sessionSuggestions,
+} from "./suggestions/catalog-compact"
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
@@ -111,6 +124,39 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     context,
     searchSource,
+    sessions: {
+      async search(word, signal) {
+        const owner = currentRuntime() ?? currentDraft()
+        const directory = currentDirectory()
+        if (!owner || !directory) return []
+        const options = { signal: AbortSignal.any([signal, owner.signal]) }
+        const sessionID = sessionQueryID(word)
+        if (sessionID) {
+          if (sessionID === state.session?.id) return []
+          try {
+            const session = await owner.api.session.get({ sessionID }, options)
+            return session.id === sessionID ? [session] : []
+          } catch (error) {
+            if (isSessionNotFoundError(error, sessionID)) return []
+            throw error
+          }
+        }
+        const page = await owner.api.session.list(
+          { directory, parentID: null, archived: false, search: word, limit: 50 },
+          options,
+        )
+        return page.data
+      },
+      suggestions(query, results) {
+        const directory = currentDirectory()
+        if (!directory) return []
+        return sessionSuggestions(query, [...results, ...state.recentSessions], {
+          directory,
+          sessionID: state.session?.id,
+          locale: language.intl(),
+        })
+      },
+    },
     searchContextFiles: async (query, signal) => {
       const active = location()
       if (!active) return []
@@ -221,7 +267,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       const popover = controller.state.popover
       if (popover.type === "history") return "ready"
       if (popover.type !== "context") return catalog.state.commandStatus
-      const statuses = [catalog.state.skillStatus, catalog.state.agentStatus, controller.fileSearchStatus()]
+      const statuses = [
+        catalog.state.skillStatus,
+        catalog.state.agentStatus,
+        controller.fileSearchStatus(),
+        controller.sessionSearchStatus(),
+      ]
       if (statuses.includes("loading")) return "loading"
       return statuses.includes("failed") ? "failed" : "ready"
     },

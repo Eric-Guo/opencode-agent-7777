@@ -135,13 +135,17 @@ selectable rows and retains its compact shortcut mapping, IME handling, query re
 Its shared list and option IDs expose the active result to the multiline editor for inline slash and @mention
 suggestions, and to the search combobox for command search. Rendered accessibility, keyboard, catalog-refresh
 and command-menu contracts live in `component-tests/composer.spec.ts`.
-Mention search follows local `composer/editor/mention-search-machine.ts` and `interaction.ts`, matching the main
-app's machine/driver boundary without session search. File reads debounce for 150 ms and have a ten-second deadline
-covering decoding. Query, menu, draft/session and server/directory/data-source changes cancel prior work; closing
-and reopening the same query starts fresh. Attempt and owner checks reject late responses. The shared filtered
-list receives synchronous rows, so skills, agents and recent entries filter immediately while stale file results
-stay hidden. Failures retain local rows and the existing empty-list error copy. The local file adapter forwards
-caller cancellation and settles abort-ignoring reads, preserving its status API, result limit and deduplication.
+
+The editor runs independent file and session searches through `composer/editor/mention-search-machine.ts`
+and the compact `mention-search.ts` driver. Each search waits 150 ms, cancels stale attempts and has a ten-second
+deadline including decoding. Closing and reopening a query starts fresh. Local rows and completed results remain
+selectable while another request is pending. A bare `@` uses the recent-session snapshot. The draft or runtime
+client searches by first word or exact ID. `composer/session-match.ts` ranks consecutive title prefixes locally.
+The compact catalog shows up to five other unarchived root sessions in the same directory and keeps search
+results out of global state. Drafts and history preserve the selected title and ID. Requests serialize the ID
+through `@opencode/util/session-mention` and adjust other mention offsets. Historical and queued prompts restore
+explicit session tokens through `composer/prompt.ts`.
+
 Composer mode and history recall follow local `composer/suggestions/machine.ts` and
 `composer/editor/interaction.ts` boundaries. The persisted draft is the sole mode owner. Pure transitions own
 idle/browsing recall, entry selection and restoration; one immutable signal snapshot owns the interactions.
