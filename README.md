@@ -1251,9 +1251,9 @@ question replies and dismissal have 30 seconds. Directory reads cannot clear rep
 SSE-created forms, or resurrect settled IDs. These ledgers belong to one runtime activation. Existing widgets,
 answer editing, child-session routing, notifications and the separate web-search protocol stay local.
 
-File browsing follows the main app's `session/files/{file-tree-v2,file-tree-v2-model,open-in-app,
-open-in-app-button,open-in-app-path,file-tabs,file-tab-scroll,tab,session-side-panel}` and `workspaces/files/{file-model,tree-machine,tree-store,path,watcher}`
-boundaries, using package-local implementations and the shared UI tree styles. The compact file model uses
+PLM's `session/files` modules render the file browser using the shared UI tree styles. The local virtualized
+tree and its grouped search results use the same Pierre Complete icon set as the main OpenCode file browser,
+with the shared chevron for folders. The compact file model uses
 `file-model.ts` because it receives the active workspace directly instead of rendering a context provider. The compact app intentionally
 places the tree left of both the conversation and composer. File tab transitions follow
 `shell/state/session-tabs.ts`, with local preview, open, close, and move operations. The local `tab.tsx` uses the
