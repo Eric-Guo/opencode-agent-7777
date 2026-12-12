@@ -9,7 +9,8 @@ import type { NexusCommand } from "@opencode/protocol/nexus-command"
 import type { ManagementClient } from "./client"
 import { request } from "../nexus/controller"
 import { DecisionDock } from "../nexus/decision"
-import type { Resolution, Snapshot } from "../nexus/chat"
+import type { Decision, Resolution, Snapshot } from "../nexus/chat"
+import { createQuestionDraftCache } from "@/session/requests/question-drafts"
 import { SettingsPanelHeader } from "@/settings/section"
 import {
   inboxReason,
@@ -33,6 +34,7 @@ export function Inbox(props: {
   reviewDrafts(): void
 }) {
   const c = props.client
+  const questions = createQuestionDraftCache()
 
   const [s, set] = createStore({
     data: null as InboxPartition | null,
@@ -57,7 +59,10 @@ export function Inbox(props: {
     const path = "/chats/" + encodeURIComponent(id) + (run ? "?run=" + encodeURIComponent(run) : "")
     const chat = await request<Snapshot>(path, c.scope())
 
-    if (s.selected === id && selectedRun() === run) set("chat", chat)
+    if (s.selected !== id || selectedRun() !== run) return
+
+    questions.retain(id, chat.decisions)
+    set("chat", chat)
   }
 
   const refresh = async () => {
@@ -101,10 +106,17 @@ export function Inbox(props: {
     props.open(row.workspace_public_id, row.public_id)
   }
 
-  const decide = (id: string, run: string, key: string, response: Resolution) => {
-    if (s.selected !== id || readOnly()) return
+  const decide = (id: string, decision: Decision, response: Resolution) => {
+    if (s.selected !== id || readOnly() || c.state.busy) return
     void c.perform(async () => {
-      await request("/chats/" + encodeURIComponent(id) + "/decisions", c.scope(), { run, key, response })
+      const result = await request<{ notice?: string }>("/chats/" + encodeURIComponent(id) + "/decisions", c.scope(), {
+        run: decision.run,
+        key: decision.key,
+        response,
+      })
+      questions.open(id, decision).forget()
+      if (result.notice) c.notice(result.notice)
+
       await refresh()
       if (s.selected === id) await readChat(id)
     })
@@ -131,8 +143,10 @@ export function Inbox(props: {
 
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+
       const target = event.target instanceof HTMLElement ? event.target : null
-      if (target?.closest("input, textarea, select, [contenteditable]")) return
+      if (target?.closest("input, textarea, select, [contenteditable], .nexus-inbox-decisions")) return
       const visible = rows()
       if (!visible.length) return
       const index = visible.findIndex((row) => row.public_id === s.selected)
@@ -328,13 +342,19 @@ export function Inbox(props: {
                 <Show when={s.chat?.decisions.length}>
                   <div class="nexus-inbox-decisions">
                     <For each={s.chat?.decisions ?? []}>
-                      {(decision) => (
-                        <DecisionDock
-                          decision={decision}
-                          sending={c.state.busy || readOnly()}
-                          reply={(response) => decide(row().public_id, decision.run, decision.key, response)}
-                        />
-                      )}
+                      {(decision) => {
+                        const id = row().public_id
+                        const draft = questions.open(id, decision)
+
+                        return (
+                          <DecisionDock
+                            decision={decision}
+                            draft={draft}
+                            sending={c.state.busy || readOnly()}
+                            reply={(response) => decide(id, decision, response)}
+                          />
+                        )
+                      }}
                     </For>
                   </div>
                 </Show>

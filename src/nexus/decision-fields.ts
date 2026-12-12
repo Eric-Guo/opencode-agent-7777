@@ -2,6 +2,13 @@ import type { JsonObject } from "@cybros/agent"
 import { translateSync } from "../runtime/i18n/language"
 
 export type Field = { name: string; label: string; type: string; required: boolean; options?: string[] }
+
+export class InvalidNumber extends Error {
+  constructor(readonly field: Field) {
+    super(translateSync("nexus.number", { field: field.label }))
+  }
+}
+
 export function answerFields(fields: Field[], form: FormData) {
   const answer: JsonObject = {}
   for (const field of fields) {
@@ -11,7 +18,7 @@ export function answerFields(fields: Field[], form: FormData) {
     if (["number", "integer"].includes(field.type)) {
       const n = Number(value)
       if (!value.trim() || !Number.isFinite(n) || (field.type === "integer" && !Number.isSafeInteger(n)))
-        throw new Error(translateSync("nexus.number", { field: field.label }))
+        throw new InvalidNumber(field)
       answer[field.name] = n
     } else if (field.type === "boolean") answer[field.name] = value === "true"
     else if (field.type === "multichoice") answer[field.name] = values

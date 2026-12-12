@@ -431,9 +431,54 @@ test("the detail deck previews turns and answers a held approval inline", async 
   await expect(panel.getByText(/Pinned runner <example>/)).toBeVisible()
   await expect(panel.getByText("Effect profile", { exact: true })).toBeVisible()
   await expect(panel.getByText(/"files": "workspace"/)).toBeVisible()
-  await panel.getByRole("button", { name: "Allow once", exact: true }).click()
+  await panel.getByRole("group", { name: "Run the deploy?", exact: true }).press("Enter")
   await expect.poll(() => decisions.length).toBe(1)
   expect(decisions[0]).toEqual({ run: "run-1", key: "task-1", response: { action: "approve" } })
+  await expect(panel).toBeVisible()
+})
+
+test("Inbox reports a refused site grant and keeps blank answers local", async ({ page }) => {
+  const decisions: Command[] = []
+  const notice = "Approved this call. The site grant could not be saved for this session."
+  await fixture(page, (input) => {
+    const op = input.operation as Command | undefined
+    if (op?.action === "inbox") return inboxPayload({ needs_you: [inboxItem("alpha")] })
+    return {}
+  })
+  await page.route("**/api/7777/chats/alpha", (route) =>
+    route.fulfill({
+      json: {
+        turns: [],
+        pending: [],
+        busy: true,
+        decisions: [
+          { run: "run", key: "fetch", kind: "approval", tool: "web_fetch", siteGrant: "https://example.org" },
+          { run: "run", key: "notes", kind: "ask", prompt: "Any notes?" },
+        ].slice(decisions.length),
+        detail: { title: "Task alpha", writable: true, owned: false, archived: false, version: 1 },
+      },
+    }),
+  )
+  await page.route("**/api/7777/chats/alpha/decisions", (route) => {
+    decisions.push(route.request().postDataJSON())
+    return route.fulfill({ json: decisions.length === 1 ? { notice } : {} })
+  })
+  await openSettingsSection(page, "Inbox")
+  const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
+  await panel.getByRole("button", { name: "Allow https://example.org until restart" }).click()
+  await expect(panel.getByText(notice)).toBeVisible()
+  const answer = panel.getByRole("textbox", { name: "Answer", exact: true })
+  await expect(answer).toBeEnabled()
+  await answer.fill("   ")
+  await answer.press("Enter")
+  await expect(answer).toBeFocused()
+  await answer.fill("  keep spacing  ")
+  await answer.press("Enter")
+  await expect(answer).toHaveCount(0)
+  expect(decisions).toEqual([
+    { run: "run", key: "fetch", response: { action: "site" } },
+    { run: "run", key: "notes", response: { action: "answer", answer: "  keep spacing  " } },
+  ])
 })
 
 test("Inbox submits a structured answer to the selected conversation, run and task", async ({ page }) => {
@@ -485,9 +530,14 @@ test("Inbox submits a structured answer to the selected conversation, run and ta
   await expect(panel.getByText("Awaiting your answer", { exact: true })).toBeVisible()
   await expect(panel.getByRole("group", { name: "Earlier held task" })).toBeVisible()
   const answer = panel.getByRole("group", { name: "What should ship?" })
-  await answer.getByRole("spinbutton", { name: "Count" }).fill("0")
+  await answer.getByLabel("Count").fill("0")
   await answer.locator('select[name="value:enabled"]').selectOption("false")
   await answer.locator('select[name="value:items"]').selectOption(["one", "three"])
+  await panel.getByRole("button", { name: /Task alpha/ }).click()
+  await expect(answer).toHaveCount(0)
+  await panel.getByRole("button", { name: /Task beta/ }).click()
+  await expect(answer.getByLabel("Count")).toHaveValue("0")
+  await expect(panel.getByRole("group", { name: "Earlier held task" }).getByLabel("Count")).toHaveValue("")
   await expect(answer.getByRole("textbox", { name: "Comment", exact: true })).toBeDisabled()
   await answer.getByRole("button", { name: "Send answer", exact: true }).click()
   await expect
