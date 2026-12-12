@@ -122,7 +122,12 @@ export function createSessionMessageCache(input: {
           : event.type.startsWith("session.compaction.") && event.type !== "session.compaction.started"
             ? existing.findLast((row) => row.type === "compaction" && row.status === "running")?.id
             : undefined
-      const key = values.assistantMessageID ?? values.inboxID ?? related ?? event.id.replace(/^evt_/, "msg_")
+      // Manual compaction uses the inbox ID even when failure arrives without a running row.
+      const inputID =
+        event.type === "session.compaction.started" || event.type === "session.compaction.failed"
+          ? event.data.inputID
+          : undefined
+      const key = values.assistantMessageID ?? values.inboxID ?? related ?? inputID ?? event.id.replace(/^evt_/, "msg_")
       const missing = !!values.assistantMessageID && event.type !== "session.step.started" && !input.get(key)
       touched.set(key, revision)
       if (event.type === "session.step.started") {

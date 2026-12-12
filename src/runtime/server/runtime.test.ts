@@ -737,6 +737,19 @@ browserSuite(import.meta.path, () => {
     expect(echo.text).toBe("prompt 1")
   })
 
+  test("an older history read cannot erase a manual compaction failure without a start event", async () => {
+    const f = fixture()
+    const held = Promise.withResolvers<unknown>()
+    f.read((url) => (url.pathname.endsWith("/message") ? held.promise : undefined))
+    const refreshing = f.runtime.refreshMessages()
+    await Bun.sleep(0)
+    f.emit("session.compaction.failed", { inputID: "manual", reason: "manual", error: { message: "No model" } })
+    expect(f.rows()).toMatchObject([{ id: "manual", type: "compaction", status: "failed" }])
+    held.resolve({ data: [], cursor: {} })
+    await refreshing
+    expect(f.rows()).toMatchObject([{ id: "manual", type: "compaction", status: "failed" }])
+  })
+
   test("completed shells and compactions win over a history read already in flight", async () => {
     const f = fixture()
     f.emit(
