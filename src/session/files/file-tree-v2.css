@@ -1,0 +1,18 @@
+[data-slot="file-tree-v2-guide"] {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px solid color-mix(in srgb, var(--v2-border-border-muted) 50%, transparent);
+  pointer-events: none;
+}
+
+[data-slot="file-tree-v2-row"] > [data-file-tree-chevron] {
+  color: var(--v2-icon-icon-muted);
+}
+
+[data-slot="file-tree-v2-row"][aria-expanded="true"] > [data-file-tree-chevron] {
+  rotate: 90deg;
+}
+
+[data-slot="file-tree-v2-row"][aria-expanded="true"]:dir(rtl) > [data-file-tree-chevron] {
+  rotate: -90deg;
+}
