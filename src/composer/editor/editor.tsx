@@ -1,4 +1,14 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import { createAnimatedPresence } from "@opencode/ui/motion/presence"
 import { Loader } from "@opencode/ui/loader"
@@ -24,6 +34,12 @@ import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
 import type { ComposerMode } from "../suggestions/machine"
 import { isAttachment, promptText } from "../prompt-parts"
 import {
+  CLOSED_QUOTE_COMMENT,
+  transitionQuoteComment,
+  type QuoteCommentEvent,
+  type QuoteCommentState,
+} from "../quote-comment-machine"
+import {
   editorMatchesPrompt,
   editorSessionID,
   getCursorPosition,
@@ -41,6 +57,7 @@ import {
   transitionEditorSync,
 } from "./machine"
 import { ComposerEditorPopover } from "./suggestion-popover"
+import { QuoteCommentEditor } from "./quote-comment"
 
 export type {
   ComposerAttachment,
@@ -267,10 +284,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
             activeCommentID={state.activeContextID}
             removeLabel={labels().removeAttachment}
             disabled={props.disabled}
+            quoteEditingDisabled={props.readOnly}
+            commentOwner={props.controller.owner}
             onAttachmentClick={props.controller.openAttachment}
             onAttachmentRemove={(attachment) => props.controller.removeAttachment(attachment.id)}
             onCommentClick={(comment) => props.controller.toggleContext(comment.key)}
             onCommentRemove={(comment) => props.controller.removeContext(comment.key)}
+            onQuoteComment={props.controller.updateQuoteComment}
           />
         </Show>
 
@@ -476,12 +496,34 @@ export function ComposerAttachments(props: {
   activeCommentID?: string
   removeLabel: string
   disabled?: boolean
+  quoteEditingDisabled?: boolean
+  commentOwner: () => unknown
   onAttachmentClick?: (attachment: ComposerAttachment) => void
   onAttachmentRemove: (attachment: ComposerAttachment) => void
   onCommentClick?: (comment: ComposerComment) => void
   onCommentRemove?: (comment: ComposerComment) => void
+  onQuoteComment: (key: string, value: string) => void
 }) {
   const i18n = useI18n()
+  const [quoteComment, setQuoteComment] = createSignal<QuoteCommentState>(CLOSED_QUOTE_COMMENT)
+  const dispatchQuoteComment = (event: QuoteCommentEvent) =>
+    setQuoteComment((state) => transitionQuoteComment(state, event))
+  const quoteValue = (key: string) => {
+    const edit = quoteComment()
+    if (edit.status === "editing" && edit.key === key) return edit.value
+  }
+  const quoteDisabled = () => props.disabled || props.quoteEditingDisabled
+  createComputed(() => {
+    const edit = quoteComment()
+    if (edit.status !== "editing") return
+    if (
+      quoteDisabled() ||
+      edit.owner !== props.commentOwner() ||
+      !props.comments?.some((comment) => comment.type === "quote" && comment.key === edit.key)
+    )
+      dispatchQuoteComment({ type: "retired" })
+  })
+
   return (
     <Show when={props.attachments.length > 0 || (props.comments?.length ?? 0) > 0}>
       <div data-component="composer-attachments" data-slot="composer-attachments" class="relative">
@@ -492,7 +534,7 @@ export function ComposerAttachments(props: {
         >
           <For each={props.comments ?? []}>
             {(comment) => (
-              <div class="relative group shrink-0">
+              <div class="relative group flex shrink-0" data-slot="composer-comment-card">
                 <Tooltip
                   value={comment.type === "quote" ? quoteTooltip(comment) : comment.comment}
                   placement="top"
@@ -506,6 +548,40 @@ export function ComposerAttachments(props: {
                     onClick={() => props.onCommentClick?.(comment)}
                   />
                 </Tooltip>
+                <Show when={comment.type === "quote" ? comment : undefined}>
+                  {(quote) => (
+                    <QuoteCommentEditor
+                      text={quote().text}
+                      value={quoteValue(quote().key)}
+                      disabled={quoteDisabled()}
+                      onOpenChange={(open) =>
+                        dispatchQuoteComment(
+                          open
+                            ? {
+                                type: "opened",
+                                key: quote().key,
+                                owner: props.commentOwner(),
+                                comment: quote().comment,
+                              }
+                            : { type: "dismissed", key: quote().key },
+                        )
+                      }
+                      onInput={(value) => dispatchQuoteComment({ type: "changed", key: quote().key, value })}
+                      onCancel={() => dispatchQuoteComment({ type: "closed", key: quote().key })}
+                      onSave={(value) => {
+                        const edit = quoteComment()
+                        if (
+                          edit.status !== "editing" ||
+                          edit.key !== quote().key ||
+                          edit.owner !== props.commentOwner()
+                        )
+                          return
+                        props.onQuoteComment(edit.key, value)
+                        dispatchQuoteComment({ type: "closed", key: edit.key })
+                      }}
+                    />
+                  )}
+                </Show>
                 <ComposerAttachmentRemoveButton
                   disabled={props.disabled}
                   onRemove={() => props.onCommentRemove?.(comment)}

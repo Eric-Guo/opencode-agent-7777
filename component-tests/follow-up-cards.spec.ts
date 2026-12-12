@@ -21,6 +21,8 @@ function history(): SessionMessageInfo[] {
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true })
 const chips = (page: Page) => page.locator('[data-slot="composer-attachments"] [data-slot="attachment-card-title"]')
+const editQuote = (page: Page) => page.getByRole("button", { name: "Edit quote comment", exact: true })
+const quoteComment = (page: Page) => page.getByRole("dialog", { name: "Edit quote comment" })
 
 async function selectAnswer(page: Page) {
   const body = page.locator('[data-slot="text-part-body"]').filter({ hasText: "One paragraph." })
@@ -54,6 +56,11 @@ test("an answer quote and deleted-line comment survive reload, admission and his
   await expect(chips(page)).toHaveCount(1)
   await expect(editor(page)).toBeFocused()
   await expect(editor(page)).toHaveText("Please explain")
+  await editQuote(page).click()
+  await quoteComment(page).getByRole("textbox").fill("Explain this transition")
+  await quoteComment(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editQuote(page)).toBeFocused()
+  await expect(chips(page)).toHaveText(["Explain this transition"])
   await page.route("**/api/session/ses_0/diff?**", (route) =>
     route.fulfill({
       json: {
@@ -82,7 +89,7 @@ test("an answer quote and deleted-line comment survive reload, admission and his
   await expect(editor(page)).toBeFocused()
   await expect(chips(page)).toHaveCount(2)
   await page.reload()
-  await expect(chips(page)).toHaveCount(2)
+  await expect(chips(page)).toHaveText(["Explain this transition", "Why remove this?"])
   await expect(editor(page)).toHaveText("Please explain")
 
   await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
@@ -121,7 +128,7 @@ test("an answer quote and deleted-line comment survive reload, admission and his
       metadata: {
         displayText: "Please explain",
         comments: [
-          { type: "quote", text },
+          { type: "quote", text, comment: "Explain this transition" },
           {
             type: "file",
             path: "src/old.ts",
@@ -133,6 +140,7 @@ test("an answer quote and deleted-line comment survive reload, admission and his
         ],
       },
     })
+    expect(row.type === "user" && row.text).toContain("Explain this transition")
     await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
   } finally {
     release.resolve()
@@ -146,9 +154,65 @@ test("an answer quote and deleted-line comment survive reload, admission and his
   await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
   await expect(chips(page)).toHaveCount(0)
   await editor(page).press("ArrowUp")
-  await expect(chips(page)).toHaveCount(2)
+  await expect(chips(page)).toHaveText(["Explain this transition", "Why remove this?"])
   await expect(editor(page)).toHaveText("Please explain")
   await expect(page.locator("header")).toContainText("2/9")
+  expect(errors).toEqual([])
+})
+
+test("quote comments edit one card, survive outside clicks, and retire with the draft", async ({ page }) => {
+  const { errors } = await setupSession(page, undefined, history())
+  const add = page.getByRole("button", { name: "Quote in follow-up" })
+  const first = await selectAnswer(page)
+  await add.click()
+  await selectAnswer(page)
+  await add.click()
+  await expect(editQuote(page)).toHaveCount(2)
+
+  const field = quoteComment(page).getByRole("textbox")
+  await editQuote(page).nth(1).click()
+  await expect(field).toBeFocused()
+  await field.fill("Do not save")
+  await editor(page).click()
+  await expect(field).toHaveValue("Do not save")
+  await editQuote(page).first().click()
+  await expect(field).toHaveValue("Do not save")
+  await field.press("Escape")
+  await expect(quoteComment(page)).toHaveCount(0)
+  await expect(editQuote(page).nth(1)).toBeFocused()
+
+  await editQuote(page).nth(1).click()
+  await expect(field).toBeEmpty()
+  await field.fill("Keep on the second quote")
+  await field.press("Enter")
+  await expect(chips(page)).toHaveText([first, "Keep on the second quote"])
+
+  await editQuote(page).nth(1).click()
+  await expect(field).toHaveValue("Keep on the second quote")
+  await field.fill("")
+  await quoteComment(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(chips(page)).toHaveText([first, first])
+
+  await editQuote(page).nth(1).click()
+  await field.fill("Unsaved departure")
+  await page.getByRole("button", { name: "Recent sessions" }).click()
+  await page.getByRole("option", { name: /Second/ }).click()
+  await expect(page.getByRole("button", { name: "Options for Second" })).toBeVisible()
+  await expect(quoteComment(page)).toHaveCount(0)
+  await expect(chips(page)).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Recent sessions" }).click()
+  await page.getByRole("option", { name: /First/ }).click()
+  await expect(page.getByRole("button", { name: "Options for First" })).toBeVisible()
+  // Switching conversations replaces the tab's one active draft.
+  await expect(chips(page)).toHaveCount(0)
+  await selectAnswer(page)
+  await add.click()
+  await editQuote(page).click()
+  await expect(field).toBeEmpty()
+  await editor(page).click()
+  await expect(quoteComment(page)).toHaveCount(0)
+  await expect(editor(page)).toBeFocused()
   expect(errors).toEqual([])
 })
 

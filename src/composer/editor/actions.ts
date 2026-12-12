@@ -74,6 +74,18 @@ export function createComposerEditorActions(input: ComposerStateStoreInput, onCh
       clearRetry()
       onChange?.()
     },
+    updateQuoteComment(key: string, value: string) {
+      const comment = value.trim() || undefined
+      const items = untrack(() => store().context.items)
+      const index = items.findIndex((item) => item.key === key)
+      const item = items[index]
+      if (item?.type !== "quote" || (item.comment?.trim() || undefined) === comment) return
+      batch(() => {
+        setStore()("context", "items", index, "comment", comment)
+        clearRetry()
+      })
+      onChange?.()
+    },
     addMention(mention: MentionPart, range?: { start: number; end: number }) {
       const text = promptText(store().prompt)
       const end = range?.end ?? store().cursor ?? text.length

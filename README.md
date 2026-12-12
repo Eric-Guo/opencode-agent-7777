@@ -309,6 +309,10 @@ Select text in an assistant answer and choose **Quote in follow-up** to add the 
 Tab focuses the action and Enter adds the quote. Scrolling the excerpt out of view hides the action. It returns
 when the selection comes back into view. Escape dismisses it until you change or clear the selection.
 
+Choose **Edit quote comment** beside a quote to add a note. **Save** updates only that card. Save an empty
+comment to clear the note and keep the excerpt. **Cancel** or Escape discards the edit. Clicking outside
+keeps an unsaved change open. Saving leaves the quote in your draft until you send it.
+
 In **Review turn changes**, choose **Latest turn**, **Working tree**, **Branch changes**, or **Committed changes**.
 Click a line number or select a range, enter a comment, and choose **Comment**. The dialog returns to the composer
 with a card beside your existing draft. The card records the file, line range, diff side, and up to two preview

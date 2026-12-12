@@ -1,5 +1,11 @@
 import { dict as en } from "./en"
 
+// Keep the English fallback for new controls until their translations are reviewed.
+type PendingTranslation =
+  | `session.queue.edit${string}`
+  | "session.quote.edit"
+  | "session.quote.optionalCommentPlaceholder"
+
 export const dict = {
   "error.operationTimeout": "操作超时，请重试。",
   "session.quote.add": "引用到后续消息",
@@ -384,4 +390,4 @@ export const dict = {
   "error.createSessionFailed": "创建 {{agent}} 会话失败",
   "error.permissionsLoadFailed": "加载权限失败：{{status}}",
   "error.permissionsReplyFailed": "响应权限失败：{{status}}",
-} satisfies Record<Exclude<keyof typeof en, `session.queue.edit${string}`>, string>
+} satisfies Record<Exclude<keyof typeof en, PendingTranslation>, string>

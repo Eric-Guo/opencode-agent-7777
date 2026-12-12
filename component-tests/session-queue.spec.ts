@@ -307,6 +307,42 @@ test("click and Mod+Up edit queued rows and Escape restores the draft and caret"
   expect(errors).toEqual([])
 })
 
+test("editing an annotated quote in the queue preserves its excerpt and restores the annotation on Undo", async ({
+  page,
+}) => {
+  const { rows, edit, editor, errors, posts } = await editableQueue(page, [
+    {
+      text: "Queued question\n\n> Earlier reply\nExisting annotation",
+      metadata: {
+        displayText: "Queued question",
+        comments: [{ type: "quote", text: "Earlier reply", comment: "Existing annotation" }],
+      },
+    },
+  ])
+  await editor.fill("Unsaved draft")
+  await edit("Queued question").click()
+  const quote = page.getByRole("button", { name: "Edit quote comment", exact: true })
+  await quote.click()
+  const field = page.getByRole("textbox", { name: "Edit quote comment", exact: true })
+  await expect(field).toHaveValue("Existing annotation")
+  await field.fill("Updated annotation")
+  await field.press("Enter")
+  await expect(quote).toBeFocused()
+  expect(posts).toEqual([])
+  await editor.press("Enter")
+  await expect(editor).toHaveText("Unsaved draft")
+  expect(posts[0]?.text).toBe("Queued question\n\n> Earlier reply\nUpdated annotation")
+  expect(posts[0]?.metadata).toMatchObject({
+    displayText: "Queued question",
+    comments: [{ type: "quote", text: "Earlier reply", comment: "Updated annotation" }],
+  })
+  await rows.filter({ hasText: "Queued question" }).getByRole("button", { name: "Undo" }).click()
+  await expect(editor).toHaveText(/Unsaved draft\s+Queued question/)
+  await quote.click()
+  await expect(field).toHaveValue("Updated annotation")
+  expect(errors).toEqual([])
+})
+
 test("Enter keeps an edited prompt queued and Mod+Enter steers an edit", async ({ page }) => {
   const { editor, rows, edit, writes, errors } = await editableQueue(page)
   await editor.fill("Keep this draft")
