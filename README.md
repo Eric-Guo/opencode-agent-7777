@@ -359,6 +359,12 @@ quotes, file comments and note cards. Each matching prompt appears once with an 
 Choose a result to scroll to it. Search uses the loaded transcript and makes no file or history requests.
 Escape returns to the counter. **Jump to latest** resumes following.
 
+With focus in the header or transcript, press **Ctrl+Alt+G** to open **Jump to message**. Use **Ctrl+Alt+[**
+and **Ctrl+Alt+]** to step through delivered prompts. On macOS use **Command+Option** with the same keys.
+From the live end, stepping back selects the newest prompt. Stepping forward past it resumes following.
+Scrolling manually moves the starting point to the prompt near the top of the transcript. The shortcuts leave
+the composer, request forms, nested scroll areas, dialogs and the embedding page in control of their keys.
+
 `session/timeline/message-timeline-compact.tsx` keeps the compact header's binary **Thinking** preference and maps it
 to the shared timeline's `full`/`hidden` reasoning modes. Enabling Thinking shows thought contents expanded by default;
 individual thought sections can still be folded. The main app's `session/timeline/controller.tsx` derives its mode

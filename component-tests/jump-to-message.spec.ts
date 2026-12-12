@@ -202,3 +202,136 @@ test("jump finds matching card excerpts once per prompt without reading history 
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
+
+function promptHistory(count: number): SessionMessageInfo[] {
+  const history: SessionMessageInfo[] = []
+  for (let index = 0; index < count; index++) {
+    const id = `prompt-${String(index).padStart(2, "0")}`
+    history.push(
+      { type: "user", id, text: `Prompt ${index}`, time: { created: index * 2 } },
+      {
+        type: "assistant",
+        id: `${id}-answer`,
+        agent: "7777",
+        model: { id: "fixture", providerID: "fixture" },
+        content: [{ type: "text", text: "Answer paragraph\n\n".repeat(24) }],
+        time: { created: index * 2 + 1, completed: index * 2 + 1 },
+      },
+    )
+  }
+  return history
+}
+
+test("keyboard navigation steps through the bounded timeline and reanchors after scrolling", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }))
+  const { errors, writes } = await setupSession(page, undefined, promptHistory(11))
+  const counter = page.getByRole("button", { name: "Jump to message (9/9)" })
+  const dialog = page.getByRole("dialog", { name: "Jump to message" })
+  const viewport = page.locator('[data-slot="session-message-scroller"] [data-scrollable]').first()
+  const row = (index: number) =>
+    viewport.locator(`[data-timeline-row="UserMessage"][data-message-id="prompt-${String(index).padStart(2, "0")}"]`)
+  const jumpLatest = page.getByRole("button", { name: "Jump to latest" })
+  const historyReads: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/message")) historyReads.push(request.url())
+  })
+
+  await counter.press("Control+Alt+g")
+  await expect(dialog.getByRole("combobox")).toBeFocused()
+  await dialog.getByRole("combobox").press("Escape")
+  await expect(counter).toBeFocused()
+  await expect(row(10)).not.toBeInViewport()
+
+  await counter.press("Control+Alt+[")
+  await expect(viewport).toBeFocused()
+  await expect(row(10)).toBeInViewport()
+  await jumpLatest.press("Control+Alt+]")
+  await expect(jumpLatest).toBeHidden()
+  await expect(viewport).toBeFocused()
+  await expect(row(10)).not.toBeInViewport()
+
+  for (let index = 10; index >= 2; index--) {
+    await viewport.press("Control+Alt+[")
+    await expect(row(index)).toBeInViewport()
+  }
+  await viewport.press("Control+Alt+[")
+  await expect(row(2)).toBeInViewport()
+  await expect(row(1)).toHaveCount(0)
+
+  await row(6).evaluate((element) => {
+    const viewport = element.closest<HTMLElement>("[data-scrollable]")!
+    const moved = new Promise<void>((resolve) => viewport.addEventListener("scroll", () => resolve(), { once: true }))
+    viewport.scrollTop += element.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    return moved
+  })
+  await viewport.press("Control+Alt+[")
+  await expect(row(5)).toBeInViewport()
+
+  expect(historyReads).toEqual([])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("prompt shortcuts skip waiting inputs and leave other keyboard owners alone", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }))
+  const { errors } = await setupSession(page, undefined, promptHistory(3), {
+    beforeOpen: () =>
+      page.route("**/api/session/ses_0/inbox", (route) =>
+        route.fulfill({
+          json: {
+            data: [
+              {
+                type: "user",
+                id: "prompt-waiting",
+                sessionID: "ses_0",
+                delivery: "steer",
+                payload: { text: "Waiting input" },
+                time: { created: 20 },
+              },
+            ],
+          },
+        }),
+      ),
+  })
+  const counter = page.getByRole("button", { name: "Jump to message (4/9)" })
+  const dialog = page.getByRole("dialog", { name: "Jump to message" })
+  const viewport = page.locator('[data-slot="session-message-scroller"] [data-scrollable]').first()
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await expect(counter).toBeVisible()
+  await expect(viewport.getByText("Waiting input")).toBeVisible()
+  await editor.fill("Keep this draft")
+  await editor.press("Meta+Alt+g")
+  await expect(dialog).toHaveCount(0)
+  await expect(editor).toBeFocused()
+
+  await viewport.evaluate((timeline) => {
+    const host = document.createElement("button")
+    host.textContent = "Host control"
+    document.body.append(host)
+    const nested = document.createElement("div")
+    nested.setAttribute("data-scrollable", "")
+    const nestedControl = document.createElement("button")
+    nestedControl.textContent = "Nested scroll control"
+    nested.append(nestedControl)
+    timeline.append(nested)
+  })
+  for (const label of ["Host control", "Nested scroll control"]) {
+    const control = page.getByRole("button", { name: label })
+    await control.press("Meta+Alt+g")
+    await expect(dialog).toHaveCount(0)
+    await expect(control).toBeFocused()
+  }
+
+  await counter.press("Meta+Alt+g")
+  await expect(dialog.getByRole("option")).toHaveText(["Prompt 2", "Prompt 1", "Prompt 0"])
+  await dialog.getByRole("combobox").press("Meta+Alt+[")
+  await expect(dialog.getByRole("combobox")).toBeFocused()
+  await dialog.getByRole("combobox").press("Escape")
+  await expect(counter).toBeFocused()
+
+  await counter.press("Meta+Alt+[")
+  await expect(viewport.getByText("Prompt 2", { exact: true })).toBeInViewport()
+  await expect(viewport).toBeFocused()
+  await expect(editor).toHaveText("Keep this draft")
+  expect(errors).toEqual([])
+})

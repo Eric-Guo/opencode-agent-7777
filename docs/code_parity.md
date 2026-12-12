@@ -45,6 +45,8 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
   messages and preferences to `SessionTimeline`. Context inspection and export keep the original message text.
 - `session/timeline/machine.ts` distinguishes reader input from layout changes. `interaction.ts` handles keyboard
   navigation, nested scrolling and **Jump to latest**. The shared `createAutoScroll` hook owns pause and follow.
+  `cursor-machine.ts` steps through delivered prompts. `navigation-keys.ts` limits the shortcuts to the header
+  and transcript, leaving other editors, nested controls and the embedding host in control of their keys.
 - `session/timeline/turn-diffs.ts` loads and caches changed files for finished turns while the preference is enabled.
   Shared rows render counts, patches and Retry. Disabling the preference or leaving the session cancels reads.
 

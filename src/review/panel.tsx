@@ -16,7 +16,7 @@ import { reviewCommentCard } from "./comment"
 import { createReviewModel } from "./model"
 import { ReviewDescription, ReviewEmpty, ReviewTitle } from "./parts"
 import { projectTimelineHistory } from "@/session/timeline/controller-projection"
-import { selectSessionUserMessages } from "@/session/session-domain"
+import { selectDeliveredPrompts } from "@/session/session-domain"
 
 export default function ReviewPanel(props: {
   runtime: SessionRuntime
@@ -34,7 +34,7 @@ export default function ReviewPanel(props: {
   const prompts = createMemo(() => {
     const { sessionMessages, session } = props.runtime.view()
     const history = projectTimelineHistory(sessionMessages, session.revert?.messageID)
-    return selectSessionUserMessages(history.messages, (id) => !!props.runtime.deliveredPrompt(id))
+    return selectDeliveredPrompts(history.messages, props.runtime)
   })
   const addComment = createMemo(() => {
     const target = props.target

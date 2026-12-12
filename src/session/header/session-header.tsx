@@ -1,7 +1,8 @@
 import { Icon } from "@opencode/ui/icon"
-import { createResource, createSignal, Show } from "solid-js"
+import { createResource, createSignal, Show, type JSX } from "solid-js"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
 import { useLanguage, type Locale } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { getDesktopCybrosCurrentUser, windowsElectron } from "@/runtime/platform/platform-bridge"
 import type { CybrosCurrentUser } from "@opencode/thape/desktop-renderer"
 import { currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
@@ -43,6 +44,7 @@ export function SessionHeader(props: {
   status: string
   userDialogCount: number
   onJumpToMessage: () => void
+  onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent>
   showReasoningSummaries: boolean
   newSessionPending: boolean
   newSessionDisabled: boolean
@@ -60,6 +62,7 @@ export function SessionHeader(props: {
     <header
       data-slot="session-header"
       data-windows-electron={windowsElectron ? "true" : undefined}
+      onKeyDown={props.onNavigationKeyDown}
       class="flex min-w-0 items-center justify-between gap-4 bg-v2-background-bg-deep px-11 pb-4 pt-5 [-webkit-app-region:drag] select-none max-[720px]:flex-wrap max-[720px]:gap-2 max-[720px]:px-[18px] max-[720px]:pb-3 max-[720px]:pt-[18px]"
     >
       <div class="min-w-0 max-[720px]:w-full">
@@ -80,6 +83,7 @@ export function SessionHeader(props: {
         <button
           type="button"
           aria-haspopup="dialog"
+          aria-keyshortcuts={usesMacShortcuts() ? "Meta+Alt+G" : "Control+Alt+G"}
           aria-label={language.t("session.messages.jumpToMessage", {
             count: props.userDialogCount,
             limit: HISTORY_DIALOG_LIMIT,

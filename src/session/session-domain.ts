@@ -22,3 +22,11 @@ export function selectSessionUserMessages(
     return message.type === "user" && (include?.(message.id) ?? true)
   })
 }
+
+// The caller supplies the projected window. A local echo or waiting steer can look like a prompt there.
+export function selectDeliveredPrompts(
+  messages: readonly SessionMessageInfo[],
+  runtime: { deliveredPrompt: (id: string) => SessionMessageUser | undefined },
+) {
+  return selectSessionUserMessages(messages, (id) => !!runtime.deliveredPrompt(id))
+}

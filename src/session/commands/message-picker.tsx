@@ -6,7 +6,7 @@ import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
 import { createMemo, createSignal } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
-import { selectSessionUserMessages } from "@/session/session-domain"
+import { selectDeliveredPrompts } from "@/session/session-domain"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 
 type MessagePickerOptions<Row> = {
@@ -73,7 +73,7 @@ export function useMessagePicker<Row>(
       render: () => (
         <MessagePicker
           options={options}
-          messages={selectSessionUserMessages(visibleMessages(), (id) => !!runtime.deliveredPrompt(id))}
+          messages={selectDeliveredPrompts(visibleMessages(), runtime)}
           onSelect={(messageID) => {
             if (!signal.aborted) onSelect(messageID)
           }}

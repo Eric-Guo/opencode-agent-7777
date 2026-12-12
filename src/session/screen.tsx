@@ -1,9 +1,11 @@
-import { Loader } from "@opencode/ui/loader"
-import { readRetry } from "@/runtime/server/read-errors"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
+import { Loader } from "@opencode/ui/loader"
 import { ScrollView } from "@opencode/ui/scroll-view"
-import { onCleanup, onMount, Show } from "solid-js"
+import { createMemo, onCleanup, onMount, Show, type JSX } from "solid-js"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
+import { readRetry } from "@/runtime/server/read-errors"
 import { SessionHeader } from "@/session/header/session-header"
 import { useSettings } from "@/settings/model"
 import { ComposerDropzone } from "@/composer/dropzone"
@@ -23,8 +25,10 @@ import {
 } from "@/session/screen-layout-compact"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
+import { ownsTimelineNavigation, timelineNavigationKey } from "@/session/timeline/navigation-keys"
 import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-message"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
+import { isSessionDialogRoot, selectDeliveredPrompts } from "@/session/session-domain"
 
 export function SessionPage() {
   const transcripts = useSessionTranscripts(() => currentRuntime() ?? currentDraft())
@@ -37,6 +41,7 @@ export function SessionPage() {
 
 function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
   const settings = useSettings()
+  const dialog = useDialog()
   const timeline = createCompactTimelineModel({
     sessionID: () => state.session?.id ?? "",
     messages: () => state.sessionMessages,
@@ -48,11 +53,31 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
   const layout = useSessionLayout({
     userDialogCount: timeline.userDialogCount,
   })
-  const interaction = createSessionTimelineInteraction({ identity: currentRuntime })
+  const interaction = createSessionTimelineInteraction({
+    identity: currentRuntime,
+    revertBoundary: () => state.session?.revert?.messageID,
+    windowStart: createMemo(() => timeline.visibleMessages().find(isSessionDialogRoot)?.id),
+  })
   const pickMessage = useJumpToMessageDialog(timeline.visibleMessages)
   const openJump = () => {
     const runtime = currentRuntime()
     if (runtime && !state.recentSessionSwitchingID) pickMessage(runtime, interaction.actions.jumpToMessage)
+  }
+  const onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent> = (event) => {
+    const key = timelineNavigationKey(event, usesMacShortcuts())
+    if (!key || dialog.active || !ownsTimelineNavigation(event, event.currentTarget, interaction.scroller())) return
+    const runtime = currentRuntime()
+    if (!runtime?.alive() || state.recentSessionSwitchingID || !timeline.ready()) return
+    const prompts = selectDeliveredPrompts(timeline.visibleMessages(), runtime)
+    if (!prompts.length) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    if (key === "open") {
+      if (!event.repeat) openJump()
+      return
+    }
+    interaction.actions.navigateMessage(key === "previous" ? -1 : 1, prompts)
   }
   const turnDiff = createTurnDiffSource({
     runtime: currentRuntime,
@@ -77,12 +102,14 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
         cardTarget={region.cardTarget}
         revert={region.actions.revert}
         onJumpToMessage={openJump}
+        onNavigationKeyDown={onNavigationKeyDown}
         showReasoningSummaries={settings.general.showReasoningSummaries()}
         onToggleReasoningSummaries={toggleReasoningSummaries}
       />
 
       <main
         class="relative min-h-0"
+        onKeyDown={onNavigationKeyDown}
         on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
         on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
         on:click={{ capture: true, handleEvent: interaction.view.markInput }}
