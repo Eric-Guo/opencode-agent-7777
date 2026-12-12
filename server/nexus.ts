@@ -2,6 +2,7 @@ import { mcpTarget } from "../src/nexus/inspection"
 import { nexusService, type ServiceConnection } from "./native"
 import { APIError, Client, type Conversation, type Input, type ResolveTask, type TaskDetail } from "@cybros/agent"
 import { RealtimeClient } from "@cybros/agent/realtime"
+import { isInvalidRequestError } from "@opencode/client/promise"
 import { Schema } from "effect"
 import type { Connection, ConversationOptions, Decision, Resolution, Snapshot } from "../src/nexus/chat"
 import { HISTORY_PAGE_SIZE, loadTurns } from "../src/nexus/session-history"
@@ -43,9 +44,18 @@ export async function discoverNative(
     throw new BridgeError(503, state.error ?? "Pair OpenCode with this Nexus origin in Settings.")
   const credential =
     token ??
-    (await service.manage({ payload: { action: "extension.call", name: "editor.auth.credential", input: {} } }))
+    (await service
+      .manage({ payload: { action: "extension.call", name: "editor.auth.credential", input: {} } })
+      .catch((error: unknown) => {
+        if (isInvalidRequestError(error) && error.message === "Connection has no member credential") return null
+
+        throw error
+      }))
   if (typeof credential !== "string" || !credential)
-    throw new BridgeError(503, "Sign in with Nexus or save a Human member token for this origin.")
+    throw new BridgeError(
+      503,
+      "Save a Human member token for this Nexus origin in the host settings or set NEXUS_MEMBER_TOKEN on the standalone server.",
+    )
   const identity = state.identity
   return connectMember(state.origin, credential, {
     workspaceID: selectedWorkspace ?? identity.workspace,
