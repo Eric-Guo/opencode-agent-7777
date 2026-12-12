@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { APIError } from "@cybros/agent"
+import { APIError, Client } from "@cybros/agent"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { gzipSync } from "node:zlib"
@@ -995,6 +995,58 @@ test("forks the chosen Nexus turn and variant only with write access", async () 
     info.access.default = "read"
     expect((await send(path, body)).status).toBe(403)
     expect(forks).toEqual([[{ turn_public_id: "turn", variant_public_id: "variant" }, "fork-key"]])
+  } finally {
+    await close()
+  }
+})
+
+test("compaction inherits the Nexus model and rechecks conversation access before each write", async () => {
+  const info = {
+    workspace_public_id: "w",
+    answering_user_public_id: "agent",
+    metadata: {},
+    access: { default: "full" },
+    archived_at: null as string | null,
+  }
+  const calls: unknown[] = []
+  const client = new Client({
+    baseURL: "https://nexus.example",
+    credential: "fixture",
+    fetch: async (url, init) => {
+      calls.push({ url: String(url), method: init?.method, body: JSON.parse(String(init?.body)) })
+      const turn = { public_id: "host", position: 4, kind: "direct_reply", status: "running" }
+      return Response.json({ turn, task: { key: "t1", status: "queued" }, summary_task_key: "summary" }, { status: 202 })
+    },
+  })
+  const conversation = client.workspace("w").conversation("chat")
+  const chat = { fetch: async () => info, compact: conversation.compact.bind(conversation) }
+  const { send, close } = await bridge({
+    workspaceActive: true,
+    workspaceID: "w",
+    agentID: "agent",
+    connection: { scope: "scope" },
+    workspace: { conversation: () => chat },
+  } as unknown as Backend)
+  const compact = () => send("/chats/chat/compact", { model: "draft-model" })
+  try {
+    const response = await compact()
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({ id: "host", position: 4 })
+    info.access.default = "read"
+    expect((await compact()).status).toBe(403)
+    info.access.default = "full"
+    info.archived_at = "2026-12-01"
+    expect((await compact()).status).toBe(409)
+    info.archived_at = null
+    info.answering_user_public_id = "other"
+    expect((await compact()).status).toBe(403)
+    expect(calls).toEqual([
+      {
+        url: "https://nexus.example/agent_api/v1/workspaces/w/conversations/chat/compaction",
+        method: "POST",
+        body: { compaction: {} },
+      },
+    ])
   } finally {
     await close()
   }

@@ -142,7 +142,7 @@ export function projectTurn(turn: Turn, parentID?: string): ChatTurn {
   )
   const active = turn.active_variant
   return {
-    responseModel: active?.model?.model_ref
+    responseModel: turn.kind !== "compaction_summary" && active?.model?.model_ref
       ? {
           actual: [active.model.provider_id, active.model.model_ref].filter(Boolean).join("/"),
           selected:

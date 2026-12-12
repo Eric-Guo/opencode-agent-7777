@@ -167,6 +167,12 @@ names and draft cards. Fork searches the prompts of completed Nexus turns in the
 active conversation's options, selecting a prompt creates a child through the Nexus SDK using its turn and variant
 IDs. The child includes the selected reply and the source conversation keeps its own unsent draft.
 
+With focus in the header or transcript, press **Ctrl+Alt+G** to open Jump. Use **Ctrl+Alt+[** and
+**Ctrl+Alt+]** to step through delivered prompts in the same window. On macOS use **Command+Option**
+with the same keys. Stepping forward past the newest prompt resumes following. Scrolling manually
+moves the starting point to the prompt near the top of the transcript. These shortcuts leave the
+composer, nested scroll areas, dialogs and the embedding page in control of their keys.
+
 The message pickers, Context usage, history review, transcript viewer, and rename and delete dialogs use
 `src/shell/commands/scoped-dialog.ts` to dismiss their own layer when the owning selection expires.
 Context usage and history review share `src/shell/commands/session-dialog-compact.tsx`. Closing either returns
@@ -196,6 +202,12 @@ to clear the query and return focus to the field. The Nexus model catalog uses t
 
 Select assistant text and choose **Quote in follow-up**, or press Tab and Enter to add the selection.
 The action follows the selection back into view after scrolling. Escape dismisses it until the selection changes.
+Choose **Edit quote comment** beside a draft quote to add or change a note. Save an empty note to keep
+just the excerpt. Cancel or Escape discards unsaved changes. A click outside keeps a changed note open.
+Switching conversations or editing a queued message closes the comment editor.
+Queued Nexus inputs already contain the formatted quote and comment as text. Edit that text directly
+in the queue editor.
+
 In a recorded change, select a line or range and add a comment. Both actions add removable cards to the
 conversation draft. Cards survive reload and can be sent alone or with a message.
 
@@ -242,6 +254,18 @@ including Code Mode's false, zero and null selections alongside ordered printed 
 `src/session/session-copy-menu.tsx` reads the selected Nexus conversation and its workspace scope for clipboard actions.
 `src/session/commands/session-actions.tsx` owns the rename and delete dialogs and calls the scoped Nexus bridge.
 `src/session/commands/export-session.tsx` owns downloads from the options menu, context dialog and `/export`.
+
+Choose **Commands** in the composer to run **/compact** or **/export** while keeping your draft text.
+You can also type the command on its own. Both paths keep the draft cards and skip prompt history.
+Extra arguments stay in the composer for correction. Nexus treats unknown commands and queued-message
+edits as ordinary text.
+
+**/compact** requires a writable conversation with a delivered prompt in the latest nine dialogs.
+Finish any queue edit or blocking request first. The bridge calls the Nexus conversation SDK with no
+model override. Nexus can create a summary turn or compact a queued round of an active reply.
+The command waits for the accepted turn to finish before offering another compaction. If the response
+is lost, the client checks the conversation again without automatically repeating the write.
+
 New session and the desktop Browser toggle use the public `@opencode/ui/icon-button` in the header.
 `src/session/commands/message-picker.tsx` uses the shared search list for delivered prompts in the latest-nine window.
 `@opencode/session-ui/message-picker` builds newest-first previews for Jump and Fork. Jump matches prompt text,

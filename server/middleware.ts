@@ -365,6 +365,12 @@ export function middleware(
           throw new BridgeError(409, "Restore this conversation first.")
       }
 
+      if (action === "compact") {
+        if (!canWrite(b, info)) throw new BridgeError(403, "Write access is required to compact this conversation.")
+        // Nexus inherits the newest variant's model and reasoning configuration.
+        const receipt = await chat.compact()
+        return json(res, 202, { id: receipt.turn_public_id, position: receipt.position })
+      }
       if (action === "regenerate-title") {
         const controller = new AbortController()
         const close = () => controller.abort()

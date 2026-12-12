@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test"
+import { timelineNavigationKey } from "./navigation-keys"
+
+const key = (overrides: Partial<Parameters<typeof timelineNavigationKey>[0]> = {}) => ({
+  key: "g",
+  code: "KeyG",
+  keyCode: 0,
+  defaultPrevented: false,
+  isComposing: false,
+  altKey: true,
+  ctrlKey: true,
+  metaKey: false,
+  shiftKey: false,
+  getModifierState: () => false,
+  ...overrides,
+})
+
+test("matches platform modifiers and the physical key when Option changes the character", () => {
+  expect(timelineNavigationKey(key(), false)).toBe("open")
+  expect(timelineNavigationKey(key({ key: "]", code: "BracketRight" }), false)).toBe("next")
+  expect(timelineNavigationKey(key({ key: "©", ctrlKey: false, metaKey: true }), true)).toBe("open")
+  expect(timelineNavigationKey(key({ key: "“", code: "BracketLeft", ctrlKey: false, metaKey: true }), true)).toBe(
+    "previous",
+  )
+  expect(timelineNavigationKey(key(), true)).toBeUndefined()
+  expect(timelineNavigationKey(key({ ctrlKey: false, metaKey: true }), false)).toBeUndefined()
+})
+
+test.each([
+  { defaultPrevented: true },
+  { isComposing: true },
+  { keyCode: 229 },
+  { altKey: false },
+  { shiftKey: true },
+  { metaKey: true },
+  { getModifierState: (modifier: string) => modifier === "AltGraph" },
+])("leaves a consumed, composing or differently modified key alone (%j)", (overrides) => {
+  expect(timelineNavigationKey(key(overrides), false)).toBeUndefined()
+})

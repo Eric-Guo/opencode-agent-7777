@@ -36,6 +36,23 @@ test("the selected and actual response models come from the active variant throu
   expect(projectTurn(turn).responseModel?.selected).toBeUndefined()
 })
 
+test("a summary model cannot replace the conversation's response model or add a delivered prompt", () => {
+  const turn = reply(2)
+  turn.kind = "compaction_summary"
+  turn.role = "user"
+  turn.active_variant!.model = {
+    provider_id: "other",
+    model_ref: "summary",
+    reasoning_enabled: null,
+    reasoning_effort: null,
+  }
+  turn.active_variant!.model_selection = { source: "explicit", model: "other/summary" }
+  const summary = projectTurn(turn)
+  expect(summary.kind).toBe("summary")
+  expect(summary.prompt).toBeNull()
+  expect(summary.responseModel).toBeUndefined()
+})
+
 test.each([
   [8, false],
   [9, false],

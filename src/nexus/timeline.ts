@@ -19,7 +19,7 @@ export function timeline(
     const running = ["running", "pending"].includes(turn.status)
     const text = (running && turn.variant ? live[liveKey(turn.id, turn.variant)] : undefined) ?? turn.text
     const thought = running && turn.variant ? live[liveKey(turn.id, turn.variant) + "/reasoning"] : undefined
-    if (text || running || turn.variant)
+    if (text || running || turn.variant || turn.kind === "summary")
       messages.push({
         id: turn.id,
         type: "assistant",
