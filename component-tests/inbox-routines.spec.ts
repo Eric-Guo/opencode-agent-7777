@@ -568,6 +568,12 @@ test("keyboard shortcuts move selection, mark done and open the thread", async (
   const detail = panel.locator(".nexus-inbox-heading strong")
 
   await expect(detail).toHaveText("Task alpha")
+  const tab = panel.getByRole("tab", { name: "Inbox", exact: true })
+  await tab.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(tab).not.toBeFocused()
+  await expect(detail).toHaveText("Task alpha")
+  await panel.locator(".nexus-inbox-selected").focus()
   await page.keyboard.press("j")
   await expect(detail).toHaveText("Task beta")
   await page.keyboard.press("k")
