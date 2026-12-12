@@ -36,7 +36,10 @@ conversation’s lock version.
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
 Jump and Fork share the public search list through `session/commands/message-picker.tsx`. The local Jump search
 finds snippets in delivered prompts and their cards. Fork uses Nexus turn and variant IDs for completed turns.
+The same delivered prompts drive keyboard navigation through `session/timeline/{navigation-keys,cursor-machine}.ts`.
 The queue panel machine reads the Nexus input IDs that the sortable list also uses as row keys.
+`composer/quote-comment-machine.ts` owns unsaved quote edits. The Nexus controller persists each saved
+comment and consumes only the submitted card versions when delivery succeeds.
 
 Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
 and history share one text/mention builder; DOM clipboard and caret behavior stay in `composer/editor/dom.ts`.
@@ -52,7 +55,9 @@ The retained question widget uses `session/requests/question-machine.ts` for ord
 construction. Checked options and custom text remain independent, and matching values appear once in replies.
 `question-state.ts` runs request-local focus and reply effects, while `question-keys.ts` maps compact keyboard shortcuts.
 Composer conversation suggestions use `composer/suggestions/catalog-compact.ts` for ranking and labels.
-The compact export command stays in the session screen. Attachment IDs reuse public
+`composer/client-slash-command.ts` resolves the session screen’s local commands for suggestions, Send and Send now.
+`session/commands/compact.ts` follows the Nexus turn returned by the bridge. Streamed summaries supersede older
+snapshots through the same turn revision check as replies. Attachment IDs reuse public
 `@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.
 Suggestion, model and recent-session popups reuse public `@opencode/ui/menu-scroll`, following the main app's
 menu-scroll boundary. Local adapters retain height limits, viewport padding, keyboard reveal and search behavior.

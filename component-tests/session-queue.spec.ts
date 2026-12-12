@@ -271,3 +271,59 @@ test("a queue refresh during pickup cancels the stale drop", async ({ page }) =>
   await expect(page.getByText("The queue changed while reordering", { exact: true })).toBeVisible()
   expect(reorders).toEqual([])
 })
+
+test("quote edits persist on the right card and retire when a queue edit takes ownership", async ({ page }) => {
+  const key = '7777.nexus.["fixture","human","shared","agent"].draft.chat'
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          text: "Follow up",
+          cards: [
+            { type: "quote", text: "Excerpt" },
+            { type: "quote", text: "Excerpt" },
+          ],
+        }),
+      )
+  }, key)
+  const { editor, edit, unexpected, writes } = await setupQueue(page)
+  const trigger = page.getByRole("button", { name: "Edit quote comment", exact: true }).nth(1)
+  const dialog = page.getByRole("dialog", { name: "Edit quote comment" })
+  const field = dialog.getByRole("textbox")
+  await trigger.click()
+  await field.fill("Discard")
+  await editor.click()
+  await expect(field).toHaveValue("Discard")
+  await field.press("Escape")
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(field).toBeEmpty()
+  await field.fill("Saved comment")
+  await field.press("Enter")
+  await expect(trigger).toBeFocused()
+  await expect(editor).toHaveText("Follow up")
+  await page.reload()
+  await trigger.click()
+  await expect(field).toHaveValue("Saved comment")
+  await field.fill("Unfinished")
+  await edit("First").click()
+  await expect(dialog).toHaveCount(0)
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText("First")
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.anchorOffset)).toBe("First".length)
+  await editor.fill("/compact")
+  await editor.press("Enter")
+  await expect(editor).toHaveText("Follow up")
+  await trigger.click()
+  await expect(field).toHaveValue("Saved comment")
+  await field.fill("")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).cards, key)).toEqual([
+    { type: "quote", text: "Excerpt" },
+    { type: "quote", text: "Excerpt" },
+  ])
+  expect(writes).toEqual([{ id: "0", version: 3, text: "/compact" }])
+  expect(unexpected).toEqual([])
+})

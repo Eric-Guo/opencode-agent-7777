@@ -39,7 +39,7 @@ function ModeControls(p: { chat: ChatController }) {
   )
 }
 
-export function SendControls(p: { chat: ChatController; connectProvider: () => void }) {
+export function SendControls(p: { chat: ChatController; onSteer: () => void; connectProvider: () => void }) {
   const c = p.chat,
     s = c.s,
     lang = useLanguage(),
@@ -174,7 +174,7 @@ export function SendControls(p: { chat: ChatController; connectProvider: () => v
         </div>
       </Popover>
       <Show when={s.snapshot.busy && c.writable() && (c.hasDraft() || c.latestSteer())}>
-        <Button type="button" disabled={s.sending} onClick={() => void c.send(true)}>
+        <Button type="button" disabled={s.sending} onClick={p.onSteer}>
           {lang.t(c.hasDraft() ? "chat.steer_now" : "chat.promote")}
         </Button>
       </Show>
