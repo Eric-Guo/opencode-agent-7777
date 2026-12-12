@@ -6,7 +6,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { questionKey, isQuestionBackKey } from "../session/requests/question-keys"
 import { usesMacShortcuts } from "../runtime/platform/keyboard"
 import type { QuestionDraft } from "../session/requests/question-drafts"
-import { answerFields, type Field } from "./decision-fields"
+import { answerFields, type Field, InvalidNumber } from "./decision-fields"
 import { McpTargetDetails } from "./mcp-target"
 import { useLanguage } from "../runtime/i18n/language"
 import { PermissionPrompt } from "../session/requests/permission-prompt"
@@ -31,7 +31,7 @@ export function DecisionDock(props: {
     if (Object.keys(rest).length) lines.push(JSON.stringify(rest, null, 2))
     return lines
   })
-  const [error, setError] = createSignal("")
+  const [error, setError] = createSignal<InvalidNumber>()
   let form!: HTMLFormElement
   const [collapsed, setCollapsed] = createSignal(false)
   const formID = createUniqueId()
@@ -48,18 +48,28 @@ export function DecisionDock(props: {
       control instanceof HTMLSelectElement ||
       control instanceof HTMLTextAreaElement ||
       control instanceof HTMLInputElement
-    )
+    ) {
+      const name = error()?.field.name
+      if (name && (control.name === "value:" + name || control.name === "include:" + name)) setError(undefined)
       props.draft?.save(control)
+    }
   }
   function submit() {
     if (props.sending || collapsed() || !form.reportValidity()) return
     const data = new FormData(form)
+    if (!fields().length) {
+      const answer = data.getAll("reply").map(String).join("\n")
+      if (!answer.trim()) return form.querySelector("textarea")?.focus()
+
+      return props.reply({ action: "answer", answer })
+    }
     try {
-      const answer = fields().length ? answerFields(fields(), data) : data.getAll("reply").map(String).join("\n")
-      setError("")
-      props.reply({ action: "answer", answer })
+      props.reply({ action: "answer", answer: answerFields(fields(), data) })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid answer")
+      if (!(err instanceof InvalidNumber)) throw err
+      setError(err)
+      const input = form.elements.namedItem("value:" + err.field.name)
+      if (input instanceof HTMLInputElement) input.focus()
     }
   }
   return (
@@ -238,9 +248,11 @@ export function DecisionDock(props: {
                                   <input
                                     class="border rounded px-2"
                                     name={name}
-                                    type="number"
+                                    type="text"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    aria-invalid={error()?.field.name === field.name}
                                     required
-                                    step={field.type === "integer" ? "1" : "any"}
                                   />
                                 }
                               >
@@ -289,9 +301,7 @@ export function DecisionDock(props: {
                 </Show>
               </Show>
             </fieldset>
-            <Show when={error()}>
-              <span role="alert">{error()}</span>
-            </Show>
+            <Show when={error()}>{(issue) => <span role="alert">{issue().message}</span>}</Show>
           </form>
         </DockPrompt>
       </Show>
