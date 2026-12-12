@@ -5,6 +5,9 @@ type PendingTranslation =
   | `session.queue.edit${string}`
   | "session.quote.edit"
   | "session.quote.optionalCommentPlaceholder"
+  | "command.session.compact"
+  | "command.session.compact.description"
+  | `session.compact.${string}`
 
 export const dict = {
   "error.operationTimeout": "操作超时，请重试。",

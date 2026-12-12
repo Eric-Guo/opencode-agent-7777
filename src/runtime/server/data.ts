@@ -11,11 +11,13 @@ import { abort } from "@opencode/util/abort"
 import { batch, createMemo, onCleanup, type Accessor } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { boundedReadClient } from "./read-client"
+import { bounded } from "./operation"
 import { createSessionMessageCache } from "./global-sync/session-cache-messages"
 import { createSessionPending } from "./global-sync/session-cache-pending"
 import { createSessionShells, type ShellInventoryReads } from "./global-sync/session-shells-compact"
 
 type EventListener = Parameters<CreateDataInput["event"]["listen"]>[0]
+const COMPACT_TIMEOUT_MS = 60_000
 export type SessionDataView = {
   session: SessionInfo
   sessionMessages: SessionMessageInfo[]
@@ -77,6 +79,15 @@ export function createSessionData(input: {
     },
     session: {
       ...client.session,
+      async compact(request, init) {
+        const owner = init?.signal ? AbortSignal.any([input.signal, init.signal]) : input.signal
+        const item = await bounded((signal) => client.session.compact(request, { ...init, signal }), {
+          signal: owner,
+          timeoutMs: COMPACT_TIMEOUT_MS,
+        })
+        owner.throwIfAborted()
+        return item
+      },
       async get(request, init) {
         const started = sessionRevision
         const session = await client.session.get(request, init)

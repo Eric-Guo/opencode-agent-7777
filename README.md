@@ -210,9 +210,14 @@ It uses the public UI icon registry and retains the compact OpenCode mark and cu
 Provider sign-in and MCP elicitation evaluate the same wire conditions through the compact
 `runtime/server/form-conditions.ts` helper. Each form supplies its own preceding answers and owns validation.
 
-`session/session-domain.ts` selects delivered prompts for Jump to message, Fork and the review range.
-All three start with the compact nine-dialog projection. Queue Undo and editing share the reconstruction check
-in `composer/prompt.ts` for cards saved with a queued prompt.
+`session/session-domain.ts` selects delivered prompts in the compact nine-dialog window for Jump to message,
+keyboard navigation, Fork, the review range and manual compaction eligibility. Queue Undo and editing share
+the reconstruction check in `composer/prompt.ts` for cards saved with a queued prompt.
+
+`composer/client-slash-command.ts` resolves local and server commands for both suggestions and typed input.
+`session/commands/compact.ts` asks the public client to compact the active session using its server model.
+The client owns the inbox entry and receipt. The local command tracks one attempt per activation, checks the
+inbox and messages after an uncertain response and never resends automatically.
 
 The full app offers session import through its project menu. 7777 owns the same action in
 `home/sessions/import-session.ts` because the active directory's session picker is its entry point.
@@ -1204,6 +1209,15 @@ press **Send**. The export includes the full saved transcript, including message
 window, in `{ "info": ..., "messages": [...] }` format. It does not send a message to the model or include unsent
 drafts and queued prompts. The command takes no arguments; extra text is kept in the composer for correction.
 You can also choose **/export** from **Add → Commands** while keeping an existing draft.
+
+Use **/compact** to ask the server to summarize the session for future model calls. It uses the session’s
+current server model and leaves your draft’s model and variant unchanged. Choose **Add → Commands** to keep
+your draft text, or type `/compact` on its own. Both paths keep attachments and cards and skip prompt history.
+If the directory defines a server command named `compact`, that command takes precedence and accepts arguments.
+
+Local compaction requires a ready root session with a delivered prompt in the visible window. It can run
+during a turn. Finish any queue edit or blocking request first. While Undo is staged, compaction is unavailable
+because the server would finalize the Undo and prevent Redo. A queued or running compaction blocks duplicates.
 
 With the message editor focused and its text empty, press **Arrow Up** to recall the latest accepted prompt.
 At the start or end of a recalled prompt, **Arrow Up** and **Arrow Down** move through history; moving past the newest

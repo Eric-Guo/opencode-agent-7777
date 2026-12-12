@@ -4,6 +4,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { currentRuntime, state } from "@/runtime/server/session-store-compact"
 import { createSessionActions } from "./session-actions"
 import { createSessionExporter } from "./export-session"
+import type { SessionCompactCommand } from "./compact"
 
 // The embedded session supplies local actions directly to its composer instead of a host command provider.
 export function createSessionCommands() {
@@ -12,8 +13,8 @@ export function createSessionCommands() {
   const context = useContextDialog(exporter)
   const actions = createSessionActions()
 
-  const commands = (openFork?: () => void): ClientSlashCommand[] =>
-    state.session
+  const commands = (compact: SessionCompactCommand, openFork?: () => void): ClientSlashCommand[] => [
+    ...(state.session
       ? [
           {
             id: "session.export",
@@ -48,7 +49,17 @@ export function createSessionCommands() {
               ]
             : []),
         ]
-      : []
+      : []),
+    {
+      id: "session.compact",
+      trigger: "compact",
+      title: language.t("command.session.compact"),
+      description: language.t("command.session.compact.description"),
+      whenServerMissing: true,
+      unavailable: compact.unavailable,
+      onSelect: compact.run,
+    },
+  ]
 
   return { commands, context, exporter, actions }
 }

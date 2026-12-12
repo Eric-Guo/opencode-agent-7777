@@ -9,6 +9,7 @@ import {
 } from "@opencode/client/promise"
 import { unwrap } from "solid-js/store"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
+import { OperationTimeoutError } from "./operation"
 import { createSessionRuntime, type SessionView } from "./runtime"
 import { browserSuite } from "./runtime.test-fixture"
 
@@ -58,6 +59,7 @@ browserSuite(import.meta.path, () => {
         const url = new URL(request.url)
         requests.push(url)
         const override = await read?.(url, request.signal)
+        if (override instanceof Response) return override
         if (override) return Response.json(override)
         if (url.pathname.endsWith("/inbox")) return Response.json({ data: pending })
         if (url.pathname.endsWith("/message")) return Response.json({ data: messages.toReversed(), cursor: {} })
@@ -111,6 +113,59 @@ browserSuite(import.meta.path, () => {
   }
 
   const longHistory = Array.from({ length: 60 }, (_, index) => user(60 - index))
+
+  test.each(["deadline", "retirement"] as const)("compaction bounds response decoding on %s", async (ending) => {
+    jest.useFakeTimers()
+    const f = fixture()
+    const entered = Promise.withResolvers<AbortSignal>()
+    const decoded = Promise.withResolvers<string>()
+    f.read((url, signal) => {
+      if (!url.pathname.endsWith("/compact")) return
+      const response = Response.json({})
+      response.text = () => {
+        entered.resolve(signal)
+        return decoded.promise
+      }
+      return response
+    })
+    const pending = f.runtime.data.session.compact({ sessionID: "session" })
+    const result = pending.catch((reason) => reason)
+    const [item] = f.pending()
+    expect(item).toMatchObject({ type: "compaction" })
+    const transport = await entered.promise
+    if (ending === "deadline") {
+      jest.advanceTimersByTime(60_000)
+      expect(await result).toBeInstanceOf(OperationTimeoutError)
+    } else {
+      f.runtime.dispose()
+      expect(await result).toBe(f.runtime.signal.reason)
+    }
+    expect(transport.aborted).toBe(true)
+    decoded.resolve(JSON.stringify({ data: item }))
+    await Promise.resolve()
+    expect(f.pending()).toEqual([])
+    expect(f.requests.map((url) => url.pathname)).toEqual(["/api/session/session/compact"])
+  })
+
+  test("a late compaction receipt does not resurrect a coalesced inbox item consumed by SSE", async () => {
+    const f = fixture()
+    const receipt = Promise.withResolvers<unknown>()
+    f.read((url) => (url.pathname.endsWith("/compact") ? receipt.promise : undefined))
+    const run = f.runtime.data.session.compact({ sessionID: "session" })
+    const [optimistic] = f.pending()
+    const canonical = { id: "canonical", type: "compaction", delivery: "steer", payload: {} } as const
+    const item = { type: canonical.type, delivery: canonical.delivery, payload: canonical.payload }
+    f.emit("session.inbox.enqueued", { inboxID: canonical.id, item })
+    expect(f.pending()).toMatchObject([canonical])
+    f.emit("session.compaction.started", { inputID: canonical.id, reason: "manual" })
+    f.emit("session.compaction.ended", { reason: "manual", text: "Condensed history" })
+    receipt.resolve({ data: { ...canonical, sessionID: "session", time: { created: 101 } } })
+    expect((await run).id).not.toBe(optimistic.id)
+    expect(f.pending()).toEqual([])
+    expect(f.rows()).toMatchObject([
+      { id: canonical.id, type: "compaction", status: "completed", summary: "Condensed history" },
+    ])
+  })
 
   test("live shell events supersede a held inventory and a later greeting reconciles missed exits", async () => {
     const f = fixture()

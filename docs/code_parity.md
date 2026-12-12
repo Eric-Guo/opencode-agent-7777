@@ -80,8 +80,11 @@ See [Composer History and Follow-ups](../README.md#composer-history-and-follow-u
   `queue-edit.ts` replaces the affected suffix and checks delivery and inbox state after a partial failure.
   Cancelling an edit restores the previous draft.
 - `session/revert.ts` and `session/fork.ts` share prompt reconstruction. The cache retains reverted messages for
-  Redo. Fork protects intervening draft edits. Jump, Fork and the review range use `session/session-domain.ts`
-  to select delivered prompts within the visible window.
+  Redo. Fork protects intervening draft edits. Jump, prompt shortcuts, Fork, review and compaction eligibility use
+  `session/session-domain.ts` to select delivered prompts within the visible window.
+- `session/commands/compact.ts` guards manual compaction while Redo is available and tracks admission through
+  `machine.ts`. The shared client owns the inbox receipt and uses the session's server model. `runtime/server/data.ts`
+  bounds the request to the active session. An uncertain response triggers a refresh without a second write.
 
 See [Undo and Redo](../README.md#undo-and-redo) and [Fork from here](../README.md#fork-from-here) for availability
 and draft replacement rules.
