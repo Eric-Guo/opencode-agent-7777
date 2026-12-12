@@ -22,7 +22,9 @@ opencode nexus mcp
 opencode nexus disconnect
 ```
 
-For Human platform sign-in, use `opencode nexus login`, open the printed browser URL, then run `opencode nexus account`. Use `opencode nexus logout` to revoke that session. The service completes PKCE on a temporary loopback callback. The bridge uses the signed-in Human member credential when no explicit Human token is configured. Tokens stay in the host; the renderer receives only the scoped bridge API. Browser and device-code sign-in are also available under **Settings & account**.
+For Human platform sign-in, use `opencode nexus login`, open the printed browser URL, then run `opencode nexus account`. Use `opencode nexus logout` to revoke that session. The service completes PKCE on a temporary loopback callback. Browser and device-code sign-in are also available under **Settings & account**.
+
+Platform sign-in grants access to account settings. Chat separately requires a Human member token for the paired Nexus origin. Save it in the desktop host or set `NEXUS_MEMBER_TOKEN` on the standalone server. The bridge can also use a Human member credential supplied by the managed service. Tokens stay in the host. The renderer receives only the scoped bridge API.
 
 ## Native tools and integrations
 
