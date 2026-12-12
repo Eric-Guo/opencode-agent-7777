@@ -1,14 +1,15 @@
-import type { FileModel } from "@/workspaces/files/file-model"
-import { FileIcon } from "@opencode/ui/file-icon"
-import "@opencode/ui/file-tree.css"
+import { Icon } from "@opencode/ui/icon"
+import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees"
+import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import { createEffect, createMemo, For, Show, splitProps, type ComponentProps, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
+import "@opencode/ui/file-tree.css"
+import "./file-tree-v2.css"
 import type { FileNode } from "@/runtime/server/types"
-import { Icon } from "@opencode/ui/icon"
+import type { FileModel } from "@/workspaces/files/file-model"
 import { withFileDragImage, type Kind } from "@/session/files/file-tree"
 import { pathToFileUrl } from "@/workspaces/files/path"
-import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import {
   buildFileTreeV2Model,
   flattenFileTreeV2,
@@ -24,15 +25,29 @@ import { resolveOpenInAppPath } from "@/session/files/open-in-app-path"
 export type { Kind } from "@/session/files/file-tree"
 
 const INDENT_STEP = 16
+const iconResolver = createFileTreeIconResolver("complete")
+const iconSprite = getBuiltInSpriteSheet("complete") ?? ""
 
-function rowPaddingStart(level: number, type: FileNode["type"]) {
-  if (type === "directory") return 8 + level * INDENT_STEP
-  if (level === 0) return 8
-  return 8 + level * INDENT_STEP - INDENT_STEP
+function rowPaddingStart(level: number) {
+  return 8 + level * INDENT_STEP
 }
 
-function guideLineStart(level: number) {
-  return rowPaddingStart(level, "directory") + 8
+function FileTreeIcon(props: { path: string }) {
+  const icon = createMemo(() => iconResolver.resolveIcon("file-tree-icon-file", props.path))
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      data-icon-name={icon().remappedFrom ?? icon().name}
+      data-icon-token={icon().token}
+      class="size-4 shrink-0"
+    >
+      <use href={`#${icon().name}`} />
+    </svg>
+  )
 }
 
 export const kindLabel = (kind: Kind) => {
@@ -83,7 +98,7 @@ const FileTreeNodeV2 = (
         ...local.classList,
         [local.class ?? ""]: !!local.class,
       }}
-      style={`padding-inline-start: ${rowPaddingStart(local.level, local.node.type)}px`}
+      style={`padding-inline-start: ${rowPaddingStart(local.level)}px`}
       draggable={local.draggable}
       onDragStart={(event: DragEvent) => {
         if (!local.draggable) return
@@ -95,6 +110,7 @@ const FileTreeNodeV2 = (
       }}
       {...rest}
     >
+      <GuideLines level={local.level} />
       {local.children}
       <span data-slot="file-tree-v2-label" class="flex-1 shrink-0 text-start text-12-medium whitespace-nowrap">
         <bdi dir="auto">
@@ -119,7 +135,9 @@ const FileTreeNodeV2 = (
 function GuideLines(props: { level: number }) {
   return (
     <For each={Array.from({ length: props.level })}>
-      {(_, index) => <div data-slot="file-tree-v2-guide" style={`inset-inline-start: ${guideLineStart(index())}px`} />}
+      {(_, index) => (
+        <span data-slot="file-tree-v2-guide" style={{ "inset-inline-start": `${rowPaddingStart(index()) + 8}px` }} />
+      )}
     </For>
   )
 }
@@ -241,6 +259,7 @@ export default function FileTreeV2(props: {
       class="group/file-tree-v2"
       style={{ position: "relative", height: `${virtualizer.getTotalSize()}px` }}
     >
+      <div hidden aria-hidden="true" innerHTML={iconSprite} />
       <For each={virtualRowKeys()}>
         {(key) => (
           <Show when={virtualItemByKey().get(key)}>
@@ -287,14 +306,7 @@ export default function FileTreeV2(props: {
                             onClick={() => selectFile(row().node, props.onFileClick)}
                             onDblClick={() => selectFile(row().node, props.onFileDoubleClick)}
                           >
-                            <GuideLines level={row().level} />
-                            <Show when={row().level > 0}>
-                              <div class="w-4 shrink-0" />
-                            </Show>
-                            <span class="filetree-iconpair size-4">
-                              <FileIcon node={row().node} class="size-4 filetree-icon filetree-icon--color" />
-                              <FileIcon node={row().node} class="size-4 filetree-icon filetree-icon--mono" mono />
-                            </span>
+                            <FileTreeIcon path={row().node.path} />
                           </FileTreeNodeV2>
                         </OpenInAppContextMenuV2>
                       }
@@ -319,14 +331,7 @@ export default function FileTreeV2(props: {
                         aria-expanded={expanded(row().node.path)}
                         onClick={() => toggleDirectory(row().node.path, row().node.originalPath)}
                       >
-                        <GuideLines level={row().level} />
-                        <div
-                          data-slot="file-tree-v2-chevron"
-                          data-expanded={expanded(row().node.path) ? "" : undefined}
-                          class="size-4 flex items-center justify-center"
-                        >
-                          <Icon name="chevron-down" />
-                        </div>
+                        <Icon name="chevron-right" class="shrink-0" data-file-tree-chevron="" />
                       </FileTreeNodeV2>
                     </Show>
                   )}

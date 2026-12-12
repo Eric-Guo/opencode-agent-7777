@@ -172,6 +172,8 @@ up to 200 files and reruns its filter on workspace changes, refresh and Retry. C
 50 files and directories. The same search machine handles results, errors and superseded reads for both.
 Tree drops, **Add to prompt**, and file suggestions use `composer/file-reference.ts` to build their mentions.
 Workspace URI encoding, including the tree's drag payload, uses the public `@opencode/util/path` encoder.
+Tree rows and grouped filter results use the main OpenCode file browser's Pierre Complete icon set and shared
+selection styles. The PLM tree owns its folder guides and expansion controls.
 
 Workspace directory listings follow the local `workspaces/files/{tree-machine,tree-store}.ts` boundary. The machine
 keeps the last listing during refresh and removes descendants when a directory disappears or becomes a file. The store

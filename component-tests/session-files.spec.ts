@@ -3,6 +3,40 @@ import { expect, test } from "@playwright/test"
 import config from "../src/new-session/agent-default-config.json" with { type: "json" }
 import { setupSession } from "./session.fixture"
 
+test("centers one file-type icon in each tree and search result row", async ({ page }) => {
+  const location = { directory: "/workspace/agent-plm-meeting" }
+  await page.route("**/api/fs/list?*", (route) =>
+    route.fulfill({ json: { location, data: [{ path: "agenda.md", type: "file" }] } }),
+  )
+  await page.route("**/api/fs/find?*", (route) =>
+    route.fulfill({ json: { location, data: [{ path: "minutes.md", type: "file" }] } }),
+  )
+  await page.goto("/component-tests/session-files.html")
+
+  const panel = page.locator('[data-slot="session-file-tree"]')
+  const checkIcon = async (name: string) => {
+    const row = panel.getByRole("button", { name, exact: true })
+    const icon = row.locator("svg")
+
+    await expect(row).toBeVisible()
+    expect(await icon.count()).toBe(1)
+    await expect(icon.locator("use")).toHaveAttribute("href", "#file-tree-builtin-markdown")
+    const { top, bottom } = await icon.evaluate((svg) => {
+      const rowBounds = svg.closest("button")!.getBoundingClientRect()
+      const iconBounds = svg.getBoundingClientRect()
+
+      return { top: iconBounds.top - rowBounds.top, bottom: rowBounds.bottom - iconBounds.bottom }
+    })
+
+    expect(top).toBeGreaterThan(0)
+    expect(top).toBeCloseTo(bottom)
+  }
+
+  await checkIcon("agenda.md")
+  await panel.getByRole("textbox", { name: "Find files" }).fill("minutes")
+  await checkIcon("minutes.md")
+})
+
 test("retries a file filter, refreshes its results, and restores the tree on Escape", async ({ page }) => {
   const location = { directory: "/workspace/agent-plm-meeting" }
   await page.route("**/api/fs/list?*", (route) =>
