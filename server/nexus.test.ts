@@ -62,6 +62,11 @@ test("discovery checks workspace access and sends only the Human credential for 
       calls.push([path, req.headers.get("authorization")])
       if (path === "/api/experimental/nexus/status")
         return Response.json({ state: "ready", origin: new URL(req.url).origin, model: "model", directory: "/project", workspace: "workspace", identity: { agent: "agent", name: "OpenCode", runner: "runner", workspace: "workspace", workspaceName: "Workspace" } })
+      if (path === "/api/experimental/nexus/manage")
+        return Response.json(
+          { _tag: "InvalidRequestError", message: "Connection has no member credential" },
+          { status: 400 },
+        )
       if (path === "/agent_api/v1/profile")
         return Response.json({
           member: {
@@ -113,6 +118,14 @@ test("discovery checks workspace access and sends only the Human credential for 
   try {
     await expect(discoverNative({ ...config, origin: "https://other.example" }, "human-test")).rejects.toMatchObject({ status: 503 })
     expect(calls.splice(0).map(([path]) => path)).toEqual(["/api/experimental/nexus/status"])
+    await expect(discoverNative(config)).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining("Human member token"),
+    })
+    expect(calls.splice(0).map(([path]) => path)).toEqual([
+      "/api/experimental/nexus/status",
+      "/api/experimental/nexus/manage",
+    ])
     await expect(discoverNative(config, "human-test")).rejects.toMatchObject({ status: 403 })
     expect(calls).toEqual([
       ["/api/experimental/nexus/status", "Basic " + Buffer.from("opencode:fixture").toString("base64")],
