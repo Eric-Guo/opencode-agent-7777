@@ -2,17 +2,27 @@
 
 ## Project Structure & Module Organization
 
-This package is a small SolidJS/Vite workspace app under `packages/7777`. This guide is copied and adapted from `<repo-root>/packages/app/AGENTS.md`; reference that file when aligning with the main app. Runtime code lives in `src/`, with UI logic in `src/entry.tsx`, global styles in `src/index.css`, and ambient types in `src/env.d.ts`. `index.html` is the Vite entry document. Standalone build output goes to `dist/`; `build:shared` compiles this checkout and the sibling `plm-meeting` checkout into this checkout's `dist-shared/`, with HTML entries under `sigma-agents/` and assets merged into the desktop's `assets/`. Generated TypeScript declarations go under `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`, `node_modules/`, or `.turbo/`.
+7777 is an independent SolidJS/Vite repository under `<repo-root>/packages/7777`. Use `packages/app` and
+`packages/desktop` as references only. Builds, tests and runtime code must work without their source files.
+Keep assets in `public/`. Vite maps `@` to `src/`. The entry points are `index.html` and `src/entry.tsx`,
+with global styles in `src/index.css` and ambient types in `src/env.d.ts`.
 
-The Vite config uses `@` as an alias for `./src` and serves package-owned assets from `./public`. Keep those assets
-local; this nested repository must not require files from `../app` at runtime or build time.
+Standalone builds write to `dist/`. The shared build compiles this checkout and its `plm-meeting` sibling into
+`dist-shared/`, with HTML under `sigma-agents/` and assets merged into the desktop's `assets/`. TypeScript writes
+declarations to `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`, `node_modules/` or `.turbo/`.
 
 ## UI Component Ownership and Reuse
 
-- Strongly prefer reusing existing public UI components from the main repository, especially `@opencode/ui` and `@opencode/session-ui`. Compose them with local adapters when the compact app needs different behavior.
-- Keep new or compact-specific components, their adapters, fixtures, stories, and tests inside this repository. Do not add components or public exports to the parent repository merely to implement a 7777 feature or remove local duplication.
-- The local permission and question prompts in `src/session/requests/` are examples of this boundary: their behavior belongs to 7777, while existing shared controls, the `DockPrompt` shell, and styles remain reusable.
-- Similarity to a main-app component does not authorize extracting or promoting a 7777 component into `packages/app`, `packages/ui`, `packages/session-ui`, or another parent package. Only move a component upstream or introduce a new shared component when the user explicitly requests that scope.
+- Prefer public exports from `@opencode/ui` and `@opencode/session-ui`. Other component packages such as
+  `@opencode/gui-plugins` and `@opencode/gui-extensions` are also eligible when they expose the needed public API.
+- Keep compact components, adapters, fixtures, stories and tests here. For example, the permission and question
+  prompts in `src/session/requests/` own their behavior and reuse the shared `DockPrompt` shell, controls and styles.
+  Only move components upstream or add shared components or exports when the user explicitly requests that scope.
+- Consult `<repo-root>/packages/app/AGENTS.md` when aligning with the main app. When moving, splitting or adding
+  a feature that also exists there, follow its filename and module boundary. For a deliberate difference or a
+  7777-only feature, update the [README parity review](README.md#code-layout-parity-review) in the same change.
+- Use the [parity guide](docs/code_parity.md) to locate shared and local responsibilities. Keep it focused on
+  current module boundaries, open decisions and repeatable checks. Leave historical verification results in Git.
 
 ## Build, Test, and Development Commands
 
@@ -56,14 +66,24 @@ When a UI status disagrees with the server response, inspect the network result 
 
 `packages/7777` is a nested Git repository, and the parent monorepo ignores `packages/7777/`. Run `git status`, `git diff`, and related checks from `<repo-root>/packages/7777` when reviewing changes in this package; running them from the parent repo will not show the package changes.
 
-When moving, splitting, or adding a feature that also exists in `<repo-root>/packages/app`, follow the main app filename and module boundary for that feature. If the 7777 implementation intentionally remains in a different file or is 7777-only, update the `Code Layout Parity Review` section in `README.md` in the same change.
-
 For public-facing docs and reference configs, use placeholders such as `<repo-root>`, `<knowledge-base-folder>`, and `<optional-secondary-search-tool>` instead of personal home directories, private company names, internal network paths, credentials, or proprietary tool names.
 
 ## Intentional Product Constraints
 
-Some compact-app decisions are deployment requirements rather than removable parity gaps:
+Preserve these behaviors during parity work and refactoring unless the user explicitly changes the requirement.
 
-- Keep the `SET_DOCUMENT_TITLE` control. 7777 is embedded in another web app, whose document title must remain under the embedding host's control; the default `false` value is intentional rather than dead configuration.
-- Keep the `manageModels` source configuration. 7777 deployments intentionally decide whether users can open the model manager while retaining source-controlled model defaults and visibility.
-- Keep `HISTORY_DIALOG_LIMIT` at nine and preserve the header's `current/9` counter. The latest-nine dialog window is an intentional bounded experience. Cursor-based message loading may fetch older server pages to fully hydrate that window, but must not expand or remove the visible limit and counter without an explicit product decision.
+- Leave `SET_DOCUMENT_TITLE` set to `false` by default so the **embedding host** controls its document title.
+  Preserve each tab's agent identity, [welcome content](README.md#agent-welcome-content) and separate session,
+  directory and draft storage keys.
+- Keep **model manager access** configurable through `manageModels`. Deployments control
+  [model defaults and visibility](docs/model-defaults.md) independently of that switch. Preserve the global
+  fallback and scope per-session model and variant choices by server, directory, session and agent.
+- Keep `HISTORY_DIALOG_LIMIT` at **nine dialogs** and preserve the header's `current/9` counter. Cursor reads
+  may fetch older pages to fill the window, including after a revert, without expanding it.
+- Keep `RECENT_SESSION_PAGE_SIZE` at **twelve sessions** per page. The picker paginates independently of the
+  number of dialogs shown in a conversation.
+- Preserve inline attachments, mention ranges, quotes and file comments when **restoring drafts**. Keep queue
+  receipts in order. Queue Undo merges into the latest draft only after cancellation is confirmed.
+  See [Composer History and Follow-ups](README.md#composer-history-and-follow-ups).
+- Keep **requests and keyboard handling** scoped to their owners. Preserve child-session routing, in-progress
+  answers, compact shortcuts and focus return. Leave other editors and the embedding host in control of their keys.
