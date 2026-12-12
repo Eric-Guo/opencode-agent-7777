@@ -134,8 +134,11 @@ in a temporary side conversation with the source’s access settings. A concurre
 Nexus question forms in `src/nexus/decision.tsx` keep the SDK's string, number, integer, boolean and choice
 fields. Collapse and expand the form using its header. Digits 1–9 select options in a focused choice field,
 Ctrl/Cmd+Enter submits, and the platform Back shortcut focuses the previous field. In-memory drafts follow the
-connection, conversation, run and task when switching chats. An accepted answer or a refreshed pending-task list
-clears a resolved draft. The Nexus SDK supplies pending asks and approvals through run decisions. The web-search
+connection, conversation, run and task when switching chats or selecting another task in the open Inbox.
+Number fields keep the original text until submission, including an unfinished exponent. An accepted answer or
+a refreshed pending-task list clears a resolved draft. The Inbox keeps approval shortcuts inside the decision
+card and reports when a one-time approval succeeded but its site grant could not be saved.
+The Nexus SDK supplies pending asks and approvals through run decisions. The web-search
 consent and provider-selection forms on `main` use a separate OpenCode API.
 
 Nexus conversation references use public UUIDs. The controller uses `composer/state.ts` for the editable prompt.
