@@ -76,7 +76,7 @@ export function createComposerEditor(input: {
   openContext?: (key: string) => void
   onContextRemove?: (item: ComposerComment) => void
   onEditor?: (element: HTMLElement) => void
-  onSuggestionSelect?: (item: ComposerSuggestion) => (() => void) | void
+  onSuggestionSelect?: (item: ComposerSuggestion) => ((source: "inline" | "menu") => void) | void
   view: ComposerEditorView
   attachments?: ComposerAttachmentConfig
   capabilities?: ComposerCapabilities
@@ -310,27 +310,24 @@ export function createComposerEditor(input: {
 
   function dispatch(event: ComposerInteractionEvent) {
     const previousMode = mode()
+    const popover = state.popover.type
+    if (event.type === "popover.select" && event.item.kind === "command") {
+      if (popover !== "command-menu" && popover !== "command-inline") return false
+      if (!capabilities.commands || input.view.submit.available?.() === false) return false
+    }
     const result = transitionComposer(readState(), event, draft.state, capabilities)
     const action =
-      event.type === "popover.select" && event.item.kind !== "history" && state.popover.type !== "history"
+      event.type === "popover.select" && event.item.kind === "command"
         ? input.onSuggestionSelect?.(event.item)
         : undefined
-    if (event.type === "popover.select") {
-      if (!action || state.popover.type !== "command-menu") result.commands.forEach(execute)
-      if (action && event.item.kind === "command" && state.popover.type !== "command-menu") {
-        draft.setPrompt(draft.state.prompt.filter(isAttachment), 0)
-      }
-    }
+    if (event.type === "popover.select" && !action) result.commands.forEach(execute)
     writeState(result.state)
     if (event.type !== "popover.select") result.commands.forEach(execute)
     if (previousMode !== mode()) {
       if (mode() === "shell") input.view.shell?.onOpen()
       else input.view.shell?.onClose()
     }
-    if (event.type === "popover.select") {
-      if (!action) return result.handled
-      action()
-    }
+    action?.(popover === "command-menu" ? "menu" : "inline")
     return result.handled
   }
 

@@ -3,7 +3,7 @@ import type { AgentInfo, CommandInfo, SkillInfo } from "@opencode/client/promise
 import { createMemo, createResource, createSignal, onCleanup, untrack } from "solid-js"
 
 type CatalogStatus = "loading" | "ready" | "failed"
-type CatalogState = {
+export type CatalogState = {
   commands: CommandInfo[]
   skills: SkillInfo[]
   agents: AgentInfo[]

@@ -56,6 +56,7 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
 - `composer/suggestions/machine.ts` and `composer/editor/interaction.ts` coordinate shortcuts, shared typeahead,
   prompt recall and focus. The persisted draft owns the mode. `suggestion-popover.tsx` uses shared menu scrolling
   and previews history entries without replacing the draft.
+- `composer/client-slash-command.ts` resolves server precedence and availability for suggestions and submission.
 - `composer/editor/mention-search.ts` runs independent file and session searches. A bare **@** uses recent sessions.
   The catalog offers up to five other unarchived root sessions in the directory. Submission uses the stored session ID.
 - `composer/attachments/preparation.ts` ties picker, paste and drop reads to the originating draft. Users can

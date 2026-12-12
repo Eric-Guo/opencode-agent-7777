@@ -1,5 +1,6 @@
 import { expect, mock, test } from "bun:test"
 import { renderToString } from "solid-js/web"
+import { translateSync } from "@/runtime/i18n/language"
 import { installDOM } from "@/test/dom"
 import { createPromptState } from "./state"
 import { createClientSlashCommands } from "./client-slash-command"
@@ -29,12 +30,20 @@ function setup(trigger: string) {
   const action = mock(() => {})
   const submit = mock((_options: { delivery: string }) => {})
   const error = mock(() => {})
-  const command = { id: `session.${trigger}`, trigger, title: trigger, onSelect: action }
+  const command = {
+    id: `session.${trigger}`,
+    trigger,
+    title: trigger,
+    onSelect: action,
+    whenServerMissing: trigger === "compact",
+  }
   const commands = createClientSlashCommands({
     commands: () => [command],
+    catalog: { commands: [], commandStatus: trigger === "compact" ? "ready" : "loading" },
     draft,
     beforeSelect: () => controller.resetHistory(),
-    onArguments: error,
+    onError: error,
+    t: translateSync,
   })
   const controller = createComposerEditor({
     store: draft.store,
@@ -46,7 +55,8 @@ function setup(trigger: string) {
       submit: {
         stopping: () => false,
         onSubmit: () => {
-          if (!commands.submit(draft.current())) submit({ delivery: "steer" })
+          const request = commands.submit(draft.current())
+          if (request) submit({ delivery: "steer", ...request })
         },
         onStop() {},
       },
@@ -62,21 +72,20 @@ function setup(trigger: string) {
   }
 }
 
-test.each(["export", "context"])(
-  "submits /%s locally without a server command catalog, preserving attachments",
-  (trigger) => {
-    fixture(({ draft, action, submit, controller }) => {
-      const attachments = draft.capture().attachments
-      controller.submit()
-      expect(action).toHaveBeenCalledTimes(1)
-      expect(submit).not.toHaveBeenCalled()
-      expect(draft.current()).toBe("")
-      expect(draft.attachments()).toEqual(attachments)
-    }, trigger)
-  },
-)
+test.each(["export", "context", "compact"])("submits /%s locally, preserving attachments and cards", (trigger) => {
+  fixture(({ draft, action, submit, controller }) => {
+    const attachments = draft.capture().attachments
+    draft.addCard({ type: "quote", text: "Keep this", comment: "For later" })
+    controller.submit()
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(submit).not.toHaveBeenCalled()
+    expect(draft.current()).toBe("")
+    expect(draft.attachments()).toEqual(attachments)
+    expect(draft.capture().cards).toEqual([{ type: "quote", text: "Keep this", comment: "For later" }])
+  }, trigger)
+})
 
-test.each(["export", "context"])(
+test.each(["export", "context", "compact"])(
   "rejects unexpected /%s arguments without sending or clearing the draft",
   (trigger) => {
     fixture(({ draft, action, submit, error, controller }) => {
@@ -84,13 +93,13 @@ test.each(["export", "context"])(
       controller.submit()
       expect(action).not.toHaveBeenCalled()
       expect(submit).not.toHaveBeenCalled()
-      expect(error).toHaveBeenCalledWith(`/${trigger}`)
+      expect(error).toHaveBeenCalledWith(`/${trigger} does not take arguments. Your draft has been kept.`)
       expect(draft.current()).toBe(`/${trigger} keep this text`)
     }, trigger)
   },
 )
 
-test.each(["export", "context"])(
+test.each(["export", "context", "compact"])(
   "selecting the inline /%s suggestion executes locally and preserves attachments",
   (trigger) => {
     fixture(({ draft, action, submit, controller, option }) => {
@@ -105,7 +114,7 @@ test.each(["export", "context"])(
   },
 )
 
-test.each(["export", "context"])(
+test.each(["export", "context", "compact"])(
   "selecting /%s from the command menu preserves an existing draft and its mentions",
   (trigger) => {
     fixture(({ draft, action, submit, controller, option }) => {

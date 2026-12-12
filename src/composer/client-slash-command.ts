@@ -1,6 +1,8 @@
 import type { Accessor } from "solid-js"
+import type { Language } from "@/runtime/i18n/language"
+import type { CatalogState } from "./catalog-compact"
 import type { PromptState } from "./state"
-import { commandSuggestion } from "./suggestions/catalog-compact"
+import { commandSuggestion, commandSuggestions } from "./suggestions/catalog-compact"
 
 export type ClientSlashCommand = {
   id: string
@@ -9,6 +11,8 @@ export type ClientSlashCommand = {
   description?: string
   /** Deployments may already provide this trigger as a server command with arguments. */
   whenServerMissing?: boolean
+  /** Hide unavailable commands, but keep a typed invocation out of the prompt transport. */
+  unavailable?: Accessor<string | undefined>
   onSelect: () => void
 }
 
@@ -19,41 +23,64 @@ export function parseSlashCommand(text: string) {
   return { name, input: separator === -1 ? "" : text.slice(separator).trim() }
 }
 
-export function parseClientSlashCommand(options: readonly ClientSlashCommand[], text: string) {
-  const command = parseSlashCommand(text)
-  if (!command) return
-  const option = options.find((item) => item.trigger === command.name)
-  if (!option) return
-  return { id: option.id, input: command.input }
-}
+type CommandCatalog = Pick<CatalogState, "commands" | "commandStatus">
 
 export function createClientSlashCommands(input: {
   commands: Accessor<ClientSlashCommand[]>
+  catalog: CommandCatalog
   draft: PromptState
   beforeSelect: () => void
-  onArguments: (command: string) => void
+  onError: (message: string) => void
+  t: Language["t"]
 }) {
-  const select = (id: string) => {
-    const command = input.commands().find((item) => item.id === id)
-    if (!command) return
-    return () => {
-      input.beforeSelect()
-      command.onSelect()
-    }
+  const server = (name: string) => input.catalog.commands.find((item) => item.name === name)
+  const local = (command: ClientSlashCommand) =>
+    !command.whenServerMissing || (input.catalog.commandStatus === "ready" && !server(command.trigger))
+  const byTrigger = (name: string) => input.commands().find((item) => item.trigger === name)
+
+  const run = (command: ClientSlashCommand, source: "inline" | "menu") => {
+    const reason = command.unavailable?.()
+    if (reason) return input.onError(reason)
+    // An inline trigger replaces the editor's text. The separate command menu owns no draft content.
+    if (source === "inline") input.draft.set("")
+    input.beforeSelect()
+    command.onSelect()
   }
+
   return {
-    suggestions: () => input.commands().map(commandSuggestion),
-    select,
-    submit(text: string) {
-      const command = parseClientSlashCommand(input.commands(), text.trim())
-      if (!command) return false
-      if (command.input) {
-        input.onArguments(`/${parseSlashCommand(text.trim())!.name}`)
-        return true
+    unavailable(name: string) {
+      const command = byTrigger(name)
+      if (command && local(command)) return command.unavailable?.()
+    },
+    suggestions() {
+      const available = input.commands().filter((command) => local(command) && !command.unavailable?.())
+      return commandSuggestions(input.catalog.commands, available.map(commandSuggestion))
+    },
+    select(id: string) {
+      const command = input.commands().find((item) => item.id === id)
+      if (!command) return
+      return (source: "inline" | "menu") => {
+        if (local(command)) run(command, source)
       }
-      input.draft.set("")
-      select(command.id)?.()
-      return true
+    },
+    /** Only return a request when the composer should submit a prompt or a server command. */
+    submit(text: string): { command?: string } | undefined {
+      const parsed = parseSlashCommand(text.trim())
+      if (!parsed) return {}
+      const command = byTrigger(parsed.name)
+      if (command && local(command)) {
+        if (parsed.input) input.onError(input.t("prompt.command.noArguments", { command: `/${parsed.name}` }))
+        else run(command, "inline")
+        return
+      }
+      if (input.catalog.commandStatus === "loading") return
+      const match = server(parsed.name)
+      if (match) return { command: match.name }
+      if (command?.whenServerMissing) {
+        input.onError(input.t("prompt.suggestions.loadFailed"))
+        return
+      }
+      return {}
     },
   }
 }

@@ -18,17 +18,12 @@ import {
 import { createFileSearch } from "@/workspaces/files/model"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
 import { createComposerCatalog } from "./catalog-compact"
-import { createClientSlashCommands, parseSlashCommand } from "./client-slash-command"
+import { createClientSlashCommands } from "./client-slash-command"
 import { useComposerCommands } from "./commands"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
 import { composerHistory } from "./history/store"
 import { sessionQueryID } from "./session-match"
-import {
-  commandSuggestions,
-  contextSuggestions,
-  fileSuggestions,
-  sessionSuggestions,
-} from "./suggestions/catalog-compact"
+import { contextSuggestions, fileSuggestions, sessionSuggestions } from "./suggestions/catalog-compact"
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
@@ -36,7 +31,7 @@ export type ComposerModel = ComposerEditorModel & {
   registerModelPicker: (open: () => void) => void
   chooseModel: () => (() => void) | undefined
   disabled: ComposerAdapter["disabled"]
-  suggestionStatus: () => "loading" | "ready" | "failed"
+  emptySuggestionLabel: () => string
 }
 
 export function createComposerModel(adapter: ComposerAdapter, options?: { queue?: ComposerQueue }): ComposerModel {
@@ -77,23 +72,17 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     void catalog.load(data, active.directory)
   })
   onCleanup(files.clear)
-  const clientCommands = createMemo(() => adapter.commands?.() ?? [])
-  const localCommands = createClientSlashCommands({
-    commands: () =>
-      clientCommands().filter(
-        (command) =>
-          !command.whenServerMissing ||
-          (catalog.state.commandStatus === "ready" &&
-            !catalog.state.commands.some((server) => server.name === command.trigger)),
-      ),
+  const slashCommands = createClientSlashCommands({
+    commands: createMemo(() => adapter.commands?.() ?? []),
+    catalog: catalog.state,
     draft: adapter.state,
     beforeSelect: () => {
       controller.resetHistory()
       controller.restoreFocus()
     },
-    onArguments: (command) => adapter.onAttachmentError(language.t("prompt.command.noArguments", { command })),
+    onError: adapter.onAttachmentError,
+    t: language.t,
   })
-  const slashCommands = createMemo(() => commandSuggestions(catalog.state.commands, localCommands.suggestions()))
   const context = createMemo(() => contextSuggestions(catalog.state.skills, catalog.state.agents))
   const commands = useComposerCommands({
     model: () => adapter.controls().model.selection,
@@ -117,11 +106,8 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       context: true,
       shell: false,
     },
-    commands: slashCommands,
-    onSuggestionSelect: (item) => {
-      if (adapter.disabled()) return
-      return localCommands.select(item.id)
-    },
+    commands: createMemo(slashCommands.suggestions),
+    onSuggestionSelect: (item) => slashCommands.select(item.id),
     context,
     searchSource,
     sessions: {
@@ -221,22 +207,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
             if (adapter.working()) adapter.interrupt()
             return
           }
-          const parsed = parseSlashCommand(adapter.state.current().trim())
-          if (localCommands.submit(adapter.state.current())) return
-          const command = catalog.state.commands.find((item) => item.name === parsed?.name)?.name
-          if (parsed && catalog.state.commandStatus === "loading") return
-          if (
-            !command &&
-            catalog.state.commandStatus === "failed" &&
-            clientCommands().some((item) => item.whenServerMissing && item.trigger === parsed?.name)
-          ) {
-            adapter.onAttachmentError(language.t("prompt.suggestions.loadFailed"))
-            return
-          }
+          const request = slashCommands.submit(adapter.state.current())
+          if (!request) return
           controller.resetHistory()
           adapter.submit({
             delivery: (submitOptions?.alternate ? queue?.alternate() : queue?.delivery()) ?? "steer",
-            ...(command ? { command } : {}),
+            ...request,
           })
         },
         onStop: adapter.interrupt,
@@ -263,18 +239,24 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       return adapter.controls().agent
     },
     disabled: adapter.disabled,
-    suggestionStatus: () => {
+    emptySuggestionLabel: () => {
       const popover = controller.state.popover
-      if (popover.type === "history") return "ready"
-      if (popover.type !== "context") return catalog.state.commandStatus
-      const statuses = [
-        catalog.state.skillStatus,
-        catalog.state.agentStatus,
-        controller.fileSearchStatus(),
-        controller.sessionSearchStatus(),
-      ]
-      if (statuses.includes("loading")) return "loading"
-      return statuses.includes("failed") ? "failed" : "ready"
+      if (popover.type === "command-inline" || popover.type === "command-menu") {
+        const reason = slashCommands.unavailable(popover.query)
+        if (reason) return reason
+      }
+      const statuses =
+        popover.type === "context"
+          ? [
+              catalog.state.skillStatus,
+              catalog.state.agentStatus,
+              controller.fileSearchStatus(),
+              controller.sessionSearchStatus(),
+            ]
+          : [catalog.state.commandStatus]
+      if (statuses.includes("loading")) return language.t("common.loading")
+      if (statuses.includes("failed")) return language.t("prompt.suggestions.loadFailed")
+      return language.t("ui.promptInput.noMatchingItems")
     },
   }
 }

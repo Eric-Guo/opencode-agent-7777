@@ -1,26 +1,26 @@
 import { expect, test } from "bun:test"
 import type { AgentInfo, SessionInfo, SkillInfo } from "@opencode/client/promise"
 import { Skill } from "@opencode/schema/skill"
-import { createClientSlashCommands } from "../client-slash-command"
 import { createComposerEditorActions } from "../editor/actions"
 import { buildPromptRequest } from "../request"
 import { createPromptState } from "../state"
-import { commandSuggestions, contextSuggestions, fileSuggestions, sessionSuggestions } from "./catalog-compact"
+import {
+  commandSuggestion,
+  commandSuggestions,
+  contextSuggestions,
+  fileSuggestions,
+  sessionSuggestions,
+} from "./catalog-compact"
 
 test("local command triggers win without reordering or losing server command metadata", () => {
-  const local = createClientSlashCommands({
-    commands: () => [{ id: "session.export", trigger: "export", title: "Export session", onSelect() {} }],
-    draft: createPromptState(),
-    beforeSelect() {},
-    onArguments() {},
-  })
+  const local = commandSuggestion({ id: "session.export", trigger: "export", title: "Export session" })
   const commands = [
     { name: "z/review", description: "Review changes" },
     { name: "export", description: "Server export" },
     { name: "a/format" },
     { name: "exporting" },
   ]
-  expect(commandSuggestions(commands, local.suggestions())).toEqual([
+  expect(commandSuggestions(commands, [local])).toEqual([
     { id: "session.export", kind: "command", label: "/export", trigger: "export", title: "Export session" },
     {
       id: "custom.z/review",

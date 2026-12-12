@@ -25,12 +25,7 @@ export function Composer(props: { model: ComposerModel; suggestionBoundary?: () 
       class="mx-auto max-w-[1120px]"
       alternateKeybind={[IS_MAC ? "⌘" : language.t("common.key.ctrl"), "↵"]}
       labels={{
-        empty:
-          props.model.suggestionStatus() === "loading"
-            ? language.t("common.loading")
-            : props.model.suggestionStatus() === "failed"
-              ? language.t("prompt.suggestions.loadFailed")
-              : language.t("ui.promptInput.noMatchingItems"),
+        empty: props.model.emptySuggestionLabel(),
         dropFiles: language.t("prompt.dropzone.label"),
         prompt: language.t("prompt.message.aria"),
         attach: language.t("ui.promptInput.add"),
