@@ -155,6 +155,7 @@ test("a queued reference survives editing and Escape dismisses suggestions befor
   )
   await editor.fill("Original draft")
   await edit("First").click()
+  await expect(editor).toBeFocused()
   await editor.fill("Check @session:" + id)
   await page.getByRole("option", { name: /Launch plan/ }).click()
   const pill = editor.locator('[data-mention="session"]')
