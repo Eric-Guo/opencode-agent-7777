@@ -1,4 +1,5 @@
-import { createEffect, createMemo, onCleanup, on, Show } from "solid-js"
+import { createEffect, createMemo, onCleanup, on, Show, type JSX } from "solid-js"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Button } from "@opencode/ui/button"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
@@ -10,6 +11,7 @@ import { SessionHeader } from "./header/session-header"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
 import { createComposerEditor } from "@/composer/editor/interaction"
+import { createClientSlashCommands } from "@/composer/client-slash-command"
 import { createSessionSearch } from "@/composer/model"
 import type { ComposerCardTarget } from "@/composer/types"
 import { HISTORY_DIALOG_LIMIT, SET_DOCUMENT_TITLE } from "@/constants/session"
@@ -20,6 +22,7 @@ import { timeline } from "@/nexus/timeline"
 import { createQuestionDraftCache } from "./requests/question-drafts"
 import { DecisionDock } from "@/nexus/decision"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { isElectronUserAgent } from "@/runtime/platform/platform-bridge"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { NexusMessageTimeline, SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
@@ -27,7 +30,9 @@ import { AgentWelcome } from "./agent-welcome-compact"
 import "@/nexus/chat.css"
 import { SendControls } from "@/nexus/send-controls"
 import { useSettings } from "@/settings/model"
+import { ownsTimelineNavigation, timelineNavigationKey } from "./timeline/navigation-keys"
 import { createSessionTimelineInteraction } from "./timeline/interaction"
+import { createSessionCompactor } from "./commands/compact"
 import { createSessionExporter } from "./commands/export-session"
 import { useJumpToMessageDialog } from "./commands/dialog-jump-to-message"
 import { createSessionFork } from "./fork"
@@ -43,7 +48,8 @@ export default function SessionPage() {
   const s = chat.s
   const language = useLanguage()
   const doc = createMemo(() => timeline(s.id, s.snapshot, s.live, s.connection))
-  const interaction = createSessionTimelineInteraction({ identity: () => s.id })
+  const dialog = useDialog()
+  const conversation = createMemo(() => JSON.stringify([s.connection?.scope, s.id]))
   const draft = chat.draft
   const agent = () => s.connection?.agent || "OpenCode"
   const exportOwner = createMemo(() => {
@@ -59,32 +65,56 @@ export default function SessionPage() {
       .filter((message) => delivered.has(message.id))
   })
   const sessionToolsOwner = createMemo(() => (s.hydrated && !s.accessDenied ? exportOwner() : undefined))
+  const interaction = createSessionTimelineInteraction({
+    identity: conversation,
+    windowStart: createMemo(() => jumpPrompts()[0]?.id),
+  })
   const openJump = useJumpToMessageDialog(sessionToolsOwner, jumpPrompts, interaction.actions.jumpToMessage)
-  const fork = createSessionFork(chat, sessionToolsOwner, jumpPrompts)
-  const runExport = () => {
-    if (!s.id) {
-      showToast({ title: language.t("toast.session.export.noSession") })
+  const onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent> = (event) => {
+    const key = timelineNavigationKey(event, usesMacShortcuts())
+    if (!key || dialog.active || !ownsTimelineNavigation(event, event.currentTarget, interaction.scroller())) return
+    if (!sessionToolsOwner()?.id || !jumpPrompts().length) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (key === "open") {
+      if (!event.repeat) openJump()
       return
     }
-    void exporter.run()
+    interaction.actions.navigateMessage(key === "previous" ? -1 : 1, jumpPrompts())
   }
+  const fork = createSessionFork(chat, sessionToolsOwner, jumpPrompts)
   const queue = createQueueEdit(chat, () => queueMicrotask(() => editor.restoreFocus()))
+  const canCompact = createMemo(() => !queue.edit() && jumpPrompts().length > 0)
+  const compact = createSessionCompactor(chat, sessionToolsOwner, canCompact)
+  const slash = createClientSlashCommands({
+    commands: () => [
+      {
+        trigger: "export",
+        title: language.t("command.session.export"),
+        description: language.t("command.session.export.description"),
+        unavailable: () => (exporter.available() ? undefined : language.t("toast.session.export.noSession")),
+        onSelect: () => void exporter.run(),
+      },
+      {
+        trigger: "compact",
+        title: language.t("command.session.compact"),
+        description: language.t("command.session.compact.description"),
+        unavailable: compact.unavailable,
+        onSelect: compact.run,
+      },
+    ],
+    clearText: () => chat.edit(""),
+    restoreFocus: () => editor.restoreFocus(),
+    onError: (title) => showToast({ title }),
+    t: language.t,
+  })
   const editor = createComposerEditor({
     store: () => queue.edit()?.draft ?? draft,
-    identity: () => JSON.stringify([s.connection?.scope, s.id]),
+    identity: conversation,
     get history() {
       return queue.edit() ? undefined : chat.history
     },
-    commands: () => [
-      {
-        id: "session.export",
-        kind: "command",
-        trigger: "export",
-        label: "/export",
-        title: language.t("command.session.export"),
-        description: language.t("command.session.export.description"),
-      },
-    ],
+    commands: slash.suggestions,
     context: () => [],
     sessions: () => createSessionSearch(chat, language.intl),
     searchContextFiles: () => [],
@@ -95,15 +125,17 @@ export default function SessionPage() {
         return !queue.edit()
       },
     },
+    onQuoteComment: chat.updateQuoteComment,
     onContextRemove: (item) => chat.removeCard(item.key),
     onChange: () => {
       if (!queue.edit()) chat.onDraftChange()
     },
-    onSuggestionSelect: (item) => (item.id === "session.export" ? runExport : undefined),
+    onSuggestionSelect: slash.select,
     view: {
       placeholder: () => language.t("prompt.message.aria"),
       submit: {
         sendUnmatchedSlash: true,
+        available: () => !s.sending,
         queue: {
           count: () => s.snapshot.pending.length,
           delivery: () => settings.general.followUpBehavior(),
@@ -124,15 +156,7 @@ export default function SessionPage() {
             else void queue.save()
             return
           }
-          const text = s.draft.trim()
-          if (!/^\/export(?=\s|$)/.test(text))
-            return void chat.send(options?.alternate, settings.general.followUpBehavior())
-          if (text !== "/export") {
-            showToast({ title: language.t("prompt.command.noArguments", { command: "/export" }) })
-            return
-          }
-          chat.edit("")
-          runExport()
+          if (!slash.submit(s.draft)) void chat.send(options?.alternate, settings.general.followUpBehavior())
         },
         onStop: () => void chat.stop(),
       },
@@ -171,7 +195,6 @@ export default function SessionPage() {
     )
   }
   const questions = createQuestionDraftCache()
-  const conversation = () => JSON.stringify([s.connection?.scope, s.id])
   createEffect(() => {
     if (s.hydrated || s.accessDenied) questions.retain(conversation(), s.accessDenied ? [] : s.snapshot.decisions)
   })
@@ -202,6 +225,7 @@ export default function SessionPage() {
               </Show>
             }
             dialogCount={visiblePrompts().length}
+            onNavigationKeyDown={onNavigationKeyDown}
             onJumpToMessage={sessionToolsOwner() && jumpPrompts().length ? openJump : undefined}
             onForkFromMessage={fork.available() ? fork.open : undefined}
             windowDrag={isElectronUserAgent(navigator.userAgent) && !navigation.page()}
@@ -211,6 +235,7 @@ export default function SessionPage() {
       >
         <main
           class="relative min-h-0"
+          onKeyDown={onNavigationKeyDown}
           on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
           on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
           on:click={{ capture: true, handleEvent: interaction.view.markInput }}
@@ -334,6 +359,16 @@ export default function SessionPage() {
                   </div>
                 }
               >
+                <Show when={chat.writable() && s.id}>
+                  <IconButton
+                    icon={<Icon name="magnifying-glass-menu" />}
+                    variant="ghost-muted"
+                    aria-label={language.t("ui.promptInput.commands")}
+                    title={language.t("ui.promptInput.commands")}
+                    disabled={s.sending}
+                    onClick={editor.openCommands}
+                  />
+                </Show>
                 <Show when={editor.hasHistory()}>
                   <IconButton
                     icon={<Icon name="clock" />}
@@ -344,18 +379,26 @@ export default function SessionPage() {
                     onClick={editor.openHistory}
                   />
                 </Show>
-                <SendControls chat={chat} connectProvider={() => navigation.openPage("Providers", "", "composer")} />
+                <SendControls
+                  chat={chat}
+                  onSteer={() => editor.submit({ alternate: true })}
+                  connectProvider={() => navigation.openPage("Providers", "", "composer")}
+                />
               </Show>
             }
             labels={{
               prompt: language.t("prompt.message.aria"),
-              empty: language.t(
-                editor.sessionSearchStatus() === "loading"
-                  ? "common.loading"
-                  : editor.sessionSearchStatus() === "failed"
-                    ? "prompt.suggestions.loadFailed"
-                    : "ui.promptInput.noMatchingItems",
-              ),
+              empty:
+                (editor.state.popover.type === "command-inline" || editor.state.popover.type === "command-menu"
+                  ? slash.unavailable(editor.state.popover.query)
+                  : undefined) ??
+                language.t(
+                  editor.sessionSearchStatus() === "loading"
+                    ? "common.loading"
+                    : editor.sessionSearchStatus() === "failed"
+                      ? "prompt.suggestions.loadFailed"
+                      : "ui.promptInput.noMatchingItems",
+                ),
               send: language.t(
                 queue.edit()
                   ? "common.save"

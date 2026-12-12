@@ -6,6 +6,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import type { createChatController } from "@/nexus/controller"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { createSessionExporter } from "../commands/export-session"
 import { createSessionActions } from "../commands/session-actions"
@@ -20,6 +21,7 @@ export function SessionHeader(props: {
   contextUsage: JSX.Element
   dialogCount: number
   review?: JSX.Element
+  onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent>
   onJumpToMessage?: () => void
   onForkFromMessage?: () => void
   windowDrag: boolean
@@ -42,6 +44,7 @@ export function SessionHeader(props: {
   return (
     <header
       data-slot="session-header"
+      onKeyDown={props.onNavigationKeyDown}
       data-tauri-drag-region={props.windowDrag ? "" : undefined}
       class="flex flex-wrap items-center justify-between gap-4 px-11 pb-4 pt-5 max-[720px]:px-[18px]"
     >
@@ -94,6 +97,7 @@ export function SessionHeader(props: {
         <span>{s.connection?.user}</span>
         <Button
           icon="speech-bubble"
+          aria-keyshortcuts={usesMacShortcuts() ? "Meta+Alt+G" : "Control+Alt+G"}
           variant="ghost-muted"
           aria-haspopup="dialog"
           aria-label={

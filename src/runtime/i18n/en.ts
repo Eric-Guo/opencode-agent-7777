@@ -1,5 +1,12 @@
 export const dict = {
   "session.quote.add": "Quote in follow-up",
+  "session.quote.edit": "Edit quote comment",
+  "session.quote.optionalCommentPlaceholder": "Add an optional comment...",
+  "command.session.compact": "Compact session",
+  "command.session.compact.description": "Summarize the session to reduce context size",
+  "session.compact.unavailable": "Compaction needs a ready session with a delivered prompt.",
+  "session.compact.pending": "A compaction is already in progress.",
+  "session.compact.failed": "Could not compact session",
   "error.operationTimeout": "The operation timed out. Please try again.",
   "session.fork.replace": "Replace draft and fork",
   "session.fork.confirm": "Forking will replace your unsent draft with the selected message.",

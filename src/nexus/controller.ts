@@ -358,6 +358,9 @@ export function createChatController(
           (t) => t.id === frame.turn!.id && t.variant === frame.variant_public_id,
         )
         if (index >= 0) set("snapshot", "turns", index, frame.turn)
+        // A manual summary can fail before any snapshot has seen its running turn.
+        else if (frame.turn.kind === "summary" && frame.turn.position > (s.snapshot.turns.at(-1)?.position ?? -1))
+          set("snapshot", "turns", s.snapshot.turns.length, frame.turn)
         void refresh()
       }
     })
@@ -525,6 +528,15 @@ export function createChatController(
     draftChanged()
     return true
   }
+  function updateQuoteComment(key: string, value: string) {
+    if (!writable() || (s.sending && !s.submitting)) return
+    const index = s.cards.findIndex((item) => item.key === key)
+    const card = s.cards[index]
+    const comment = value.trim() || undefined
+    if (card?.type !== "quote" || (card.comment?.trim() || undefined) === comment) return
+    set("cards", index, "comment", comment)
+    draftChanged()
+  }
   function removeCard(key: string) {
     if (!writable() || (s.sending && !s.submitting)) return
     set("cards", (cards) => cards.filter((card) => card.key !== key))
@@ -605,7 +617,8 @@ export function createChatController(
     const submitted = draft.store[0].prompt
     const historyPrompt = clonePrompt(submitted)
     const historyCards = readCards(s.cards)
-    const submittedCards = new Set(s.cards.map((card) => card.key))
+    // A receipt only consumes the version of each card that was sent.
+    const submittedCards = new Map(s.cards.map((card) => [card.key, card.comment]))
     const text = messageText()
     if (attempt && attempt.text !== text) attempt = undefined
     const running = !!s.snapshot.detail?.active || (!s.snapshot.detail && s.snapshot.busy)
@@ -716,7 +729,7 @@ export function createChatController(
       if (draft.store[0].prompt === submitted) draft.set("")
       set({
         acceptedInput: submission.inputKey,
-        cards: s.cards.filter((card) => !submittedCards.has(card.key)),
+        cards: s.cards.filter((card) => !submittedCards.has(card.key) || submittedCards.get(card.key) !== card.comment),
         prepared: false,
       })
       persist()
@@ -790,6 +803,7 @@ export function createChatController(
     edit,
     hasDraft,
     addCard,
+    updateQuoteComment,
     removeCard,
     send,
     configure,

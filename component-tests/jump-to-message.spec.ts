@@ -129,3 +129,43 @@ test("jump searches multiline prompts, excludes queued inputs and closes when th
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("keyboard navigation skips waiting inputs, respects the composer and resumes at the live end", async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }))
+  await page.setViewportSize({ width: 1000, height: 500 })
+  const { historyReads, writes, errors } = await setup(page, {
+    turns: Array.from({ length: 10 }, (_, index) => turn(index, "Delivered " + index)),
+    pending: [{ id: "pending", text: "Still waiting", created: 12 }],
+  })
+  const counter = page.getByRole("button", { name: "Jump to message (9/9)" })
+  const dialog = page.getByRole("dialog", { name: "Jump to message" })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  const viewport = page.locator('[data-slot="session-message-scroller"] [data-scrollable]').first()
+  const row = (index: number) =>
+    viewport.locator('[data-timeline-row="UserMessage"]').filter({ hasText: "Delivered " + index })
+  await editor.fill("Keep this draft")
+  await editor.press("Meta+Alt+g")
+  await expect(dialog).toHaveCount(0)
+  await counter.press("Meta+Alt+g")
+  await expect(dialog.getByRole("combobox")).toBeFocused()
+  await expect(dialog.getByRole("option")).toHaveCount(8)
+  await dialog.getByRole("combobox").press("Escape")
+  await expect(counter).toBeFocused()
+
+  await counter.press("Meta+Alt+[")
+  await expect(viewport).toBeFocused()
+  await expect(row(9)).toBeInViewport()
+  await viewport.press("Meta+Alt+[")
+  await expect(row(8)).toBeInViewport()
+  await viewport.press("Meta+Alt+]")
+  await expect(row(9)).toBeInViewport()
+  await viewport.press("Meta+Alt+]")
+  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeHidden()
+  await expect(page.getByText("Still waiting", { exact: true })).toBeInViewport()
+  await expect(editor).toHaveText("Keep this draft")
+  expect(historyReads).toEqual([])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})

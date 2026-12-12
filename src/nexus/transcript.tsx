@@ -138,7 +138,13 @@ export function ChatTranscript(p: {
                 }
               >
                 {(kind) => (
-                  <Disclosure title={lang.t(`chat.${kind()}`)}>
+                  <Disclosure
+                    title={
+                      kind() === "summary" && ["failed", "timed_out"].includes(turn()?.status ?? "")
+                        ? lang.t("session.compact.failed")
+                        : lang.t(`chat.${kind()}`)
+                    }
+                  >
                     <Markdown text={turn()?.text || ""} />
                   </Disclosure>
                 )}

@@ -853,3 +853,92 @@ test.each([401, 403, 404])(
     }
   },
 )
+
+test("an older snapshot cannot erase a failed summary received without its start frame", async () => {
+  const stale = Promise.withResolvers<Snapshot>()
+  const fresh = Promise.withResolvers<Snapshot>()
+  const reads = [stale, fresh]
+  let hold = false
+  const { controller: chat, sources } = fixture(async () => (hold ? reads.shift()!.promise : empty()))
+  try {
+    await chat.connect(undefined, "chat")
+    await chat.refresh()
+    const turn = {
+      id: "summary",
+      variant: null,
+      kind: "summary" as const,
+      status: "failed",
+      position: 1,
+      created: 1,
+      input: null,
+      run: null,
+      prompt: null,
+      text: "",
+    }
+    hold = true
+    const refreshing = chat.refresh()
+    sources[0].dispatchEvent(
+      new MessageEvent("frame", {
+        data: JSON.stringify({ type: "turn", turn_public_id: "summary", variant_public_id: null, turn }),
+      }),
+    )
+    stale.resolve(empty())
+    await Bun.sleep(0)
+    expect(chat.s.snapshot.turns).toMatchObject([{ id: "summary", status: "failed" }])
+    expect(timeline("chat", chat.s.snapshot, {}).messages.map((row) => row.id)).toEqual(["summary"])
+    fresh.resolve({ ...empty(), turns: [turn], problem: "No model" })
+    await refreshing
+    expect(chat.s.snapshot.problem).toBe("No model")
+  } finally {
+    chat.close()
+  }
+})
+
+test("editing a single quote retires the prepared ticket and preserves newer edits through delivery", async () => {
+  const stored = new Map<string, string>()
+  const posted: { text: string; ticket: string }[] = []
+  const sending = Promise.withResolvers<void>()
+  const accepted = Promise.withResolvers<void>()
+  const { controller: chat } = fixture(async (path, body) => {
+    if (path.endsWith("/prepare")) return { ticket: "ticket-" + posted.length }
+    if (path.endsWith("/inputs")) {
+      posted.push(body)
+      if (posted.length === 1) throw new Error("Lost receipt")
+      sending.resolve()
+      await accepted.promise
+    }
+    return empty()
+  }, stored)
+  try {
+    await chat.connect(undefined, "chat")
+    await chat.refresh()
+    chat.addCard({ type: "quote", text: "Same", comment: "Keep" })
+    chat.addCard({ type: "quote", text: "Same" })
+    await chat.send()
+    const [first, second] = chat.s.cards
+    chat.updateQuoteComment(first.key, " Keep ")
+    chat.updateQuoteComment(second.key, "   ")
+    expect(chat.s.prepared).toBe(true)
+    chat.updateQuoteComment(second.key, "  New\nnote  ")
+    expect(chat.s.prepared).toBe(false)
+    expect(JSON.parse(stored.get("7777.nexus.scope.draft.chat")!).cards).toEqual([
+      { type: "quote", text: "Same", comment: "Keep" },
+      { type: "quote", text: "Same", comment: "New\nnote" },
+    ])
+    const delivery = chat.send()
+    await sending.promise
+    chat.updateQuoteComment(second.key, "")
+    accepted.resolve()
+    await delivery
+    expect(posted[1]).toMatchObject({ text: "> Same\nKeep\n\n> Same\nNew\nnote", ticket: "ticket-1" })
+    expect(chat.s.cards).toHaveLength(1)
+    expect(chat.s.cards[0].key).toBe(second.key)
+    expect(chat.s.cards[0].comment).toBeUndefined()
+    expect(chat.history.entries("normal")[0].metadata).toEqual([
+      { type: "quote", text: "Same", comment: "Keep" },
+      { type: "quote", text: "Same", comment: "New\nnote" },
+    ])
+  } finally {
+    chat.close()
+  }
+})

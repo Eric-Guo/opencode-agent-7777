@@ -1,6 +1,14 @@
 import type { dict as en } from "./en"
 
-type Keys = keyof typeof en
+// Use the English fallback until the new translations are reviewed.
+type PendingTranslation =
+  | "session.quote.edit"
+  | "session.quote.optionalCommentPlaceholder"
+  | "command.session.compact"
+  | "command.session.compact.description"
+  | `session.compact.${string}`
+
+type Keys = Exclude<keyof typeof en, PendingTranslation>
 
 export const dict = {
   "session.quote.add": "引用到后续消息",
