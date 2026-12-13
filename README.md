@@ -140,6 +140,8 @@ connection, conversation, run and task when switching chats or selecting another
 Number fields keep the original text until submission, including an unfinished exponent. An accepted answer or
 a refreshed pending-task list clears a resolved draft. The Inbox keeps approval shortcuts inside the decision
 card and reports when a one-time approval succeeded but its site grant could not be saved.
+Quick replies stay with their conversation while the Inbox is open. A successful send clears only
+the submitted draft, preserving any follow-up typed while the reply was in flight.
 The Nexus SDK supplies pending asks and approvals through run decisions. The web-search
 consent and provider-selection forms on `main` use a separate OpenCode API.
 
