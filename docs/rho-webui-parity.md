@@ -1,10 +1,26 @@
 # Rho WebUI behavioral review
 
-Reference: `agents/rho/rho-webui` in Cybros revision
-`30e2ddebabf1a89d78f35b13686a6d3432f0f621`. The reference checkout and its Ruby/JavaScript
-runtime are development references, not dependencies of this UI.
+This review uses `agents/rho/rho-webui` in Cybros revision
+`add83efb145225aa497cbe39d8dc40523f8b943e`. The viewer runs independently of that checkout.
 
-The latest review covers [artifact downloads and terminal Stop](#artifact-downloads-and-terminal-stop-december-8-2026).
+The latest review covers [held answers and Inbox replies](#held-answers-and-inbox-replies-december-13-2026).
+
+## Held answers and Inbox replies, December 13, 2026
+
+Reviewed viewer `d1e804bb` through `4bb20c04`. The Rho WebUI changes since `30e2ddebabf1` were dependency updates.
+
+| Behavior | OpenCode implementation and evidence |
+| --- | --- |
+| Preserve an unfinished answer | Rho's `webui/features/conversation/question_form.js` saves control text before conversion. The shared `DockPrompt` in `src/nexus/decision.tsx` now keeps an unfinished number such as `1e` across navigation. Submission focuses the invalid field. Free text needs a non-space character and retains the author's spacing. |
+| Resolve the intended hold once | Chat and Inbox use the same question draft cache implementation, scoped to the connection, conversation, run and task. Returning to a pending question restores zero, false and multiple selections. Acceptance or removal from the pending list retires its draft. The approval prompt owns Enter, and Inbox reports when a one-time approval succeeded but saving the site grant failed. |
+| Keep replies with the selected thread | OpenCode keeps each quick reply in memory for that conversation while Inbox remains open. The browser test holds the first send open, types a follow-up, switches tasks and verifies both drafts after acknowledgement. Send waits for a writable view. The Settings tabs retain their own arrow navigation. |
+| Explain missing chat access | The development service returned a valid Human platform account and no Human member credential. The standalone bridge now identifies the required token and where to supply it. Credentials remain in the host. |
+
+The reference WebUI passed 459 tests. The viewer passed 499 unit tests, 183 Chromium component cases,
+its typecheck and production build. The build reported CSS highlight and chunk-size advisories.
+The live development service returned the four Inbox sections and both routine types. Conversation writes,
+decisions and grant failures used local browser fixtures. The [runtime review](../../nexus-runtime/PARITY.md#scoped-mcp-and-nested-work-december-13-2026)
+records the SDK comparison and the boundary between platform and member access.
 
 ## Artifact downloads and terminal Stop, December 8, 2026
 
