@@ -43,7 +43,7 @@ export function Inbox(props: {
     selected: "",
     snoozeOpen: false,
     chat: null as Snapshot | null,
-    reply: "",
+    replies: {} as Record<string, string | undefined>,
   })
 
   const rows = () => (s.data ? inboxRows(s.data, s.filter) : [])
@@ -52,7 +52,8 @@ export function Inbox(props: {
     inboxTabs(s.data?.counts ?? { needs_you: 0, running: 0, snoozed: 0, done: 0, skill_drafts: 0 })
   const preview = () => (s.chat?.turns ?? []).slice(-10)
   const blocked = () => !!s.chat?.detail?.owned || !!s.chat?.detail?.archived
-  const readOnly = () => blocked() || s.chat?.detail?.writable === false
+  const readOnly = () => !s.chat || blocked() || s.chat.detail?.writable === false
+  const reply = () => s.replies[s.selected] ?? ""
   const selectedRun = () => item()?.run_public_id
 
   const readChat = async (id: string, run = selectedRun()) => {
@@ -123,9 +124,11 @@ export function Inbox(props: {
   }
 
   const send = () => {
-    const text = s.reply.trim()
     const id = s.selected
-    if (!text || !id) return
+    const draft = reply()
+    const text = draft.trim()
+    if (!text || !id || readOnly() || c.state.busy) return
+
     void c.perform(async () => {
       // The sealed two-step send mirrors the composer: prepare signs the exact body, inputs submits it.
       const body = { key: crypto.randomUUID(), text, model: null, delivery: "steer" }
@@ -135,9 +138,10 @@ export function Inbox(props: {
         body,
       )
       await request("/chats/" + encodeURIComponent(id) + "/inputs", c.scope(), { ...body, ticket: prepared.ticket })
-      set("reply", "")
+      if (s.replies[id] === draft) set("replies", id, undefined)
       c.notice("Sent to thread.")
-      await Promise.all([refresh(), readChat(id)])
+      await refresh()
+      if (s.selected === id) await readChat(id)
     })
   }
 
@@ -397,10 +401,10 @@ export function Inbox(props: {
                     aria-label={"Reply to " + (row().title || "task")}
                     placeholder={"Reply or steer “" + (row().title || "task") + "”…"}
                     disabled={readOnly()}
-                    value={s.reply}
-                    onInput={(event) => set("reply", event.currentTarget.value)}
+                    value={reply()}
+                    onInput={(event) => set("replies", s.selected, event.currentTarget.value)}
                   />
-                  <Button type="submit" disabled={c.state.busy || readOnly() || !s.reply.trim()}>
+                  <Button type="submit" disabled={c.state.busy || readOnly() || !reply().trim()}>
                     Send
                   </Button>
                 </form>

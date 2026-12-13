@@ -316,6 +316,44 @@ test("open full thread marks the item read and navigates to the conversation", a
   })
 })
 
+test("quick replies stay with their thread when selection changes during a send", async ({ page }) => {
+  await fixture(page, (input) => {
+    const op = input.operation as Command | undefined
+    if (op?.action === "inbox") return inboxPayload({ needs_you: [inboxItem("alpha"), inboxItem("beta")] })
+    return {}
+  })
+  const pending = Promise.withResolvers<void>()
+  await page.route("**/api/7777/chats/alpha/prepare", (route) => route.fulfill({ json: { ticket: "ticket" } }))
+  await page.route("**/api/7777/chats/alpha/inputs", async (route) => {
+    await pending.promise
+    await route.fulfill({ status: 202, json: { id: "input-1" } })
+  })
+  await openSettingsSection(page, "Inbox")
+  const panel = page.getByRole("dialog", { name: "Inbox", exact: true })
+  const select = (id: string) => panel.locator(".nexus-inbox-row").filter({ hasText: "Task " + id }).click()
+  const alpha = panel.getByRole("textbox", { name: "Reply to Task alpha" })
+  const beta = panel.getByRole("textbox", { name: "Reply to Task beta" })
+  const send = panel.getByRole("button", { name: "Send", exact: true })
+
+  await alpha.fill("Alpha only")
+  await select("beta")
+  await expect(beta).toHaveValue("")
+  await beta.fill("Beta draft")
+  await select("alpha")
+  await expect(alpha).toHaveValue("Alpha only")
+  const accepted = page.waitForRequest("**/api/7777/chats/alpha/inputs")
+  await send.click()
+  expect((await accepted).postDataJSON()).toMatchObject({ text: "Alpha only", ticket: "ticket" })
+  await alpha.fill("A follow-up")
+  await select("beta")
+  await expect(beta).toHaveValue("Beta draft")
+  pending.resolve()
+  await expect(send).toBeEnabled()
+  await expect(beta).toHaveValue("Beta draft")
+  await select("alpha")
+  await expect(alpha).toHaveValue("A follow-up")
+})
+
 test("quick reply seals a prepared input, clears the draft and refreshes the queue", async ({ page }) => {
   const operations: Command[] = []
   const sends: { path: string; body: Command }[] = []
