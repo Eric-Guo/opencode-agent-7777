@@ -1,18 +1,30 @@
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { useSettings } from "../model"
+import { TimelineDetailControl } from "../timeline-detail"
 
 // The embedded app exposes general preferences in its header instead of a routed settings page.
 export function SettingsGeneral() {
   const language = useLanguage()
   const settings = useSettings()
+  const dialog = useDialog()
+  let trigger!: HTMLButtonElement
+  const openTimelineDetail = () => {
+    // Capture the gear as the return target before the menu item unmounts.
+    trigger.focus({ preventScroll: true })
+    void dialog.show(() => (
+      <TimelineDetailControl value={settings.general.timelineDetail()} onChange={settings.general.setTimelineDetail} />
+    ))
+  }
   const title = () => language.t("settings.general.row.followUpBehavior.title")
   const keybind = () => (usesMacShortcuts() ? "⌘↵" : "Ctrl+Enter")
   return (
     <Menu gutter={4} placement="bottom-end" modal={false}>
       <Menu.Trigger
+        ref={trigger}
         data-action="settings-follow-up-behavior"
         class="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full border border-v2-border-border-base bg-v2-background-bg-layer-01 text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
         aria-label={title()}
@@ -44,6 +56,9 @@ export function SettingsGeneral() {
           <Menu.Separator />
           <Menu.Group>
             <Menu.GroupLabel>{language.t("settings.timeline.title")}</Menu.GroupLabel>
+            <Menu.Item data-action="settings-timeline-detail" onSelect={openTimelineDetail}>
+              {language.t("settings.timeline.detail")}
+            </Menu.Item>
             <Menu.CheckboxItem
               checked={settings.general.showTurnDiffs()}
               onChange={settings.general.setShowTurnDiffs}

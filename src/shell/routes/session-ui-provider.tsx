@@ -142,6 +142,7 @@ export function RuntimeMessageTimeline(
         >
           <CompactMessageTimeline
             {...content}
+            timelineDetail={settings.general.timelineDetail()}
             showReasoningSummaries={settings.general.showReasoningSummaries()}
             shellToolDefaultOpen={settings.general.shellToolPartsExpanded()}
             editToolDefaultOpen={settings.general.editToolPartsExpanded()}

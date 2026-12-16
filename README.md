@@ -370,16 +370,28 @@ From the live end, stepping back selects the newest prompt. Stepping forward pas
 Scrolling manually moves the starting point to the prompt near the top of the transcript. The shortcuts leave
 the composer, request forms, nested scroll areas, dialogs and the embedding page in control of their keys.
 
-`session/timeline/message-timeline-compact.tsx` keeps the compact header's binary **Thinking** preference and maps it
-to the shared timeline's `full`/`hidden` reasoning modes. Enabling Thinking shows thought contents expanded by default;
-individual thought sections can still be folded. The main app's `session/timeline/controller.tsx` derives its mode
-from the broader timeline-detail settings.
+By default, the header's **Thinking** button switches between hidden and expanded thoughts. Individual thought
+sections can still be folded. To customize the timeline, open the header gear and choose **Timeline detail**.
+Select **Everything**, **Detailed**, **Compact**, **Quiet** or **Text only** to apply a preset immediately.
+Even Text only keeps required error notices visible.
+
+After selecting a preset, open **Advanced** to show, hide or group shell activity, file edits, thinking,
+subagents, notices, other tools and commentary. Shell, file edits and thinking can also start collapsed.
+The dialog shows **Custom** when the combination no longer matches a preset. The header's Thinking button
+and the two tool expansion controls now update this configuration. **Restore original settings** returns to
+the preferences you used before selecting a preset. Changed files and code wrapping remain independent.
+
+`settings/timeline-detail.tsx` uses the public presets and categories from `@opencode/session-ui/timeline/detail`.
+The browser saves this optional configuration under `opencode.7777.timelineDetail`. The main timeline and
+read-only transcripts share `session/timeline/message-timeline-compact.tsx`, which switches the shared renderer
+between its original and configurable modes. Changing presets within configurable mode keeps the renderer mounted.
 
 Completed turns show their changed files by default. Turn them off under **Timeline → Changed files** in the
 header gear menu. This browser remembers your choice. Expand a filename for its patch. If the read fails,
 the row keeps its recorded paths and offers **Retry**. The header’s **Review turn changes** dialog is also available.
 
-The same Timeline menu offers **Expand shell tool parts** and **Expand edit tool parts**. Both start off.
+The same Timeline menu offers **Expand shell tool parts** and **Expand edit tool parts**. Both start off
+in the original mode.
 Each preference takes effect on the current timeline and is saved in this browser. The compact adapter passes
 them to the public `SessionTimeline` through `shellToolDefaultOpen` and `editToolDefaultOpen`. Shared rows
 handle tool grouping and manual disclosure. For a completed edit with file metadata, the first file’s patch opens

@@ -129,7 +129,10 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
   the model and variant together for the current scope. Visibility controls picker results and cycling.
 - `providers/models/select-dialog.tsx` uses shared search and popover controls. When enabled, `manage.tsx` groups
   providers and opens `providers/connect/` for sign-in. `settings/providers/` targets saved accounts by credential ID.
-- `settings/model.tsx` persists timeline preferences, code wrapping and follow-up behavior. See
+- `settings/timeline-detail.tsx` uses the shared timeline presets and category controls built with public UI
+  components. `settings/model.tsx` keeps the optional detail configuration separate from the original Thinking
+  and tool expansion preferences. The header shortcuts update the active configuration. The same model persists
+  code wrapping, changed files and follow-up behavior. See
   [Model Selector Defaults](model-defaults.md) for deployment configuration and visibility rules.
 
 ### Review, context and embedding

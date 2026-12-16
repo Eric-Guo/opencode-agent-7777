@@ -1,4 +1,5 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
+import { timelinePresets } from "@opencode/session-ui/timeline/detail"
 import { expect, test, type Page } from "@playwright/test"
 import { setupSession } from "./session.fixture"
 
@@ -301,5 +302,33 @@ test("a rename updates resolved links and deletion wins over a pending title loo
   )
   await expect(referenceMenu(page)).toHaveCount(0)
   await expect(page.getByText(older, { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("text-only timelines keep required notices in the session and read-only transcript", async ({ page }) => {
+  const preset = timelinePresets.find((item) => item.id === "text-only")!
+  await page.addInitScript(
+    (detail) => localStorage.setItem("opencode.7777.timelineDetail", JSON.stringify(detail)),
+    preset.value,
+  )
+  const notices: SessionMessageInfo[] = [
+    { type: "synthetic", id: "info", text: "Routine update", time: { created: 4 } },
+    { type: "synthetic", id: "failure", text: "Action required", metadata: { state: "error" }, time: { created: 5 } },
+  ]
+  const { sessions, errors } = await setupSession(page, undefined, [user(older), ...notices])
+  await page.route("**/api/session/" + older, (route) =>
+    route.fulfill({ json: { data: { ...sessions[1], id: older, title: "Earlier work" } } }),
+  )
+  await page.route(
+    (url) => url.pathname === "/api/session/" + older + "/message",
+    (route) => route.fulfill({ json: { data: [...notices.toReversed(), user("Earlier prompt")], cursor: {} } }),
+  )
+  await page.reload()
+  await expect(page.getByText("Action required")).toBeVisible()
+  await expect(page.getByText("Routine update")).toHaveCount(0)
+  await page.getByRole("button", { name: "@Earlier work" }).click()
+  const viewer = page.getByRole("dialog", { name: "Session transcript", exact: true })
+  await expect(viewer.getByText("Action required")).toBeVisible()
+  await expect(viewer.getByText("Routine update")).toHaveCount(0)
   expect(errors).toEqual([])
 })
