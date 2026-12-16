@@ -8,6 +8,7 @@ import { HomeSessionsRegion } from "@/home/sessions/region"
 import type { createChatController } from "@/nexus/controller"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useSettings } from "@/settings/model"
 import type { createSessionExporter } from "../commands/export-session"
 import { createSessionActions } from "../commands/session-actions"
 import { ModuleContext } from "@/management/context"
@@ -30,6 +31,7 @@ export function SessionHeader(props: {
   const chat = props.chat
   const s = chat.s
   const language = useLanguage()
+  const settings = useSettings().general
   const dock = useContext(ModuleContext)?.dock
   const actions = createSessionActions(chat)
   const target = createMemo(() => {
@@ -137,6 +139,14 @@ export function SessionHeader(props: {
           disabled={!s.connection || s.sending}
           aria-label={language.t("session.new")}
           onClick={() => chat.select("")}
+        />
+        <IconButton
+          icon={<Icon name="brain" />}
+          aria-label={language.t("session.thinking.toggle")}
+          title={language.t("session.thinking.toggle")}
+          aria-pressed={settings.showReasoningSummaries()}
+          state={settings.showReasoningSummaries() ? "pressed" : "rest"}
+          onClick={() => settings.setShowReasoningSummaries(!settings.showReasoningSummaries())}
         />
         {props.contextUsage}
         <HomeSessionsRegion chat={chat} exporter={props.exporter} actions={actions} />

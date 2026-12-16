@@ -19,7 +19,8 @@ function booleanPreference(key: string, defaultValue: boolean) {
 }
 
 export const timelinePreferences = {
-  showReasoningSummaries: booleanPreference(SHOW_REASONING_SUMMARIES_KEY, false),
+  // Nexus showed live reasoning before it had a Thinking control.
+  showReasoningSummaries: booleanPreference(SHOW_REASONING_SUMMARIES_KEY, true),
   showTurnDiffs: booleanPreference("opencode.7777.showTurnDiffs", true),
   wrapCodeBlocks: booleanPreference("opencode.7777.wrapCodeBlocks", false),
   shellToolPartsExpanded: booleanPreference("opencode.7777.shellToolPartsExpanded", false),
