@@ -281,8 +281,21 @@ attachments and card excerpts, while Fork matches the displayed prompt labels. `
 The bridge reads the latest saved checkpoint diff for each original runner and project, including changes made through an interactive terminal. A retained local checkpoint can restore changes from several tasks even when the task that captured it produced no patch.
 The **Conversation preferences → Timeline → Changed files** setting controls inline display. When it is off, **Review changes** opens the same recording on demand.
 **Timeline → Wrap code blocks** sets the default for long lines and remembers it across reloads. Each overflowing block has its own wrap button.
-The Timeline menu also remembers independent expansion defaults for shell and edit calls. Both start off.
-Open **Tools and activity** under an answer to see those defaults applied to its task details. You can still open or close each task manually.
+
+Open **Conversation preferences → Timeline → Timeline detail** to choose **Everything**, **Detailed**,
+**Compact**, **Quiet** or **Text only**. The selection applies to the current conversation and read-only
+transcripts. **Advanced** controls which categories appear separately, in groups or hidden. It also sets
+whether shell output, file edits and thinking start collapsed. Failed compactions remain visible in every preset.
+
+Nexus shows live reasoning by default. The brain button in the header toggles it. Shell and edit calls
+start collapsed. Open **Tools and activity** under an answer to see its rounds and calls. Nexus loads them
+on demand, so choosing a preset alone never fetches the calls. The **Commentary** control applies to
+intermediate model rounds. The answer stays visible.
+
+After you choose a preset, the header button and both expansion switches update the active configuration.
+The browser stores it separately under `opencode.7777.timelineDetail`. **Restore original settings** brings
+back your previous reasoning and tool preferences. Changed files and code wrapping remain independent.
+
 The Nexus disclosure adapter uses the public `@opencode/ui/collapsible` for activity and on-demand reviews.
 Opening mounts the scoped detail read. Closing releases it, and reopening fetches the current record.
 `src/nexus/transcript.tsx` passes completed answers’ local Markdown image references to the scoped Nexus file bridge. The bridge verifies the reference against the displayed variant and reads from the conversation’s bound runner.

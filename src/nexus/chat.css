@@ -5,6 +5,9 @@
 .chat-turn + .chat-turn {
   margin-top: 1rem;
 }
+.chat-turn:empty {
+  display: none;
+}
 .chat-output,
 .chat-inspect {
   display: grid;

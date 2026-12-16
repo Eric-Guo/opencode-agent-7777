@@ -754,6 +754,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
     "Jump to message (1/9)",
     "Options for Running example",
     "New session",
+    "Show or hide reasoning summaries",
     "View context usage",
     "Recent sessions",
     "Session history",
