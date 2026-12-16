@@ -1,6 +1,7 @@
+import { timelineCategories, type TimelineDetail } from "@opencode/session-ui/timeline/detail"
 import { SHOW_REASONING_SUMMARIES_KEY } from "@/constants/session"
 import type { ComposerDelivery } from "@/composer/adapter"
-import { storageGet, storageSet } from "./storage"
+import { storageGet, storageRemove, storageSet } from "./storage"
 
 // Local preferences for the embedded app's smaller settings surface.
 export const FOLLOW_UP_BEHAVIOR_KEY = "opencode.7777.followUpBehavior"
@@ -31,4 +32,35 @@ export function readFollowUpBehavior(): ComposerDelivery {
 
 export function writeFollowUpBehavior(value: ComposerDelivery) {
   storageSet(FOLLOW_UP_BEHAVIOR_KEY, value)
+}
+
+const TIMELINE_DETAIL_KEY = "opencode.7777.timelineDetail"
+
+function isTimelineDetail(value: unknown): value is TimelineDetail {
+  if (!value || typeof value !== "object") return false
+  return timelineCategories.every((category) => {
+    const entry = (value as Record<string, unknown>)[category]
+    if (!entry || typeof entry !== "object" || !("placement" in entry)) return false
+    if (entry.placement !== "separate" && entry.placement !== "grouped" && entry.placement !== "hidden") return false
+    if (category === "shell" || category === "edit" || category === "thinking") {
+      return "details" in entry && (entry.details === "collapsed" || entry.details === "expanded")
+    }
+    return !("details" in entry)
+  })
+}
+
+export function readTimelineDetail() {
+  const raw = storageGet(TIMELINE_DETAIL_KEY)
+  if (!raw) return
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (isTimelineDetail(value)) return value
+  } catch {
+    // A malformed preference leaves the original compact controls in charge.
+  }
+}
+
+export function writeTimelineDetail(value: TimelineDetail | undefined) {
+  if (value === undefined) storageRemove(TIMELINE_DETAIL_KEY)
+  else storageSet(TIMELINE_DETAIL_KEY, JSON.stringify(value))
 }

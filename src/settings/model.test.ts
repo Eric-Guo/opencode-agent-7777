@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { timelinePreset, timelinePresets } from "@opencode/session-ui/timeline/detail"
 import { SHOW_REASONING_SUMMARIES_KEY } from "@/constants/session"
 import { FOLLOW_UP_BEHAVIOR_KEY } from "@/runtime/persistence/settings-storage-compact"
 import { createSettings } from "./model"
@@ -11,6 +12,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {
+      removeItem: (key: string) => saved.delete(key),
       getItem: (key: string) => saved.get(key) ?? null,
       setItem: (key: string, value: string) => saved.set(key, value),
     },
@@ -76,6 +78,10 @@ test("keeps the preference usable when storage reads and writes fail", () => {
   expect(settings.general.followUpBehavior()).toBe("queue")
   expect(() => settings.general.setShowReasoningSummaries(true)).not.toThrow()
   expect(settings.general.showReasoningSummaries()).toBe(true)
+  settings.general.setTimelineDetail(timelinePresets[4].value)
+  expect(settings.general.showReasoningSummaries()).toBe(false)
+  settings.general.setTimelineDetail(undefined)
+  expect(settings.general.showReasoningSummaries()).toBe(true)
 })
 
 test("invalid tool expansion settings fall back independently", () => {
@@ -84,4 +90,72 @@ test("invalid tool expansion settings fall back independently", () => {
   const settings = createSettings().general
   expect(settings.shellToolPartsExpanded()).toBe(false)
   expect(settings.editToolPartsExpanded()).toBe(true)
+})
+
+test.each([...timelinePresets])("round-trips the $id preset without sharing nested values", ({ id, value }) => {
+  const general = createSettings().general
+  expect(general.timelineDetail()).toBeUndefined()
+  general.setTimelineDetail(value)
+  const restored = createSettings().general.timelineDetail()!
+  expect(timelinePreset(restored)?.id).toBe(id)
+  expect(restored).toEqual(value)
+  expect(restored.shell).not.toBe(general.timelineDetail()!.shell)
+  expect(general.timelineDetail()!.shell).not.toBe(value.shell)
+})
+
+test("advanced controls replace snapshots and preserve the original compact preferences", () => {
+  const general = createSettings().general
+  general.setShowReasoningSummaries(true)
+  general.setEditToolPartsExpanded(true)
+  general.setTimelineDetail(timelinePresets[4].value)
+  const previous = general.timelineDetail()!
+  const other = createSettings().general
+  expect(general.showReasoningSummaries()).toBe(false)
+  expect(general.editToolPartsExpanded()).toBe(false)
+  general.setShellToolPartsExpanded(true)
+  general.setShowReasoningSummaries(true)
+  general.setEditToolPartsExpanded(true)
+  general.setEditToolPartsExpanded(false)
+  expect(general.timelineDetail()).not.toBe(previous)
+  expect(previous.shell).toEqual({ placement: "hidden", details: "collapsed" })
+  expect(other.timelineDetail()!.thinking).toEqual({ placement: "hidden", details: "collapsed" })
+  expect(timelinePresets[4].value.edit).toEqual({ placement: "hidden", details: "collapsed" })
+
+  const restored = createSettings().general
+  const detail = restored.timelineDetail()!
+  expect(timelinePreset(detail)).toBeUndefined()
+  expect(detail.shell).toEqual({ placement: "separate", details: "expanded" })
+  expect(detail.thinking).toEqual({ placement: "separate", details: "expanded" })
+  expect(detail.edit).toEqual({ placement: "separate", details: "collapsed" })
+  restored.setShowReasoningSummaries(false)
+  restored.setTimelineDetail(undefined)
+  expect(restored.showReasoningSummaries()).toBe(true)
+  expect(restored.shellToolPartsExpanded()).toBe(false)
+  expect(restored.editToolPartsExpanded()).toBe(true)
+  expect(createSettings().general.timelineDetail()).toBeUndefined()
+})
+
+test("quick controls respect grouped activities and visible collapsed thoughts", () => {
+  const general = createSettings().general
+  general.setTimelineDetail(timelinePresets[2].value)
+  expect(general.showReasoningSummaries()).toBe(true)
+  general.setShellToolPartsExpanded(true)
+  expect(general.timelineDetail()!.shell).toEqual({ placement: "grouped", details: "expanded" })
+  general.setShowReasoningSummaries(false)
+  expect(general.timelineDetail()!.thinking.placement).toBe("hidden")
+})
+
+test.each([
+  "invalid",
+  "null",
+  "{}",
+  JSON.stringify({ ...timelinePresets[0].value, shell: { placement: "grouped" } }),
+  JSON.stringify({ ...timelinePresets[0].value, thinking: { placement: "grouped", details: true } }),
+  JSON.stringify({ ...timelinePresets[0].value, commentary: { placement: "unknown" } }),
+])("ignores malformed timeline detail and uses existing preferences", (raw) => {
+  saved.set("opencode.7777.timelineDetail", raw)
+  saved.set("opencode.7777.shellToolPartsExpanded", "true")
+  const general = createSettings().general
+  expect(general.timelineDetail()).toBeUndefined()
+  expect(general.shellToolPartsExpanded()).toBe(true)
 })
