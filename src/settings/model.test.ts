@@ -39,10 +39,11 @@ test("updates the current setting and restores it on reload", () => {
 
 test.each([undefined, "invalid", "false", "true"])("restores the existing reasoning preference: %s", (value) => {
   if (value) saved.set(SHOW_REASONING_SUMMARIES_KEY, value)
-  expect(createSettings().general.showReasoningSummaries()).toBe(value === "true")
+  expect(createSettings().general.showReasoningSummaries()).toBe(value !== "false")
 })
 
 test("persists reasoning without resetting follow-up behavior or other settings instances", () => {
+  saved.set(SHOW_REASONING_SUMMARIES_KEY, "false")
   const settings = createSettings()
   const other = createSettings()
   settings.general.setFollowUpBehavior("queue")
@@ -73,15 +74,15 @@ test("keeps the preference usable when storage reads and writes fail", () => {
     },
   })
   const settings = createSettings()
-  expect(settings.general.showReasoningSummaries()).toBe(false)
+  expect(settings.general.showReasoningSummaries()).toBe(true)
   expect(() => settings.general.setFollowUpBehavior("queue")).not.toThrow()
   expect(settings.general.followUpBehavior()).toBe("queue")
-  expect(() => settings.general.setShowReasoningSummaries(true)).not.toThrow()
-  expect(settings.general.showReasoningSummaries()).toBe(true)
-  settings.general.setTimelineDetail(timelinePresets[4].value)
+  expect(() => settings.general.setShowReasoningSummaries(false)).not.toThrow()
   expect(settings.general.showReasoningSummaries()).toBe(false)
-  settings.general.setTimelineDetail(undefined)
+  settings.general.setTimelineDetail(timelinePresets[0].value)
   expect(settings.general.showReasoningSummaries()).toBe(true)
+  settings.general.setTimelineDetail(undefined)
+  expect(settings.general.showReasoningSummaries()).toBe(false)
 })
 
 test("invalid tool expansion settings fall back independently", () => {

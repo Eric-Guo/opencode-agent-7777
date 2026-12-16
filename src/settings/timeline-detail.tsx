@@ -44,7 +44,7 @@ export function TimelineDetailControl(props: { value: TimelineDetail | undefined
       <DialogHeader>
         <DialogTitleGroup title={title()} />
       </DialogHeader>
-      <div class="oc-agent-timeline-detail">
+      <div class="oc-agent-timeline-detail" data-scrollable>
         <RadioGroup hideLabel label={title()} value={preset()?.id ?? ""} onChange={select}>
           <For each={timelinePresets}>
             {(item) => (

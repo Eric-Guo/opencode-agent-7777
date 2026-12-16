@@ -1,9 +1,10 @@
-import { For, Show, useContext } from "solid-js"
-import { ModuleContext } from "../management/context"
-import { SlotView } from "../management/slot"
+import { createMemo, For, Show, useContext } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Markdown } from "@opencode/session-ui/markdown"
+import type { TimelineCategory } from "@opencode/session-ui/timeline/detail"
+import { ModuleContext } from "../management/context"
+import { SlotView } from "../management/slot"
 import { ExternalLink } from "../runtime/platform/external-link"
 import { McpTargetDetails } from "./mcp-target"
 import { useLanguage } from "../runtime/i18n/language"
@@ -99,13 +100,96 @@ export function Task(p: {
     </Disclosure>
   )
 }
-export function RoundHistory(p: { chat: ChatController; run: string; before?: string }) {
+
+// Run transcripts use either the called name or the kernel's canonical name.
+const subagentTools = new Set([
+  "spawn",
+  "request",
+  "delegate_task",
+  "nexus.conversation.spawn",
+  "nexus.conversation.request",
+  "nexus.graph.delegate_task",
+])
+
+function toolCategory(name: string): TimelineCategory {
+  if (name === "bash" || name === "shell" || name === "execute") return "shell"
+  if (name === "edit" || name === "write" || name === "patch") return "edit"
+  if (subagentTools.has(name)) return "subagents"
+  return "tools"
+}
+
+type RoundTask = { key: string; name: string; category: TimelineCategory; required: boolean }
+
+function RoundTasks(p: { chat: ChatController; run: string; row: Rounds["rounds"][number] }) {
   const lang = useLanguage()
   const { general } = useSettings()
-  const toolDefaultOpen = (name: string) => {
-    if (name === "bash" || name === "shell" || name === "execute") return general.shellToolPartsExpanded()
-    if (name === "edit" || name === "write" || name === "patch") return general.editToolPartsExpanded()
+  const required = (status: string) =>
+    ["failed", "timed_out", "uncertain", "awaiting_input", "needs_approval"].includes(status)
+  // The answer is already in the timeline. Each model round here is an intermediate step.
+  const tasks = createMemo<RoundTask[]>(() => [
+    {
+      key: p.row.task_key,
+      name: lang.t("chat.round", { key: p.row.task_key }) + " · " + p.row.status,
+      category: "commentary",
+      required: !!p.row.error || required(p.row.status),
+    },
+    ...p.row.calls.items.map((call) => {
+      const tool = call.tool || call.name
+      return {
+        key: call.task_key,
+        name: call.is_error ? lang.t("session.timeline.notice.failed", { actor: tool }) : tool + " · " + call.status,
+        category: toolCategory(tool),
+        required: !!call.is_error || required(call.status),
+      }
+    }),
+  ])
+  // Keep calls in wire order. Key a group by its first task so unrelated settings
+  // changes don't remount the disclosure or restart an open task's read.
+  const blocks = createMemo(() => {
+    const detail = general.timelineDetail()
+    const result = new Map<RoundTask, RoundTask[] | undefined>()
+    let group: RoundTask[] | undefined
+    for (const task of tasks()) {
+      const placement = task.required ? "separate" : detail?.[task.category].placement
+      if (placement === "hidden") continue
+      if (placement === "grouped") {
+        if (!group) {
+          group = []
+          result.set(task, group)
+        }
+        group.push(task)
+      } else {
+        group = undefined
+        result.set(task, undefined)
+      }
+    }
+    return result
+  })
+  const toolDefaultOpen = (category: TimelineCategory) => {
+    if (category === "shell") return general.shellToolPartsExpanded()
+    if (category === "edit") return general.editToolPartsExpanded()
   }
+  const render = (task: RoundTask) => {
+    const expanded = createMemo(() => toolDefaultOpen(task.category))
+    return <Task chat={p.chat} run={p.run} task={task.key} name={task.name} defaultOpen={expanded()} />
+  }
+  return (
+    <For each={[...blocks().keys()]}>
+      {(task) => (
+        <Show when={blocks().get(task)} fallback={render(task)}>
+          {(group) => (
+            <Disclosure title={lang.t("chat.activity")}>
+              <For each={group()}>{render}</For>
+            </Disclosure>
+          )}
+        </Show>
+      )}
+    </For>
+  )
+}
+
+export function RoundHistory(p: { chat: ChatController; run: string; before?: string }) {
+  const lang = useLanguage()
   return (
     <DetailRead<Rounds>
       chat={p.chat}
@@ -116,26 +200,7 @@ export function RoundHistory(p: { chat: ChatController; run: string; before?: st
           <For each={page().rounds} fallback={<p>{lang.t("chat.empty")}</p>}>
             {(row) => (
               <div class="chat-round">
-                <Task
-                  chat={p.chat}
-                  run={p.run}
-                  task={row.task_key}
-                  name={lang.t("chat.round", { key: row.task_key }) + " · " + row.status}
-                />
-                <For each={row.calls.items}>
-                  {(call) => {
-                    const tool = call.tool || call.name
-                    return (
-                      <Task
-                        chat={p.chat}
-                        run={p.run}
-                        task={call.task_key}
-                        name={tool + " · " + call.status}
-                        defaultOpen={toolDefaultOpen(tool)}
-                      />
-                    )
-                  }}
-                </For>
+                <RoundTasks chat={p.chat} run={p.run} row={row} />
               </div>
             )}
           </For>

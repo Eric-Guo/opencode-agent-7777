@@ -1,5 +1,7 @@
-import { Switch } from "@opencode/ui/switch"
+import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
+import { Switch } from "@opencode/ui/switch"
 import { For, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
@@ -7,10 +9,14 @@ import { SettingsList } from "../list"
 import { useSettings } from "../model"
 import { SettingsPanelHeader, SettingsSection } from "../section"
 import { SettingsRow } from "../row"
+import { TimelineDetailControl } from "../timeline-detail"
 
 export function SettingsGeneral(props: { children?: JSX.Element }) {
   const language = useLanguage()
   const settings = useSettings().general
+  const dialog = useDialog()
+  const openTimelineDetail = () =>
+    dialog.show(() => <TimelineDetailControl value={settings.timelineDetail()} onChange={settings.setTimelineDetail} />)
   const timelines = [
     {
       label: "settings.timeline.row.turnDiffs.title",
@@ -57,7 +63,14 @@ export function SettingsGeneral(props: { children?: JSX.Element }) {
           </select>
         </SettingsRow>
       </SettingsList>
-      <SettingsSection title={language.t("settings.timeline.title")}>
+      <SettingsSection
+        title={language.t("settings.timeline.title")}
+        actions={
+          <Button variant="outline" size="small" aria-haspopup="dialog" onClick={openTimelineDetail}>
+            {language.t("settings.timeline.detail")}
+          </Button>
+        }
+      >
         <For each={timelines}>
           {(item) => (
             <SettingsRow title={language.t(item.label)}>

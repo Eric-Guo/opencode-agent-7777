@@ -21,13 +21,16 @@ controls and resizing in timeline text parts. The renderer supplies translated l
 The shared renderer also applies the saved code-wrap preference and owns image loading, cancellation and URL cleanup.
 Nexus uses `server/outputs.ts` for local Markdown images, with the same runner binding and path checks as file downloads.
 `runtime/i18n/language-context.ts` keeps the language provider stable when translation labels reload during development.
-The local `session/timeline/projection.ts` supplies stable message and content objects to the public
-`SessionTimeline`, which owns row projection. A text delta updates Chinese-parenthesized URL formatting
-for the affected assistant text part while preserving the source text.
-The Timeline menu persists independent shell and edit expansion preferences. Nexus applies them to task disclosures
-in `src/nexus/activity.tsx` when the reader opens **Tools and activity**. The Nexus adapter uses
-`@opencode/ui/collapsible` for nested activity and on-demand reviews. It applies preference changes while preserving
-manual expansion across conversation refreshes. Detail reads mount and dispose with the shared content.
+`session/timeline/message-timeline-compact.tsx` uses the public projection helper to supply stable messages to
+`SessionTimeline`. It switches renderers only when entering or leaving timeline detail mode. A text delta updates
+Chinese-parenthesized URL formatting for the affected assistant text part while preserving the source text.
+
+`settings/timeline-detail.tsx` uses presets and categories from `@opencode/session-ui/timeline/detail`.
+`settings/model.tsx` keeps the optional configuration separate from the original reasoning and tool preferences.
+`nexus/transcript.tsx` applies it to live reasoning, notices and child links in chats and read-only transcripts.
+`nexus/activity.tsx` reads rounds when the reader opens **Tools and activity**. It groups adjacent calls in order
+and keeps errors and requests for input separate. The public `@opencode/ui/collapsible` owns disclosure lifetimes
+for nested activity and on-demand reviews. Detail reads mount and dispose with the shared content.
 
 The session header and recent-session menus share the title regeneration action and its scoped attempt machine.
 The Nexus bridge runs a raw title request in a temporary side conversation and saves the result using the source

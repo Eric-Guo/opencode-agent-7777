@@ -29,6 +29,11 @@ export function ChatTranscript(p: {
   const c = p.chat,
     lang = useLanguage()
   const settings = useSettings()
+  const detail = settings.general.timelineDetail
+  const showTools = createMemo(() => {
+    const value = detail()
+    return !value || [value.shell, value.edit, value.tools, value.subagents].some((item) => item.placement !== "hidden")
+  })
   const markdown = useMarkdown()
   // Keep the shared timeline renderer, with a local output shelf for each durable answer.
   // Use the bounded document as the source so pending messages cannot push us past nine.
@@ -47,7 +52,32 @@ export function ChatTranscript(p: {
       <For each={[...groups().keys()]}>
         {(id) => {
           const messages = () => groups().get(id) ?? []
-          const turn = () => c.s.snapshot.turns.find((t) => t.id === id)
+          const turn = createMemo(() => c.s.snapshot.turns.find((t) => t.id === id))
+          const failed = () => ["failed", "timed_out"].includes(turn()?.status ?? "")
+          const notice = createMemo(() => {
+            const item = turn()
+            if (!item?.kind && !item?.receipt) return
+            const value = detail()
+            if (!value) return
+            if (failed() || (item.kind === "summary" && item.status !== "completed")) return "separate"
+            return item.children?.length && item.kind !== "summary"
+              ? value.subagents.placement
+              : value.notices.placement
+          })
+          const children = createMemo(() =>
+            detail()?.subagents.placement === "hidden"
+              ? []
+              : (turn()?.children?.filter((child) => !p.ancestors?.includes(child)) ?? []),
+          )
+          const transcripts = () => (
+            <For each={children()}>
+              {(child) => (
+                <TranscriptButton chat={c} id={child} child ancestors={p.ancestors}>
+                  {lang.t("session.child.view", { name: child })}
+                </TranscriptButton>
+              )}
+            </For>
+          )
           const readImage = createMemo<ReadMarkdownImage | undefined>(() => {
             const scope = c.s.connection?.scope
             const variant = turn()?.variant
@@ -68,6 +98,7 @@ export function ChatTranscript(p: {
             }
           })
           const references = createMemo(() => {
+            if (turn()?.kind && notice() === "hidden") return []
             const ids = new Set<string>()
             for (const message of messages()) {
               if (message.type !== "user" && message.type !== "assistant") continue
@@ -113,9 +144,9 @@ export function ChatTranscript(p: {
                 if (window.getSelection()?.isCollapsed) queue()?.start(id)
               }}
             >
-              <Show when={turn()?.receipt}>
+              <Show when={notice() !== "hidden" && turn()?.receipt}>
                 {(receipt) => (
-                  <Disclosure title={lang.t("chat.background")}>
+                  <Disclosure title={lang.t("chat.background")} defaultOpen={notice() === "separate"}>
                     <Markdown text={receipt()} />
                   </Disclosure>
                 )}
@@ -131,22 +162,24 @@ export function ChatTranscript(p: {
                         diffs: [],
                         status: active() ? { type: "busy" } : { type: "idle" },
                       }}
-                      showReasoningSummaries
+                      timelineDetail={detail()}
+                      showReasoningSummaries={settings.general.showReasoningSummaries()}
                       onPointerGesture={p.onPointerGesture}
                     />
                   </MarkdownProvider>
                 }
               >
                 {(kind) => (
-                  <Disclosure
-                    title={
-                      kind() === "summary" && ["failed", "timed_out"].includes(turn()?.status ?? "")
-                        ? lang.t("session.compact.failed")
-                        : lang.t(`chat.${kind()}`)
-                    }
-                  >
-                    <Markdown text={turn()?.text || ""} />
-                  </Disclosure>
+                  <Show when={notice() !== "hidden"}>
+                    <Disclosure
+                      title={
+                        kind() === "summary" && failed() ? lang.t("session.compact.failed") : lang.t(`chat.${kind()}`)
+                      }
+                      defaultOpen={notice() === "separate"}
+                    >
+                      <Markdown text={turn()?.text || ""} />
+                    </Disclosure>
+                  </Show>
                 )}
               </Show>
               <For each={references()}>
@@ -165,13 +198,9 @@ export function ChatTranscript(p: {
                   </Show>
                 )}
               </For>
-              <For each={turn()?.children?.filter((child) => !p.ancestors?.includes(child))}>
-                {(child) => (
-                  <TranscriptButton chat={c} id={child} child ancestors={p.ancestors}>
-                    {lang.t("session.child.view", { name: child })}
-                  </TranscriptButton>
-                )}
-              </For>
+              <Show when={children().length && detail()?.subagents.placement === "grouped"} fallback={transcripts()}>
+                <Disclosure title={lang.t("chat.children")}>{transcripts()}</Disclosure>
+              </Show>
               <Show when={pending()}>
                 {(input) => (
                   <small>
@@ -201,7 +230,7 @@ export function ChatTranscript(p: {
                   </small>
                 )}
               </Show>
-              <Show when={turn()?.variant} keyed>
+              <Show when={(!turn()?.kind || turn()?.files || turn()?.pruned) && turn()?.variant} keyed>
                 {(variant) => {
                   const query = { turn: id, variant }
                   return (
@@ -224,7 +253,7 @@ export function ChatTranscript(p: {
                           inline={turn()?.status === "completed" && settings.general.showTurnDiffs()}
                         />
                       </Show>
-                      <Show when={turn()?.run && !turn()?.pruned && !turn()?.kind}>
+                      <Show when={turn()?.run && !turn()?.pruned && !turn()?.kind && (showTools() || failed())}>
                         <Disclosure title={lang.t("chat.rounds")}>
                           <RoundHistory chat={c} run={turn()!.run!} />
                         </Disclosure>
