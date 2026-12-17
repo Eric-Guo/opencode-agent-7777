@@ -326,6 +326,7 @@ export const dict = {
   "meeting.actions.prompt": "List only confirmed action items from the latest minutes in chat. Check them against the existing transcript or notes. Show the owner and due date for each, mark missing details as unspecified, and exclude proposals. If none were agreed, say so.",
   "meeting.packages": "Draft PLM work packages",
   "meeting.packages.prompt": "Draft PLM work packages in chat for confirmed actions in the latest minutes. Include a title, scope, owner and deadline where known. Flag missing details for review. Do not create or update any PLM records.",
+  "meeting.more": "More meeting actions",
   "meeting.layout": "Change layout",
   "meeting.layout.A": "A · Topic cards",
   "meeting.layout.B": "B · Formal minutes",
