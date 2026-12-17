@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import type { SessionMessageAssistant } from "@opencode/client/promise"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { setupSession } from "./session.fixture"
 
 test.use({ userAgent: "PLM fixture Electron/44", locale: "en-US" })
@@ -68,10 +68,7 @@ test("stopping in a fresh draft saves audio before creating a session and keeps 
   expect(errors).toEqual([])
 })
 
-test("Generate minutes sends one follow-up against a restored recording without uploading it again", async ({
-  page,
-}) => {
-  const { errors } = await setupSession(page, undefined, [transcript])
+async function capturePrompts(page: Page) {
   await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
   const sent: string[] = []
   await page.route("**/api/session/ses_0/prompt", (route) => {
@@ -91,6 +88,14 @@ test("Generate minutes sends one follow-up against a restored recording without 
       },
     })
   })
+  return sent
+}
+
+test("Generate minutes sends one follow-up against a restored recording without uploading it again", async ({
+  page,
+}) => {
+  const { errors } = await setupSession(page, undefined, [transcript])
+  const sent = await capturePrompts(page)
   await page.getByRole("button", { name: "Generate minutes" }).click()
   await expect.poll(() => sent).toEqual([expect.stringContaining("latest transcript")])
   expect(errors).toEqual([])
@@ -185,3 +190,15 @@ test("an unfinished template never replaces the transcript action", async ({ pag
   await expect(page.getByRole("button", { name: "Generate minutes" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Preview minutes" })).toHaveCount(0)
 })
+
+const actions = [{ name: "Verify decisions", expected: "separate revision" }]
+
+for (const action of actions) {
+  test(action.name + " uses the current session and sends only the follow-up", async ({ page }) => {
+    const { errors } = await setupSession(page, undefined, [transcript, minutes("<h1>Summary</h1>")])
+    const sent = await capturePrompts(page)
+    await page.getByRole("button", { name: action.name, exact: true }).click()
+    await expect.poll(() => sent).toEqual([expect.stringContaining(action.expected)])
+    expect(errors).toEqual([])
+  })
+}

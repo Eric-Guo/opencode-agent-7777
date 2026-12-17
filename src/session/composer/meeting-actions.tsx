@@ -1,7 +1,7 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { getFilename } from "@opencode/util/path"
-import { createMemo, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { prompt } from "@/composer/persistence-singleton"
 import { useLanguage } from "@/runtime/i18n/language"
 import { decode64, inlineBase64 } from "@/runtime/persistence/base64"
@@ -46,6 +46,8 @@ function latestMeeting(messages: readonly SessionMessageInfo[]) {
   }
 }
 
+const followUps = ["verify"] as const
+
 export function MeetingActions(props: { model: SessionComposerController }) {
   const language = useLanguage()
   const composer = props.model.composer
@@ -86,7 +88,23 @@ export function MeetingActions(props: { model: SessionComposerController }) {
               </Button>
             }
           >
-            {(file) => <MinutesPreview {...file} />}
+            {(file) => (
+              <>
+                <MinutesPreview {...file} />
+                <For each={followUps}>
+                  {(action) => (
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      disabled={composer.preparingAttachments()}
+                      onClick={() => request(language.t(`meeting.${action}.prompt`))}
+                    >
+                      {language.t(`meeting.${action}`)}
+                    </Button>
+                  )}
+                </For>
+              </>
+            )}
           </Show>
         </div>
       )}
