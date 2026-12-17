@@ -221,12 +221,13 @@ test("the layout picker keeps the original and requests the selected template in
   const items = page.getByRole("menuitem")
   await expect(items).toHaveText([
     ...actions.map((action) => action.name),
-    "A · Topic cards",
+    "A · Strategic overview",
     "B · Formal minutes",
     "C · Action board",
+    "D · Decision follow-up",
   ])
-  await page.getByRole("menuitem", { name: "B · Formal minutes" }).click()
-  await expect.poll(() => sent).toEqual([expect.stringContaining("template B")])
+  await page.getByRole("menuitem", { name: "D · Decision follow-up" }).click()
+  await expect.poll(() => sent).toEqual([expect.stringContaining("template D")])
   expect(sent[0]).toContain("retain the original")
   expect(errors).toEqual([])
 })

@@ -48,7 +48,7 @@ function latestMeeting(messages: readonly SessionMessageInfo[]) {
   }
 }
 
-const layouts = ["A", "B", "C"] as const
+const layouts = ["A", "B", "C", "D"] as const
 const followUps = ["verify", "actions", "packages"] as const
 
 export function MeetingActions(props: { model: SessionComposerController }) {

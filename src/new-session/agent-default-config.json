@@ -5,7 +5,7 @@
     "sessionDirectory": "opencode.plm-meeting.session.directory",
     "promptDraft": "opencode.plm-meeting.prompt.draft"
   },
-  "welcomeText": "# PLM 会议助手\n\n整理纪要时，可先选下方提示，再粘贴 **MP3 文件路径、转写稿或会议笔记**。\n\n我会区分决议、建议和待确认问题，并自动选择版式。您也可以指定议题卡片、正式纪要或行动看板。",
+  "welcomeText": "# PLM 会议助手\n\n整理纪要时，可先选下方提示，再粘贴 **MP3 文件路径、转写稿或会议笔记**。\n\n我会区分决议、建议和待确认问题，并自动选择版式。您也可以指定战略全景式、标准商务式、行动看板式或决策闭环式。",
   "suggestedQuestions": [
     "整理会议纪要，区分决议和建议",
     "只列已确认的待办、负责人和期限",
