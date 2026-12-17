@@ -320,6 +320,10 @@ export const dict = {
   "settings.general.row.shellToolPartsExpanded.title": "Expand shell tool parts",
   "settings.general.row.editToolPartsExpanded.title": "Expand edit tool parts",
 
+  "meeting.generate": "Generate minutes",
+  "meeting.generate.prompt":
+    "Use the latest transcript in this conversation to generate HTML meeting minutes. Separate confirmed decisions and actions from proposals and open questions. Only include owners and deadlines stated in the transcript.",
+
   "recorder.label": "Recorder",
   "recorder.start": "Start",
   "recorder.recording": "Recording",

@@ -936,6 +936,10 @@ and `project.updated` events. Changing server or project disposes the previous s
 reuse it. Failed reads expose Retry, and late reads or saves cannot overwrite a newer project update or close a
 replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/app`.
 
+After a successful transcription, `session/composer/meeting-actions.tsx` offers **Generate minutes**
+in the current session. Meeting shortcuts use the normal composer submission path. When there is
+an unsent draft they append an editable instruction instead of submitting the draft.
+
 The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
 `record_<timestamp>.mp3` in the selected workspace before calling transcription. In a new draft,
 the first saved recording creates a session and retains the unsent composer contents.
