@@ -46,7 +46,7 @@ function latestMeeting(messages: readonly SessionMessageInfo[]) {
   }
 }
 
-const followUps = ["verify"] as const
+const followUps = ["verify", "actions"] as const
 
 export function MeetingActions(props: { model: SessionComposerController }) {
   const language = useLanguage()
