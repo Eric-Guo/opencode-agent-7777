@@ -6,7 +6,10 @@ import { createStore } from "solid-js/store"
 import { FETCH_MESSAGE_LIMIT } from "@/constants/session"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerSdk } from "@/runtime/server/client-compact"
-import { state, setState } from "@/runtime/server/session-store-compact"
+import { createSession } from "@/runtime/server/global-sync/session-load-current"
+import { bounded } from "@/runtime/server/operation"
+import { activateCreatedSession } from "@/runtime/server/sync-session-compact"
+import { currentDirectory, currentDraft, currentRuntime, state, setState } from "@/runtime/server/session-store-compact"
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { readableError } from "@/shell/errors/readable"
 
@@ -152,17 +155,28 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
     recordingClient,
     (error) => setState("error", readableError(error)),
     () => {
-      const active = captureSessionOwnership()
-      if (!active) throw new Error(state.error)
-      const directory = state.session!.location.directory
+      const draft = currentDraft()
+      const active = draft ? undefined : captureSessionOwnership()
+      const client = active?.client ?? draft?.api
+      const directory = currentDirectory()
+      const server = state.server
+      if (!client || !directory || !server) throw new Error(language.t("error.sessionNotReady"))
       return {
         async save(audio, filename) {
-          const result = await active.client.file.write({ location: { directory }, path: filename, payload: audio })
+          const result = await client.file.write({ location: { directory }, path: filename, payload: audio })
           return result.data.path
         },
         async transcribe(audio) {
-          await active.client.audio.transcriptions({ sessionID: active.sessionID, payload: audio })
-          if (active.current()) await active.runtime.refreshMessages(FETCH_MESSAGE_LIMIT)
+          // Stop and persist the audio before making a draft depend on session creation.
+          const sessionID =
+            active?.sessionID ??
+            (await bounded(async (signal) => {
+              const session = await createSession(client, directory, server.localAgent, signal)
+              if (draft && currentDraft() === draft) activateCreatedSession(server, session)
+              return session.id
+            }))
+          await client.audio.transcriptions({ sessionID, payload: audio })
+          if (state.session?.id === sessionID) await currentRuntime()?.refreshMessages(FETCH_MESSAGE_LIMIT)
         },
       }
     },
