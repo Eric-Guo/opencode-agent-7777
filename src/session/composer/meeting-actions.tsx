@@ -1,9 +1,12 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
+import { getFilename } from "@opencode/util/path"
 import { createMemo, Show } from "solid-js"
 import { prompt } from "@/composer/persistence-singleton"
 import { useLanguage } from "@/runtime/i18n/language"
+import { decode64, inlineBase64 } from "@/runtime/persistence/base64"
 import { currentRuntime, state } from "@/runtime/server/session-store-compact"
+import { MinutesPreview } from "./minutes-preview"
 import type { SessionComposerController } from "./controller"
 
 // The recorder calls the tool directly. A model processing an MP3 calls it inside execute.
@@ -27,9 +30,16 @@ function latestMeeting(messages: readonly SessionMessageInfo[]) {
               "status" in call &&
               call.status === "completed",
           ))
-      if (called("edit_html")) return
+      if (called("edit_html")) {
+        const file = part.state.content.findLast((item) => item.type === "file" && item.mime === "text/html")
+        if (file?.type !== "file") continue
+        const html = decode64(inlineBase64(file.uri))
+        // A separate create_slides call can attach an unfinished template before it is filled.
+        if (!html || /\{\{[^{}]+\}\}/.test(html)) continue
+        return { minutes: { name: getFilename(file.name ?? "") || "minutes.html", html } }
+      }
       if (called("audio_transcriptions")) {
-        if (part.state.content.some((item) => item.type === "text" && item.text.trim())) return "transcript"
+        if (part.state.content.some((item) => item.type === "text" && item.text.trim())) return { minutes: undefined }
         return
       }
     }
@@ -60,16 +70,26 @@ export function MeetingActions(props: { model: SessionComposerController }) {
 
   return (
     <Show when={meeting()}>
-      <div class="mx-auto mb-2 flex max-w-[1120px] flex-wrap items-center gap-2">
-        <Button
-          size="small"
-          icon="checklist"
-          disabled={composer.preparingAttachments()}
-          onClick={() => request(language.t("meeting.generate.prompt"))}
-        >
-          {language.t("meeting.generate")}
-        </Button>
-      </div>
+      {(result) => (
+        <div class="mx-auto mb-2 flex max-w-[1120px] flex-wrap items-center gap-2">
+          <Show
+            when={result().minutes}
+            keyed
+            fallback={
+              <Button
+                size="small"
+                icon="checklist"
+                disabled={composer.preparingAttachments()}
+                onClick={() => request(language.t("meeting.generate.prompt"))}
+              >
+                {language.t("meeting.generate")}
+              </Button>
+            }
+          >
+            {(file) => <MinutesPreview {...file} />}
+          </Show>
+        </div>
+      )}
     </Show>
   )
 }
