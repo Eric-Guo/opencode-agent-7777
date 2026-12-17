@@ -352,13 +352,19 @@ try {
         const details = page.getByRole("dialog", { name: "Context usage", exact: true })
         await expect(details.getByRole("status")).toContainText("No assistant usage is available")
         const stat = (label: string) =>
-          details.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd")
+          details
+            .locator("dl > div")
+            .filter({ has: page.getByText(label, { exact: true }) })
+            .locator("dd")
         await expect(stat("Session Created").locator("time")).toHaveAttribute(
           "datetime",
           new Date(sessions[1].time.created).toISOString(),
         )
         const activity = stat("Last Activity")
         await expect(activity).toHaveText("—")
+        const loaded = stat("Loaded messages")
+        const beforeInstructions = Number(await loaded.innerText())
+        expect(beforeInstructions).toBeGreaterThan(9)
         // Closed disclosures must not serialize and mount a file viewer for every loaded message.
         const files = details.locator('[data-component="file"]')
         await expect(files).toHaveCount(0)
@@ -371,6 +377,7 @@ try {
           text: "**Fixture instructions** for the active session.",
         })
         await expect(details.getByText("Fixture instructions", { exact: true })).toBeVisible()
+        await expect(loaded).toHaveText(String(beforeInstructions + 1))
         emit("session.instructions.updated", {
           sessionID: sessions[1].id,
           delta: { "AGENTS.md": "updated-instructions" },
@@ -383,6 +390,7 @@ try {
         await raw.press("Enter")
         await expect(files).toHaveCount(0)
         const assistant = details.getByRole("button", { name: "assistant • msg_live", exact: true })
+        await expect(assistant.locator("time")).toHaveAttribute("datetime", new Date(stepStarted).toISOString())
         await assistant.press("Enter")
         await expect(files).toHaveCount(1)
         await expect(files.locator("[data-code]")).toContainText("stream complete")

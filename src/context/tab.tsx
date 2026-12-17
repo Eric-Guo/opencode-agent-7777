@@ -3,23 +3,29 @@ import { File } from "@opencode/session-ui/file"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { Accordion } from "@opencode/ui/accordion"
 import { Button } from "@opencode/ui/button"
-import { Loader } from "@opencode/ui/loader"
 import { Icon } from "@opencode/ui/icon"
+import { Loader } from "@opencode/ui/loader"
+import { StickyAccordionHeader } from "@opencode/ui/sticky-accordion-header"
 import { checksum } from "@opencode/util/encode"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, createUniqueId, For, Show } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import type { SessionExporter } from "@/session/commands/export-session"
-import type { ContextUsageStats } from "./model"
+import { createSessionContextFormatter } from "./format"
+import { contextMessageCounts, type ContextUsageStats } from "./model"
 
 type StatsProps = { stats: ContextUsageStats; cost: string }
+type Format = ReturnType<typeof createSessionContextFormatter>
 
 // The public GUI plugin exposes the indicator; its full tab requires a plugin host.
 export default function SessionContextTab(props: StatsProps & { runtime: SessionRuntime; exporter: SessionExporter }) {
+  const language = useLanguage()
+  const format = createMemo(() => createSessionContextFormatter(language.intl()))
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto p-4 text-13-regular" data-scrollable>
-      <SessionContextStats stats={props.stats} cost={props.cost} />
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-13-regular" data-scrollable>
+      <SessionContextStats stats={props.stats} cost={props.cost} format={format()} />
       <SessionContextMessages
+        format={format()}
         messages={props.runtime.view().sessionMessages}
         exporting={props.exporter.exporting()}
         onExport={() => {
@@ -30,18 +36,17 @@ export default function SessionContextTab(props: StatsProps & { runtime: Session
   )
 }
 
-function SessionContextStats(props: StatsProps) {
-  const language = useLanguage()
-  const number = (value: number | undefined) => value?.toLocaleString(language.intl()) ?? "—"
-  const dateTime = createMemo(() =>
-    new Intl.DateTimeFormat(language.intl(), {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-    }),
+function ContextTime(props: { value: ReturnType<Format["time"]> }) {
+  return (
+    <Show when={props.value} fallback="—">
+      {(time) => <time dateTime={time().iso}>{time().text}</time>}
+    </Show>
   )
+}
+
+function SessionContextStats(props: StatsProps & { format: Format }) {
+  const language = useLanguage()
+  const number = (value: number | undefined) => props.format.number(value)
   const times = [
     { label: "context.sessionCreated", read: () => props.stats.session?.time.created },
     { label: "context.lastActivity", read: () => props.stats.message?.time.created },
@@ -56,7 +61,7 @@ function SessionContextStats(props: StatsProps) {
 
   return (
     <>
-      <p class="mb-4 text-text-weak">{language.t("context.description")}</p>
+      <p class="mb-4 pt-4 text-text-weak">{language.t("context.description")}</p>
       <dl class="mb-5 grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <dt class="text-12-regular text-text-weak">{language.t("context.provider")}</dt>
@@ -79,11 +84,7 @@ function SessionContextStats(props: StatsProps) {
             <div>
               <dt class="text-12-regular text-text-weak">{language.t(item.label)}</dt>
               <dd>
-                <Show when={item.read()} fallback="—">
-                  {(timestamp) => (
-                    <time dateTime={new Date(timestamp()).toISOString()}>{dateTime().format(timestamp())}</time>
-                  )}
-                </Show>
+                <ContextTime value={props.format.time(item.read())} />
               </dd>
             </div>
           )}
@@ -142,14 +143,31 @@ function SessionContextStats(props: StatsProps) {
 
 function SessionContextMessages(props: {
   messages: readonly SessionMessageInfo[]
+  format: Format
   exporting: boolean
   onExport: () => void
 }) {
   const language = useLanguage()
+  const counts = createMemo(() => contextMessageCounts(props.messages))
+  const labels = [
+    { key: "all", label: "context.messages" },
+    { key: "user", label: "context.userMessages" },
+    { key: "assistant", label: "context.assistantMessages" },
+  ] as const
   const systemPrompt = createMemo(() => props.messages.findLast((message) => message.type === "system")?.text.trim())
 
   return (
     <section class="mt-5 border-t border-border-weak-base pt-4" aria-label={language.t("context.inspect")}>
+      <dl class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <For each={labels}>
+          {(item) => (
+            <div class="flex items-baseline gap-1.5">
+              <dt class="text-12-regular text-text-weak">{language.t(item.label)}</dt>
+              <dd class="tabular-nums">{props.format.number(counts()[item.key])}</dd>
+            </div>
+          )}
+        </For>
+      </dl>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-12-regular text-text-weak">{language.t("context.loadedHistory")}</p>
         <Button size="small" variant="ghost" disabled={props.exporting} onClick={props.onExport}>
@@ -187,13 +205,14 @@ function SessionContextMessages(props: {
               <Icon name="chevron-grabber-vertical" size="small" class="shrink-0 text-text-weak" />
             </Accordion.Trigger>
           </Accordion.Header>
-          <Accordion.Content>
+          {/* Clip without creating a scroll container between sticky message headers and the dialog. */}
+          <Accordion.Content class="overflow-clip">
             <Show
               when={props.messages.length}
               fallback={<p class="py-2 text-text-weak">{language.t("context.noMessages")}</p>}
             >
               <Accordion multiple>
-                <For each={props.messages}>{(message) => <RawMessage message={message} />}</For>
+                <For each={props.messages}>{(message) => <RawMessage message={message} format={props.format} />}</For>
               </Accordion>
             </Show>
           </Accordion.Content>
@@ -203,17 +222,26 @@ function SessionContextMessages(props: {
   )
 }
 
-function RawMessage(props: { message: SessionMessageInfo }) {
+function RawMessage(props: { message: SessionMessageInfo; format: Format }) {
+  const timeID = createUniqueId()
+  const label = () => `${props.message.type} • ${props.message.id}`
   return (
     <Accordion.Item value={props.message.id}>
-      <Accordion.Header>
-        <Accordion.Trigger class="flex w-full items-center justify-between gap-2 py-2 text-left">
-          <span class="min-w-0 break-all font-mono text-12-regular">
-            {props.message.type} • {props.message.id}
+      <StickyAccordionHeader>
+        <Accordion.Trigger
+          aria-label={label()}
+          aria-describedby={timeID}
+          class="flex h-auto min-h-8 w-full items-center gap-2 py-2 text-left"
+        >
+          <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-12-regular">
+            <span class="min-w-0 break-all font-mono">{label()}</span>
+            <span id={timeID} class="text-text-weak tabular-nums">
+              <ContextTime value={props.format.time(props.message.time.created)} />
+            </span>
           </span>
           <Icon name="chevron-grabber-vertical" size="small" class="shrink-0 text-text-weak" />
         </Accordion.Trigger>
-      </Accordion.Header>
+      </StickyAccordionHeader>
       <Accordion.Content>
         <RawMessageContent message={props.message} />
       </Accordion.Content>

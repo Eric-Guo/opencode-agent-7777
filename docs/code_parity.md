@@ -146,8 +146,9 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
   file events from the same directory over 100 ms. `SessionReview` renders bounded patches with three context lines.
   `review/comment.ts` maps both sides of a patch to original lines. Comments and answer quotes become draft cards.
 - `context/model.ts` calculates token usage. `context/dialog-compact.tsx` shares that result and the formatted
-  session cost with the header and inspector. `context/indicator.tsx` renders the plugin ring. The inspector
-  reads raw messages and exports from the session that opened it.
+  session cost with the header and inspector. `context/indicator.tsx` renders the plugin ring. `context/tab.tsx`
+  counts the loaded records and uses `context/format.ts` for localized dates and numbers. Raw messages use
+  the shared sticky accordion header. Inspection and export stay scoped to the session that opened the dialog.
 - `runtime/i18n/language.tsx` bridges the shared UI dictionaries and local English and Chinese translations.
   `runtime/platform/platform-bridge.ts` initializes desktop integration. `entry.tsx` mounts into the host element.
 - `tailwind-sources.css` excludes app, desktop and lab sources. The shared build applies the same exclusions to

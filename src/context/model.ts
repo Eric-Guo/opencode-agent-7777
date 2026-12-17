@@ -26,3 +26,14 @@ export function sessionContextUsage(input: {
 }
 
 export type ContextUsageStats = ReturnType<typeof sessionContextUsage>
+
+// Count the records shown in the inspector, including system and compaction records in the total.
+export function contextMessageCounts(messages: readonly SessionMessageInfo[]) {
+  let user = 0
+  let assistant = 0
+  for (const message of messages) {
+    if (message.type === "user") user++
+    if (message.type === "assistant") assistant++
+  }
+  return { all: messages.length, user, assistant }
+}

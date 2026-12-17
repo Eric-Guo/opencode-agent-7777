@@ -515,15 +515,16 @@ Choosing the command from the Add menu preserves an existing draft and mentions;
 attachments. Like `/export`, it rejects arguments without sending or clearing the draft. The header's existing
 ring and tooltip remain available.
 
-The same dialog now inspects the latest loaded system message and individual raw messages in collapsible sections.
-`context/tab.tsx` separates the existing usage statistics from transcript inspection, following the context plugin's
-tab boundary. The public `Markdown`, `File`, and `Accordion` components own rendering and disclosure behavior;
-JSON serialization and file viewers mount only for expanded records and update from the existing runtime.
-Inspection makes no additional API requests and leaves the timeline's nine-dialog window unchanged. It shows only
-loaded records, including any loaded instruction updates, rather than reconstructing a complete system prompt.
+The dialog counts all loaded messages and shows user and assistant counts separately. The total includes other
+records such as system messages and compactions. It can exceed the timeline's nine dialogs. Expand **Raw messages**
+to see each record's type, ID and local creation time. The header stays visible while you scroll through its JSON.
+The latest loaded system message has its own collapsible section and includes loaded instruction updates.
+
+`context/tab.tsx` keeps inspection in the lazy dialog and uses `context/format.ts` for localized numbers and dates.
+The public `Markdown`, `File`, `Accordion` and `StickyAccordionHeader` components render the records. Only expanded
+records serialize JSON and mount file viewers. Inspection updates from the existing runtime without extra API reads.
 Choose **Export session** beside the loaded-history description, or use `/export`, for the complete saved transcript.
 Closing or changing activation discards the inspector's view state.
-New labels use the existing English fallback until translated; existing Chinese copy remains unchanged.
 Summary and docked plugin panels remain outside this compact view.
 
 The header's **Review turn changes** control reuses `@opencode/session-ui/session-review` in a lazy dialog.

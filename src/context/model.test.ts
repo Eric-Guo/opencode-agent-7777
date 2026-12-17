@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { SessionMessageInfo } from "@opencode/client/promise"
-import { sessionContextUsage } from "./model"
+import { contextMessageCounts, sessionContextUsage } from "./model"
 
 function fixture() {
   return {
@@ -48,6 +48,26 @@ function fixture() {
     ] satisfies SessionMessageInfo[],
   }
 }
+
+test("inspector totals count every loaded record and group only user and assistant messages", () => {
+  const { messages } = fixture()
+  expect(contextMessageCounts([])).toEqual({ all: 0, user: 0, assistant: 0 })
+  expect(
+    contextMessageCounts([
+      { type: "system", id: "instructions", text: "System", time: { created: 0 } },
+      ...messages,
+      {
+        type: "compaction",
+        id: "compact",
+        status: "completed",
+        reason: "auto",
+        summary: "Earlier",
+        time: { created: 5 },
+      },
+      { ...messages[3], id: "assistant_3" },
+    ]),
+  ).toEqual({ all: 7, user: 2, assistant: 3 })
+})
 
 test("header and details use the active usage step and catalog while retaining server session totals", () => {
   const input = fixture()
