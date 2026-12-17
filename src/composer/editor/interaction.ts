@@ -562,7 +562,7 @@ export function createComposerEditor(input: {
       dispatch({ type: "context.active", id })
       input.openContext?.(id)
     },
-    updateQuoteComment: draft.updateQuoteComment,
+    updateComment: draft.updateComment,
     removeContext(id: string) {
       const item = draft.state.context.items.find((entry) => entry.key === id)
       if (item) input.onContextRemove?.(item)

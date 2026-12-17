@@ -34,11 +34,11 @@ import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
 import type { ComposerMode } from "../suggestions/machine"
 import { isAttachment, promptText } from "../prompt-parts"
 import {
-  CLOSED_QUOTE_COMMENT,
-  transitionQuoteComment,
-  type QuoteCommentEvent,
-  type QuoteCommentState,
-} from "../quote-comment-machine"
+  CLOSED_CARD_COMMENT,
+  transitionCardComment,
+  type CardCommentEvent,
+  type CardCommentState,
+} from "../card-comment-machine"
 import {
   editorMatchesPrompt,
   editorSessionID,
@@ -57,7 +57,7 @@ import {
   transitionEditorSync,
 } from "./machine"
 import { ComposerEditorPopover } from "./suggestion-popover"
-import { QuoteCommentEditor } from "./quote-comment"
+import { CardCommentEditor } from "./card-comment"
 
 export type {
   ComposerAttachment,
@@ -284,13 +284,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
             activeCommentID={state.activeContextID}
             removeLabel={labels().removeAttachment}
             disabled={props.disabled}
-            quoteEditingDisabled={props.readOnly}
+            commentEditingDisabled={props.readOnly}
             commentOwner={props.controller.owner}
             onAttachmentClick={props.controller.openAttachment}
             onAttachmentRemove={(attachment) => props.controller.removeAttachment(attachment.id)}
             onCommentClick={(comment) => props.controller.toggleContext(comment.key)}
             onCommentRemove={(comment) => props.controller.removeContext(comment.key)}
-            onQuoteComment={props.controller.updateQuoteComment}
+            onCommentSave={props.controller.updateComment}
           />
         </Show>
 
@@ -496,32 +496,32 @@ export function ComposerAttachments(props: {
   activeCommentID?: string
   removeLabel: string
   disabled?: boolean
-  quoteEditingDisabled?: boolean
+  commentEditingDisabled?: boolean
   commentOwner: () => unknown
   onAttachmentClick?: (attachment: ComposerAttachment) => void
   onAttachmentRemove: (attachment: ComposerAttachment) => void
   onCommentClick?: (comment: ComposerComment) => void
   onCommentRemove?: (comment: ComposerComment) => void
-  onQuoteComment: (key: string, value: string) => void
+  onCommentSave: (key: string, value: string) => void
 }) {
   const i18n = useI18n()
-  const [quoteComment, setQuoteComment] = createSignal<QuoteCommentState>(CLOSED_QUOTE_COMMENT)
-  const dispatchQuoteComment = (event: QuoteCommentEvent) =>
-    setQuoteComment((state) => transitionQuoteComment(state, event))
-  const quoteValue = (key: string) => {
-    const edit = quoteComment()
+  const [cardComment, setCardComment] = createSignal<CardCommentState>(CLOSED_CARD_COMMENT)
+  const dispatchCardComment = (event: CardCommentEvent) =>
+    setCardComment((state) => transitionCardComment(state, event))
+  const commentValue = (key: string) => {
+    const edit = cardComment()
     if (edit.status === "editing" && edit.key === key) return edit.value
   }
-  const quoteDisabled = () => props.disabled || props.quoteEditingDisabled
+  const commentDisabled = () => props.disabled || props.commentEditingDisabled
   createComputed(() => {
-    const edit = quoteComment()
+    const edit = cardComment()
     if (edit.status !== "editing") return
     if (
-      quoteDisabled() ||
+      commentDisabled() ||
       edit.owner !== props.commentOwner() ||
-      !props.comments?.some((comment) => comment.type === "quote" && comment.key === edit.key)
+      !props.comments?.some((comment) => comment.key === edit.key)
     )
-      dispatchQuoteComment({ type: "retired" })
+      dispatchCardComment({ type: "retired" })
   })
 
   return (
@@ -548,40 +548,27 @@ export function ComposerAttachments(props: {
                     onClick={() => props.onCommentClick?.(comment)}
                   />
                 </Tooltip>
-                <Show when={comment.type === "quote" ? comment : undefined}>
-                  {(quote) => (
-                    <QuoteCommentEditor
-                      text={quote().text}
-                      value={quoteValue(quote().key)}
-                      disabled={quoteDisabled()}
-                      onOpenChange={(open) =>
-                        dispatchQuoteComment(
-                          open
-                            ? {
-                                type: "opened",
-                                key: quote().key,
-                                owner: props.commentOwner(),
-                                comment: quote().comment,
-                              }
-                            : { type: "dismissed", key: quote().key },
-                        )
-                      }
-                      onInput={(value) => dispatchQuoteComment({ type: "changed", key: quote().key, value })}
-                      onCancel={() => dispatchQuoteComment({ type: "closed", key: quote().key })}
-                      onSave={(value) => {
-                        const edit = quoteComment()
-                        if (
-                          edit.status !== "editing" ||
-                          edit.key !== quote().key ||
-                          edit.owner !== props.commentOwner()
-                        )
-                          return
-                        props.onQuoteComment(edit.key, value)
-                        dispatchQuoteComment({ type: "closed", key: edit.key })
-                      }}
-                    />
-                  )}
-                </Show>
+                <CardCommentEditor
+                  card={comment}
+                  value={commentValue(comment.key)}
+                  disabled={commentDisabled()}
+                  onOpenChange={(open) =>
+                    dispatchCardComment(
+                      open
+                        ? { type: "opened", key: comment.key, owner: props.commentOwner(), comment: comment.comment }
+                        : { type: "dismissed", key: comment.key },
+                    )
+                  }
+                  onInput={(value) => dispatchCardComment({ type: "changed", key: comment.key, value })}
+                  onCancel={() => dispatchCardComment({ type: "closed", key: comment.key })}
+                  onSave={(value) => {
+                    const edit = cardComment()
+                    if (edit.status !== "editing" || edit.key !== comment.key || edit.owner !== props.commentOwner())
+                      return
+                    props.onCommentSave(edit.key, value)
+                    dispatchCardComment({ type: "closed", key: edit.key })
+                  }}
+                />
                 <ComposerAttachmentRemoveButton
                   disabled={props.disabled}
                   onRemove={() => props.onCommentRemove?.(comment)}

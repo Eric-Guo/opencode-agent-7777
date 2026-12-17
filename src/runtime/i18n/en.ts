@@ -3,6 +3,7 @@ export const dict = {
   "session.quote.add": "Quote in follow-up",
   "session.quote.edit": "Edit quote comment",
   "session.quote.optionalCommentPlaceholder": "Add an optional comment...",
+  "session.fileComment.edit": "Edit file comment",
   "session.fork.replace": "Replace draft and fork",
   "session.fork.confirm": "Forking will replace your unsent draft with the selected message.",
   "session.fork.open": "Replace draft and open fork",

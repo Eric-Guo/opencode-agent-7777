@@ -74,12 +74,13 @@ export function createComposerEditorActions(input: ComposerStateStoreInput, onCh
       clearRetry()
       onChange?.()
     },
-    updateQuoteComment(key: string, value: string) {
+    updateComment(key: string, value: string) {
       const comment = value.trim() || undefined
       const items = untrack(() => store().context.items)
       const index = items.findIndex((item) => item.key === key)
       const item = items[index]
-      if (item?.type !== "quote" || (item.comment?.trim() || undefined) === comment) return
+      if (!item || (item.comment?.trim() || undefined) === comment) return
+      if (item.type === "file" && (!comment || !item.comment?.trim())) return
       batch(() => {
         setStore()("context", "items", index, "comment", comment)
         clearRetry()

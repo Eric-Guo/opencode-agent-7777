@@ -39,7 +39,7 @@ async function selectAnswer(page: Page) {
   })
 }
 
-test("an answer quote and deleted-line comment survive reload, admission and history recall", async ({ page }) => {
+test("edited quote and deleted-line comments survive reload, admission and history recall", async ({ page }) => {
   const messages = history()
   const { errors } = await setupSession(page, undefined, messages)
   const timeline = page.locator('[data-slot="session-message-timeline"]')
@@ -87,9 +87,31 @@ test("an answer quote and deleted-line comment survive reload, admission and his
   await comment.press("Enter")
   await expect(review).toHaveCount(0)
   await expect(editor(page)).toBeFocused()
-  await expect(chips(page)).toHaveCount(2)
-  await page.reload()
   await expect(chips(page)).toHaveText(["Explain this transition", "Why remove this?"])
+  const editFile = page.getByRole("button", { name: "Edit file comment", exact: true })
+  const fileComment = page.getByRole("dialog", { name: "Edit file comment" })
+  const field = fileComment.getByRole("textbox")
+  const save = fileComment.getByRole("button", { name: "Save", exact: true })
+  await editFile.click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue("Why remove this?")
+  await expect(fileComment.getByText("removed code", { exact: true })).toBeVisible()
+  await field.fill(" ")
+  await expect(save).toBeDisabled()
+  await field.press("Enter")
+  await expect(fileComment).toBeVisible()
+  await field.press("Escape")
+  await expect(fileComment).toHaveCount(0)
+  await expect(editFile).toBeFocused()
+  await expect(chips(page)).toHaveText(["Explain this transition", "Why remove this?"])
+
+  const editedComment = "Which caller still needs the removed code?"
+  await editFile.click()
+  await field.fill(editedComment)
+  await save.click()
+  await expect(editFile).toBeFocused()
+  await page.reload()
+  await expect(chips(page)).toHaveText(["Explain this transition", editedComment])
   await expect(editor(page)).toHaveText("Please explain")
 
   await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
@@ -135,13 +157,13 @@ test("an answer quote and deleted-line comment survive reload, admission and his
             side: "deletions",
             selection: { startLine: 42, endLine: 42 },
             preview: "removed code",
-            comment: "Why remove this?",
+            comment: editedComment,
           },
         ],
       },
     })
     expect(row.type === "user" && row.text).toContain("Explain this transition")
-    await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
+    await expect(timeline.getByText(editedComment, { exact: true })).toBeVisible()
   } finally {
     release.resolve()
   }
@@ -151,10 +173,10 @@ test("an answer quote and deleted-line comment survive reload, admission and his
     )
     .toBe(1)
   await page.reload()
-  await expect(timeline.getByText("Why remove this?", { exact: true })).toBeVisible()
+  await expect(timeline.getByText(editedComment, { exact: true })).toBeVisible()
   await expect(chips(page)).toHaveCount(0)
   await editor(page).press("ArrowUp")
-  await expect(chips(page)).toHaveText(["Explain this transition", "Why remove this?"])
+  await expect(chips(page)).toHaveText(["Explain this transition", editedComment])
   await expect(editor(page)).toHaveText("Please explain")
   await expect(page.locator("header")).toContainText("2/9")
   expect(errors).toEqual([])

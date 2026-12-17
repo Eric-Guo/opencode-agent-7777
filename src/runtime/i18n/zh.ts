@@ -12,6 +12,7 @@ type PendingTranslation =
 export const dict = {
   "error.operationTimeout": "操作超时，请重试。",
   "session.quote.add": "引用到后续消息",
+  "session.fileComment.edit": "编辑文件评论",
   "session.fork.replace": "替换草稿并创建分支会话",
   "session.fork.confirm": "创建分支会话将用所选消息替换未发送的草稿。",
   "session.fork.open": "替换草稿并打开分支会话",

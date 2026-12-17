@@ -324,6 +324,11 @@ with a card beside your existing draft. The card records the file, line range, d
 lines from the displayed patch, including deleted lines. To use a different base in a branch or committed
 comparison, enter the reference and choose **Compare** before selecting lines.
 
+Choose **Edit file comment** beside a draft card to revise its text. **Save** keeps the original file,
+line range, diff sides and preview. File comments require text. Use the remove button to discard the card.
+File and quote edits share `composer/card-comment-machine.ts` and `composer/editor/card-comment.tsx`.
+Switching drafts or removing the card discards an unfinished edit.
+
 You can send cards on their own or with text, mentions and attachments. A server slash command consumes its arguments
 and attachments and keeps the cards for the next message. Under `session/timeline/`, `quote-text.ts` captures
 eligible answer ranges, `quote-machine.ts` tracks selection and dismissal, and `quote.tsx` handles browser

@@ -157,14 +157,13 @@ describe("Composer store", () => {
     const parts = state.prompt
     const second = state.context.items[1]
 
-    prompt.updateQuoteComment("first", " Keep this ")
-    prompt.updateQuoteComment("second", " ")
-    prompt.updateQuoteComment(context.key, "Ignore this")
-    prompt.updateQuoteComment("unknown", "Ignore this")
+    prompt.updateComment("first", " Keep this ")
+    prompt.updateComment("second", " ")
+    prompt.updateComment("unknown", "Ignore this")
     expect(state.retry).toEqual(retry)
     expect(changes).toEqual([])
 
-    prompt.updateQuoteComment("second", "  New comment\nsecond line  ")
+    prompt.updateComment("second", "  New comment\nsecond line  ")
     expect(state.context.items).toEqual([
       { key: "first", type: "quote", text: "Same text", comment: "Keep this" },
       {
@@ -181,8 +180,59 @@ describe("Composer store", () => {
     expect(state.prompt).toBe(parts)
     expect(state.cursor).toBe(4)
 
-    prompt.updateQuoteComment("second", "")
+    prompt.updateComment("second", "")
     expect(second.comment).toBeUndefined()
     expect(changes).toEqual(["changed", "changed"])
+  })
+
+  test("requires a file comment and edits its text without changing its source", () => {
+    const changes: string[] = []
+    const retry = { id: SessionMessage.ID.make("msg_retry"), fingerprint: "same prompt" }
+    const [state, setState] = createStore<ComposerPersistedState>({
+      prompt: [{ type: "text", content: "hello", start: 0, end: 5 }],
+      retry: { ...retry },
+      context: {
+        items: [
+          { ...context },
+          {
+            ...context,
+            key: "review-comment",
+            comment: "Original",
+            origin: "review",
+            selection: { startLine: 5, endLine: 6, startChar: 0, endChar: 0 },
+            side: "deletions",
+            endSide: "additions",
+            preview: "before\nafter",
+          },
+        ],
+      },
+    })
+    const prompt = createComposerEditorActions([state, setState], () => changes.push("changed"))
+    const file = state.context.items[1]
+
+    prompt.updateComment(context.key, "Ignore unannotated file")
+    prompt.updateComment("review-comment", "  ")
+    prompt.updateComment("review-comment", " Original ")
+    expect(state.retry).toEqual(retry)
+    expect(changes).toEqual([])
+
+    prompt.updateComment("review-comment", " New first line\nNew second line ")
+    expect(state.context.items).toEqual([
+      { key: "file:src/index.ts", type: "file", path: "src/index.ts" },
+      {
+        key: "review-comment",
+        type: "file",
+        path: "src/index.ts",
+        comment: "New first line\nNew second line",
+        origin: "review",
+        selection: { startLine: 5, endLine: 6, startChar: 0, endChar: 0 },
+        side: "deletions",
+        endSide: "additions",
+        preview: "before\nafter",
+      },
+    ])
+    expect(state.context.items[1]).toBe(file)
+    expect(state.retry).toBeUndefined()
+    expect(changes).toEqual(["changed"])
   })
 })
