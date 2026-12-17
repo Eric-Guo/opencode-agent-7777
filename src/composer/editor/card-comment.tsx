@@ -4,9 +4,10 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { LineCommentEditor } from "@opencode/ui/line-comment"
 import { Popover } from "@opencode/ui/popover"
 import { useLanguage } from "@/runtime/i18n/language"
+import type { ComposerComment } from "../types"
 
-export function QuoteCommentEditor(props: {
-  text: string
+export function CardCommentEditor(props: {
+  card: ComposerComment
   value?: string
   disabled?: boolean
   onOpenChange: (open: boolean) => void
@@ -15,7 +16,9 @@ export function QuoteCommentEditor(props: {
   onSave: (value: string) => void
 }) {
   const language = useLanguage()
-  const label = () => language.t("session.quote.edit")
+  const quote = () => props.card.type === "quote"
+  const label = () => language.t(quote() ? "session.quote.edit" : "session.fileComment.edit")
+  const preview = () => (props.card.type === "quote" ? props.card.text : props.card.preview)
 
   return (
     <Popover
@@ -37,12 +40,16 @@ export function QuoteCommentEditor(props: {
       }}
     >
       <Show when={props.value !== undefined}>
-        <blockquote
-          class="mb-2 line-clamp-3 border-s-2 border-v2-border-border-muted ps-2 text-xs text-v2-text-text-muted"
-          dir="auto"
-        >
-          {props.text}
-        </blockquote>
+        <Show when={preview()}>
+          {(text) => (
+            <blockquote
+              class="mb-2 line-clamp-3 border-s-2 border-v2-border-border-muted ps-2 text-xs text-v2-text-text-muted"
+              dir="auto"
+            >
+              {text()}
+            </blockquote>
+          )}
+        </Show>
         <LineCommentEditor
           data-owns-escape
           label={label()}
@@ -56,10 +63,10 @@ export function QuoteCommentEditor(props: {
             event.stopPropagation()
             props.onCancel()
           }}
-          allowEmpty
+          allowEmpty={quote()}
           autofocus={false}
           rows={3}
-          placeholder={language.t("session.quote.optionalCommentPlaceholder")}
+          placeholder={language.t(quote() ? "session.quote.optionalCommentPlaceholder" : "ui.lineComment.placeholder")}
           cancelLabel={language.t("ui.common.cancel")}
           submitLabel={language.t("common.save")}
         />

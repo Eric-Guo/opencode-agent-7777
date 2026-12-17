@@ -1,4 +1,4 @@
-type QuoteCommentEdit = {
+type CardCommentEdit = {
   readonly status: "editing"
   readonly owner: unknown
   readonly key: string
@@ -6,18 +6,18 @@ type QuoteCommentEdit = {
   readonly value: string
 }
 
-export type QuoteCommentState = { readonly status: "closed" } | QuoteCommentEdit
+export type CardCommentState = { readonly status: "closed" } | CardCommentEdit
 
-export type QuoteCommentEvent =
+export type CardCommentEvent =
   | { type: "opened"; owner: unknown; key: string; comment?: string }
   | { type: "changed"; key: string; value: string }
   | { type: "dismissed" | "closed"; key: string }
   | { type: "retired" }
 
-export const CLOSED_QUOTE_COMMENT: QuoteCommentState = Object.freeze({ status: "closed" })
+export const CLOSED_CARD_COMMENT: CardCommentState = Object.freeze({ status: "closed" })
 
-export function transitionQuoteComment(state: QuoteCommentState, event: QuoteCommentEvent): QuoteCommentState {
-  if (event.type === "retired") return CLOSED_QUOTE_COMMENT
+export function transitionCardComment(state: CardCommentState, event: CardCommentEvent): CardCommentState {
+  if (event.type === "retired") return CLOSED_CARD_COMMENT
   if (event.type === "opened") {
     if (state.status === "editing" && (state.key === event.key || state.original !== state.value)) return state
     const original = event.comment ?? ""
@@ -27,5 +27,5 @@ export function transitionQuoteComment(state: QuoteCommentState, event: QuoteCom
   if (state.status !== "editing" || state.key !== event.key) return state
   if (event.type === "changed") return { ...state, value: event.value }
   if (event.type === "dismissed" && state.original !== state.value) return state
-  return CLOSED_QUOTE_COMMENT
+  return CLOSED_CARD_COMMENT
 }

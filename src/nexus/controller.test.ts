@@ -916,10 +916,10 @@ test("editing a single quote retires the prepared ticket and preserves newer edi
     chat.addCard({ type: "quote", text: "Same" })
     await chat.send()
     const [first, second] = chat.s.cards
-    chat.updateQuoteComment(first.key, " Keep ")
-    chat.updateQuoteComment(second.key, "   ")
+    chat.updateCardComment(first.key, " Keep ")
+    chat.updateCardComment(second.key, "   ")
     expect(chat.s.prepared).toBe(true)
-    chat.updateQuoteComment(second.key, "  New\nnote  ")
+    chat.updateCardComment(second.key, "  New\nnote  ")
     expect(chat.s.prepared).toBe(false)
     expect(JSON.parse(stored.get("7777.nexus.scope.draft.chat")!).cards).toEqual([
       { type: "quote", text: "Same", comment: "Keep" },
@@ -927,7 +927,7 @@ test("editing a single quote retires the prepared ticket and preserves newer edi
     ])
     const delivery = chat.send()
     await sending.promise
-    chat.updateQuoteComment(second.key, "")
+    chat.updateCardComment(second.key, "")
     accepted.resolve()
     await delivery
     expect(posted[1]).toMatchObject({ text: "> Same\nKeep\n\n> Same\nNew\nnote", ticket: "ticket-1" })

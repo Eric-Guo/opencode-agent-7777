@@ -1,6 +1,13 @@
 import type { SessionDocument } from "@opencode/session-ui/document"
 import { HISTORY_DIALOG_LIMIT } from "../constants/session"
-import { liveKey, type Connection, type Snapshot } from "./chat"
+import { liveKey, type ChatTurn, type Connection, type Snapshot } from "./chat"
+
+export function hasAssistantMessage(turn: ChatTurn) {
+  return (
+    !turn.userOnly &&
+    !!(turn.text || turn.variant || turn.kind === "summary" || ["running", "pending"].includes(turn.status))
+  )
+}
 
 export function timeline(
   id: string,
@@ -19,7 +26,7 @@ export function timeline(
     const running = ["running", "pending"].includes(turn.status)
     const text = (running && turn.variant ? live[liveKey(turn.id, turn.variant)] : undefined) ?? turn.text
     const thought = running && turn.variant ? live[liveKey(turn.id, turn.variant) + "/reasoning"] : undefined
-    if (text || running || turn.variant || turn.kind === "summary")
+    if (hasAssistantMessage(turn))
       messages.push({
         id: turn.id,
         type: "assistant",

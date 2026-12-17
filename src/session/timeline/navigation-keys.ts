@@ -15,9 +15,10 @@ type NavigationKey = Pick<
 export function timelineNavigationKey(event: NavigationKey, mac: boolean) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph")) return
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-  if (!mod || !event.altKey || event.shiftKey) return
+  if (!mod || event.shiftKey) return
 
   const key = event.key.toLowerCase()
+  if (!event.altKey) return key === "f" || event.code === "KeyF" ? "find" : undefined
   if (key === "g") return "open"
   if (key === "[") return "previous"
   if (key === "]") return "next"

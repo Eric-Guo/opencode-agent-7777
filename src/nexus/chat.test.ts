@@ -167,3 +167,12 @@ test("a regenerating answer streams and steers its candidate without inheriting 
     review: false,
   })
 })
+
+test("a standalone user variant contributes one prompt and no assistant reply", () => {
+  const message = reply(3)
+  message.kind = "message"
+  message.role = "user"
+  const turns = [projectTurn(message), projectTurn(reply(4))]
+  const snapshot = { turns, decisions: [], busy: false, pending: [], problem: null }
+  expect(timeline("chat", snapshot, {}).messages.map((row) => row.type)).toEqual(["user", "user", "assistant"])
+})

@@ -163,6 +163,7 @@ test("only native web_fetch approvals with a literal HTTP site can be retained",
 })
 
 test("snapshots ignore canceled replacements but retain unresolved run failures", async () => {
+  let active: string | null = null
   const run = {
     status: "canceled",
     failure_reason: "replaced",
@@ -193,7 +194,7 @@ test("snapshots ignore canceled replacements but retain unresolved run failures"
           answering_user_public_id: "agent",
           metadata: {},
           access: { default: "full" },
-          active_turn_public_id: null,
+          active_turn_public_id: active,
           archived_at: null,
           side: false,
           lock_version: 1,
@@ -206,11 +207,25 @@ test("snapshots ignore canceled replacements but retain unresolved run failures"
         },
         inputs: { list: async () => ({ items: [] }) },
       }),
-      run: () => ({ fetch: async () => run }),
+      run: (id: string) => ({
+        fetch: async () =>
+          id === "new-run"
+            ? {
+                status: "running",
+                turn: { conversation_public_id: "chat" },
+                tasks: [{ kind: "tool_task", key: "test", tool_name: "bash", status: "running" }],
+              }
+            : run,
+      }),
     },
   } as unknown as Backend
 
   expect((await snapshot(backend, "chat")).problem).toBeNull()
+  active = "new"
+  const current = await snapshot(backend, "chat", undefined, false, "background")
+  expect(current.todos).toEqual([{ content: "bash", status: "in_progress" }])
+  active = null
+  expect((await snapshot(backend, "chat", undefined, false, "new-run")).todos).toBeUndefined()
   run.status = "failed"
   run.failure_reason = "Model failed"
   expect((await snapshot(backend, "chat")).problem).toBe("Model failed")

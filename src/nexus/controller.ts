@@ -528,12 +528,13 @@ export function createChatController(
     draftChanged()
     return true
   }
-  function updateQuoteComment(key: string, value: string) {
+  function updateCardComment(key: string, value: string) {
     if (!writable() || (s.sending && !s.submitting)) return
     const index = s.cards.findIndex((item) => item.key === key)
     const card = s.cards[index]
     const comment = value.trim() || undefined
-    if (card?.type !== "quote" || (card.comment?.trim() || undefined) === comment) return
+    if (!card || (card.comment?.trim() || undefined) === comment) return
+    if (card.type === "file" && !comment) return
     set("cards", index, "comment", comment)
     draftChanged()
   }
@@ -803,7 +804,7 @@ export function createChatController(
     edit,
     hasDraft,
     addCard,
-    updateQuoteComment,
+    updateCardComment,
     removeCard,
     send,
     configure,
