@@ -48,6 +48,9 @@ test("stopping in a fresh draft saves audio before creating a session and keeps 
     expect(route.request().postDataJSON()).toMatchObject({ agent: "plm-meeting", location: sessions[0].location })
     return route.fulfill({ json: { data: sessions[1] } })
   })
+  await page.route("**/api/session/ses_1/message*", (route) =>
+    route.fulfill({ json: { data: calls.includes("transcribe") ? [transcript] : [], cursor: {} } }),
+  )
   await page.route("**/api/audio/transcriptions/ses_1", (route) => {
     calls.push("transcribe")
     expect(route.request().postDataBuffer()).toEqual(audio)
@@ -59,6 +62,64 @@ test("stopping in a fresh draft saves audio before creating a session and keeps 
   await page.getByText("Start", { exact: true }).click()
   await page.getByText("Stop", { exact: true }).click()
   await expect.poll(() => calls).toEqual(["save", "create", "transcribe"])
+  await expect(page.getByRole("button", { name: "Generate minutes" })).toBeVisible()
   await expect(editor).toHaveText("Keep this draft")
+  expect(errors).toEqual([])
+})
+
+test("Generate minutes sends one follow-up against a restored recording without uploading it again", async ({
+  page,
+}) => {
+  const { errors } = await setupSession(page, undefined, [transcript])
+  await page.route("**/api/session/ses_0/agent", (route) => route.fulfill({ status: 204 }))
+  const sent: string[] = []
+  await page.route("**/api/session/ses_0/prompt", (route) => {
+    const input = route.request().postDataJSON()
+    sent.push(input.text)
+    expect(input.files ?? []).toEqual([])
+    return route.fulfill({
+      json: {
+        data: {
+          id: input.id,
+          sessionID: "ses_0",
+          type: "user",
+          delivery: "steer",
+          payload: { text: input.text },
+          time: { created: 3 },
+        },
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Generate minutes" }).click()
+  await expect.poll(() => sent).toEqual([expect.stringContaining("latest transcript")])
+  expect(errors).toEqual([])
+})
+
+test("a transcript inside execute offers minutes without sending existing notes", async ({ page }) => {
+  const { errors, writes } = await setupSession(page, undefined, [
+    {
+      ...transcript,
+      content: [
+        {
+          type: "tool",
+          name: "execute",
+          id: "call",
+          time: { created: 1, completed: 2 },
+          state: {
+            status: "completed",
+            input: {},
+            content: [{ type: "text", text: "Keep the courtyard open." }],
+            metadata: { toolCalls: [{ tool: "audio_transcriptions", status: "completed" }] },
+          },
+        },
+      ],
+    },
+  ])
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep these notes")
+  await page.getByRole("button", { name: "Generate minutes" }).click()
+  await expect(editor).toContainText("Keep these notes")
+  await expect(editor).toContainText("latest transcript")
+  expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
