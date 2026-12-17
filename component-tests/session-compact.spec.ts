@@ -55,7 +55,7 @@ test("the command menu submits one compaction during an ordinary turn and does n
   })
   const oldHistory = await page.evaluate(() => localStorage.getItem("opencode.7777.prompt.history"))
   await editor(page).fill("Keep the draft")
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
   await page.getByRole("option", { name: /^\/compact / }).click()
   try {
