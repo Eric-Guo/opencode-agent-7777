@@ -191,7 +191,10 @@ test("an unfinished template never replaces the transcript action", async ({ pag
   await expect(page.getByRole("button", { name: "Preview minutes" })).toHaveCount(0)
 })
 
-const actions = [{ name: "Verify decisions", expected: "separate revision" }]
+const actions = [
+  { name: "Verify decisions", expected: "separate revision" },
+  { name: "Extract action items", expected: "only confirmed action items" },
+]
 
 for (const action of actions) {
   test(action.name + " uses the current session and sends only the follow-up", async ({ page }) => {

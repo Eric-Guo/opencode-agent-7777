@@ -317,6 +317,8 @@ export const dict = {
 
   "meeting.verify": "Verify decisions",
   "meeting.verify.prompt": "Check the latest minutes against the transcript or notes already in this session. Separate decisions and commitments from proposals and unresolved issues. Remove unsupported assignments and deadlines. Save a separate revision in HTML and keep the original.",
+  "meeting.actions": "Extract action items",
+  "meeting.actions.prompt": "List only confirmed action items from the latest minutes in chat. Check them against the existing transcript or notes. Show the owner and due date for each, mark missing details as unspecified, and exclude proposals. If none were agreed, say so.",
   "meeting.preview": "Preview minutes",
   "meeting.download": "Download HTML",
   "meeting.generate": "Generate minutes",

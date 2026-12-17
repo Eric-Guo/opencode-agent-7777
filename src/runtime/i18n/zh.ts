@@ -313,6 +313,8 @@ export const dict = {
 
   "meeting.verify": "核实决议与建议",
   "meeting.verify.prompt": "请对照本次会话已有的转写稿或笔记，核实最新纪要中的决议和待办。将建议和待确认事项分开，去掉推断的分工与期限。保留原版，另存一份 HTML 修订版。",
+  "meeting.actions": "提取已确认的待办",
+  "meeting.actions.prompt": "请根据最新纪要和已有的转写稿或笔记，在聊天中只列出会上明确同意或分派的待办。逐项列出负责人和截止时间，未提及的标为未指定。排除建议，如没有明确待办请直接说明。",
   "meeting.preview": "预览纪要",
   "meeting.download": "下载 HTML",
   "meeting.generate": "生成会议纪要",
