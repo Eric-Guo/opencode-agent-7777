@@ -790,6 +790,7 @@ test("steers a running reply, queues the next, promotes without resending, and r
   await expect.poll(() => controls.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim()),
   )).toEqual([
+    "Find in conversation",
     "Jump to message (1/9)",
     "Options for Running example",
     "New session",
