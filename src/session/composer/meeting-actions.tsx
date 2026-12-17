@@ -1,5 +1,7 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
+import { Menu } from "@opencode/ui/menu"
 import { getFilename } from "@opencode/util/path"
 import { createMemo, For, Show } from "solid-js"
 import { prompt } from "@/composer/persistence-singleton"
@@ -46,6 +48,7 @@ function latestMeeting(messages: readonly SessionMessageInfo[]) {
   }
 }
 
+const layouts = ["A", "B", "C"] as const
 const followUps = ["verify", "actions", "packages"] as const
 
 export function MeetingActions(props: { model: SessionComposerController }) {
@@ -103,6 +106,23 @@ export function MeetingActions(props: { model: SessionComposerController }) {
                     </Button>
                   )}
                 </For>
+                <Menu placement="top-start" gutter={4}>
+                  <Menu.Trigger as={Button} size="small" variant="ghost" disabled={composer.preparingAttachments()}>
+                    {language.t("meeting.layout")}
+                    <Icon name="chevron-down" size="small" />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content data-owns-escape>
+                      <For each={layouts}>
+                        {(layout) => (
+                          <Menu.Item onSelect={() => request(language.t("meeting.layout.prompt", { layout }))}>
+                            {language.t(`meeting.layout.${layout}`)}
+                          </Menu.Item>
+                        )}
+                      </For>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu>
               </>
             )}
           </Show>
