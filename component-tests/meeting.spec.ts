@@ -194,6 +194,7 @@ test("an unfinished template never replaces the transcript action", async ({ pag
 const actions = [
   { name: "Verify decisions", expected: "separate revision" },
   { name: "Extract action items", expected: "only confirmed action items" },
+  { name: "Draft PLM work packages", expected: "Do not create or update any PLM records" },
 ]
 
 for (const action of actions) {
