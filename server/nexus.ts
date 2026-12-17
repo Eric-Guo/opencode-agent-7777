@@ -6,6 +6,7 @@ import { isInvalidRequestError } from "@opencode/client/promise"
 import { Schema } from "effect"
 import type { Connection, ConversationOptions, Decision, Resolution, Snapshot } from "../src/nexus/chat"
 import { HISTORY_PAGE_SIZE, loadTurns } from "../src/nexus/session-history"
+import { runTodos } from "../src/session/composer/todos"
 
 export class BridgeError extends Error {
   constructor(
@@ -193,9 +194,11 @@ export async function snapshot(
   }
   const [history, inputs] = await Promise.all([turns(), chat.inputs.list()])
   const pending = inputs.items.filter((item) => ["pending", "blocked", "held", "steering"].includes(item.state))
+  let todos: Snapshot["todos"]
   const decisions: Decision[] = []
   let problem = pending.find((item) => item.state === "blocked")?.blocked_reason ?? null
   const { active, owned } = detail
+  const activeRun = history.turns.find((turn) => turn.id === active)?.run
   const runs = new Set(
     history.turns
       .filter(
@@ -227,6 +230,7 @@ export async function snapshot(
       (data.workspace_public_id != null && data.workspace_public_id !== backend.workspaceID)
     )
       continue
+    if (runID === activeRun) todos = runTodos(data.tasks)
     if (!problem && data.status !== "canceled" && (data.failure_reason || data.turn.failure_reason_key)) {
       problem = data.failure_reason ?? data.turn.failure_reason_key
     }
@@ -265,6 +269,7 @@ export async function snapshot(
   }
   return {
     ...history,
+    todos,
     detail,
     pending: pending
       .filter(principalInput)

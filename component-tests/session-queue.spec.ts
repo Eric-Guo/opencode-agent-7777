@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
+import type { Snapshot } from "../src/nexus/chat"
 import { mockEvents } from "./session.fixture"
 
-async function setupQueue(page: Page) {
+async function setupQueue(page: Page, todos?: Snapshot["todos"]) {
   await mockEvents(page)
   const pending = ["First", "Second"].map((text, position) => ({
     id: String(position),
@@ -56,6 +57,7 @@ async function setupQueue(page: Page) {
     }
     return json({
       turns: [],
+      todos,
       pending,
       busy: true,
       decisions: [],
@@ -327,4 +329,48 @@ test("quote edits persist on the right card and retire when a queue edit takes o
   ])
   expect(writes).toEqual([{ id: "0", version: 3, text: "/compact" }])
   expect(unexpected).toEqual([])
+})
+
+test("file comment edits preserve the review target on reload", async ({ page }) => {
+  const key = '7777.nexus.["fixture","human","shared","agent"].draft.chat'
+  const card = { type: "file", path: "src/app.ts", comment: "Original", origin: "review", preview: "const x = 1" }
+  await page.addInitScript(
+    ({ key, card }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ text: "Follow up", cards: [card] }))
+    },
+    { key, card },
+  )
+  await setupQueue(page)
+  const edit = page.getByRole("button", { name: "Edit file comment" })
+  await edit.click()
+  const dialog = page.getByRole("dialog", { name: "Edit file comment" })
+  const field = dialog.getByRole("textbox")
+  await expect(field).toHaveValue("Original")
+  await field.fill(" ")
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled()
+  await field.fill("  Revised  ")
+  await field.press("Enter")
+  await expect(edit).toBeFocused()
+  await page.reload()
+  await edit.click()
+  await expect(field).toHaveValue("Revised")
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).cards, key)).toEqual([
+    { ...card, comment: "Revised" },
+  ])
+})
+
+test("active task progress expands and retires when tools finish", async ({ page }) => {
+  const todos = [
+    { content: "Read source", status: "completed" as const },
+    { content: "Run tests", status: "in_progress" as const },
+  ]
+  await setupQueue(page, todos)
+  const trigger = page.getByRole("button", { name: /Run tests/ })
+  await expect(trigger).toContainText("1/2")
+  await trigger.click()
+  await expect(page.locator('[data-slot="session-todo-row"]')).toHaveCount(2)
+  todos.pop()
+  await page.evaluate(() => window.dispatchEvent(new Event("fixture-refresh")))
+  await expect(trigger).toHaveCount(0)
+  await expect(page.locator('[data-slot="session-todo-row"]')).toHaveCount(0)
 })

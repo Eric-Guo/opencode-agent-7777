@@ -75,7 +75,7 @@ export function createComposerEditor(input: {
   searchSource?: Accessor<unknown>
   openAttachment?: (attachment: ComposerAttachment) => void
   openContext?: (key: string) => void
-  onQuoteComment?: (key: string, value: string) => void
+  onCardComment?: (key: string, value: string) => void
   onContextRemove?: (item: ComposerComment) => void
   onEditor?: (element: HTMLElement) => void
   onSuggestionSelect?: (item: ComposerSuggestion) => ((source: "inline" | "menu") => void) | void
@@ -581,7 +581,7 @@ export function createComposerEditor(input: {
       dispatch({ type: "context.active", id })
       input.openContext?.(id)
     },
-    updateQuoteComment: input.onQuoteComment,
+    updateComment: input.onCardComment,
     removeContext(id: string) {
       const item = draft.state.context.items.find((entry) => entry.key === id)
       if (item) input.onContextRemove?.(item)

@@ -5,6 +5,10 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { showToast } from "@opencode/ui/toast"
+import { SessionTodoPill } from "./composer/todo-pill"
+import { todoPlan } from "./composer/todos"
+import { TimelineSearchBar } from "@/session/timeline/search-bar"
+import { createTranscriptSearch } from "@/session/timeline/search-controller"
 import { HistoryReviewButton } from "@/review/history"
 import { SessionContextUsage } from "@/context/indicator"
 import { SessionHeader } from "./header/session-header"
@@ -47,6 +51,7 @@ export default function SessionPage() {
   const settings = useSettings()
   const s = chat.s
   const language = useLanguage()
+  const plan = createMemo(() => todoPlan(s.snapshot.todos))
   const doc = createMemo(() => timeline(s.id, s.snapshot, s.live, s.connection))
   const dialog = useDialog()
   const conversation = createMemo(() => JSON.stringify([s.connection?.scope, s.id]))
@@ -69,10 +74,23 @@ export default function SessionPage() {
     identity: conversation,
     windowStart: createMemo(() => jumpPrompts()[0]?.id),
   })
+  const search = createTranscriptSearch({ viewport: interaction.scroller, scrollTo: interaction.actions.scrollToMatch })
+  const canSearch = () => sessionToolsOwner()?.id && doc().messages.length > 0
+  createEffect(on(conversation, () => search.close(false), { defer: true }))
+  createEffect(() => {
+    if (!canSearch()) search.close(false)
+  })
   const openJump = useJumpToMessageDialog(sessionToolsOwner, jumpPrompts, interaction.actions.jumpToMessage)
   const onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent> = (event) => {
     const key = timelineNavigationKey(event, usesMacShortcuts())
     if (!key || dialog.active || !ownsTimelineNavigation(event, event.currentTarget, interaction.scroller())) return
+    if (key === "find") {
+      if (!canSearch()) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) search.open(event.target as HTMLElement)
+      return
+    }
     if (!sessionToolsOwner()?.id || !jumpPrompts().length) return
     event.preventDefault()
     event.stopPropagation()
@@ -125,7 +143,7 @@ export default function SessionPage() {
         return !queue.edit()
       },
     },
-    onQuoteComment: chat.updateQuoteComment,
+    onCardComment: chat.updateCardComment,
     onContextRemove: (item) => chat.removeCard(item.key),
     onChange: () => {
       if (!queue.edit()) chat.onDraftChange()
@@ -224,6 +242,7 @@ export default function SessionPage() {
                 <HistoryReviewButton chat={chat} prompts={jumpPrompts()} cardTarget={cardTarget()} />
               </Show>
             }
+            search={canSearch() ? search : undefined}
             dialogCount={visiblePrompts().length}
             onNavigationKeyDown={onNavigationKeyDown}
             onJumpToMessage={sessionToolsOwner() && jumpPrompts().length ? openJump : undefined}
@@ -234,7 +253,7 @@ export default function SessionPage() {
         )}
       >
         <main
-          class="relative min-h-0"
+          class="relative flex min-h-0 flex-col"
           onKeyDown={onNavigationKeyDown}
           on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
           on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
@@ -242,14 +261,15 @@ export default function SessionPage() {
           on:wheel={{ passive: true, handleEvent: interaction.view.markInput }}
           on:focusin={interaction.view.markInput}
         >
+          <TimelineSearchBar controller={search} class="px-3.5" />
           <ScrollView
             data-slot="session-message-scroller"
-            class="h-full"
+            class="min-h-0 flex-1"
             viewportRef={interaction.view.setScrollRef}
             onScroll={interaction.view.onScroll}
             onKeyDown={interaction.view.onKeyDown}
           >
-            <div ref={interaction.view.setContentRef} class="grid min-h-full">
+            <div ref={interaction.view.setContentRef} class="grid min-h-full grid-cols-1">
               <Show when={s.id && s.snapshot.turns.length && s.hasOlder}>
                 <Button
                   class="justify-self-center"
@@ -332,6 +352,9 @@ export default function SessionPage() {
           </Show>
           <Show when={queue.error()}>{(message) => <ErrorBanner error={message()} />}</Show>
           <SessionQueuePanel chat={chat} editing={!!queue.edit()} edit={queue.start} />
+          <Show when={plan()}>
+            {(value) => <SessionTodoPill plan={value()} onRetire={() => editor.restoreFocus()} />}
+          </Show>
           <ComposerEditor
             controller={editor}
             disabled={

@@ -169,3 +169,25 @@ test("keyboard navigation skips waiting inputs, respects the composer and resume
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("find searches rendered prompts and replies without changing the draft", async ({ page }) => {
+  const { errors, writes } = await setup(page, {
+    turns: [{ ...turn(0, "Find me"), text: "Also **find** me" }],
+    pending: [],
+  })
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Find me")
+  const trigger = page.getByRole("button", { name: "Find in conversation" })
+  await trigger.click()
+  const field = page.getByRole("searchbox", { name: "Find in conversation" })
+  await field.fill("find me")
+  const count = page.locator('[data-component="timeline-search-bar"] [role="status"]')
+  await expect(count).toHaveText("1/2")
+  await field.press("Enter")
+  await expect(count).toHaveText("2/2")
+  await field.press("Escape")
+  await expect(trigger).toBeFocused()
+  await expect(editor).toHaveText("Find me")
+  expect(errors).toEqual([])
+  expect(writes).toEqual([])
+})

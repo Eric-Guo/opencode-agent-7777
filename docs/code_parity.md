@@ -41,7 +41,10 @@ Jump and Fork share the public search list through `session/commands/message-pic
 finds snippets in delivered prompts and their cards. Fork uses Nexus turn and variant IDs for completed turns.
 The same delivered prompts drive keyboard navigation through `session/timeline/{navigation-keys,cursor-machine}.ts`.
 The queue panel machine reads the Nexus input IDs that the sortable list also uses as row keys.
-`composer/quote-comment-machine.ts` owns unsaved quote edits. The Nexus controller persists each saved
+`session/timeline/search-controller.ts` scopes Find to each transcript's viewport. `context/messages.tsx`
+counts loaded messages and renders raw turns with shared sticky headers. `session/composer/todos.ts`
+maps the active run's tool tasks from `server/nexus.ts` to composer progress.
+`composer/card-comment-machine.ts` owns unsaved quote and file edits. The Nexus controller persists each saved
 comment and consumes only the submitted card versions when delivery succeeds.
 
 Composer conversion, edits and offsets live in `composer/{prompt,prompt-parts}.ts`. Draft restoration, DOM parsing
