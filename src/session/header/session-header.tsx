@@ -7,6 +7,8 @@ import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
 import { HomeSessionsRegion } from "@/home/sessions/region"
 import type { createChatController } from "@/nexus/controller"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
+import { TimelineSearchTrigger } from "@/session/timeline/search-bar"
+import type { TimelineSearchController } from "@/session/timeline/search-controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import type { createSessionExporter } from "../commands/export-session"
@@ -20,6 +22,7 @@ export function SessionHeader(props: {
   workspacePicker: JSX.Element
   onSettings: () => void
   contextUsage: JSX.Element
+  search?: TimelineSearchController
   dialogCount: number
   review?: JSX.Element
   onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent>
@@ -97,6 +100,7 @@ export function SessionHeader(props: {
       </div>
       <div data-slot="session-header-controls" class="flex flex-wrap gap-2 items-center text-xs">
         <span>{s.connection?.user}</span>
+        <Show when={props.search}>{(search) => <TimelineSearchTrigger controller={search()} />}</Show>
         <Button
           icon="speech-bubble"
           aria-keyshortcuts={usesMacShortcuts() ? "Meta+Alt+G" : "Control+Alt+G"}

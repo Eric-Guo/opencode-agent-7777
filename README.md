@@ -104,6 +104,15 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+Use **Find in conversation** or press Cmd+F or Ctrl+F while the header or transcript has focus.
+Each nested transcript searches its own rendered prompts and replies. Enter and Shift+Enter move between
+matches. Escape closes search. Context usage counts loaded prompts and replies, excluding queued inputs.
+Expand **Raw messages** to see a sticky timestamp for each Nexus turn.
+
+Above the composer, the task list shows tool calls from the active Nexus run. Expand it to see parallel
+work and completed calls. It disappears when no tools are running or waiting. Nexus supplies execution
+statuses through the existing conversation snapshot and has no OpenCode experimental todo setting.
+
 With `manageModels` enabled, **Run settings → Connect provider** opens the Nexus Providers panel in
 `src/management/providers.tsx`. Its connection form in `src/providers/connect/form.tsx` uses the Nexus
 platform SDK through the bridge. Nexus stores credentials per provider on the account and supports API keys
@@ -216,7 +225,8 @@ Queued Nexus inputs already contain the formatted quote and comment as text. Edi
 in the queue editor.
 
 In a recorded change, select a line or range and add a comment. Both actions add removable cards to the
-conversation draft. Cards survive reload and can be sent alone or with a message.
+conversation draft. Use **Edit file comment** to revise a note while keeping the selected range and review
+source. File comments require nonempty text. Cards survive reload and can be sent alone or with a message.
 
 Under `src/session/timeline/`, `quote-text.ts` reads selections from the projected Nexus answer,
 `quote-machine.ts` tracks selection and dismissal, and `quote.tsx` handles browser events and focus.

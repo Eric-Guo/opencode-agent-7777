@@ -1,4 +1,5 @@
 import type { Conversation, JsonObject, TaskDetail, TranscriptItem, Turn } from "@cybros/agent"
+import type { Todo } from "../session/composer/todos"
 import type { McpTarget } from "./inspection"
 
 export type Connection = {
@@ -65,6 +66,7 @@ export type ChatTurn = {
   input: string | null
   variant: string | null
   run: string | null
+  userOnly?: boolean
   receipt?: string
   children?: string[]
   kind?: "background" | "summary" | "reference"
@@ -81,6 +83,7 @@ export type ChatTurn = {
   status: string
 }
 export type Snapshot = {
+  todos?: Todo[]
   hasOlder?: boolean
   expanded?: boolean
   turns: ChatTurn[]
@@ -176,6 +179,7 @@ export function projectTurn(turn: Turn, parentID?: string): ChatTurn {
     created: Date.parse(turn.created_at),
     variant: variant?.public_id ?? null,
     run: variant?.run_public_id ?? null,
+    ...(userMessage && !internal && { userOnly: true }),
     prompt: internal ? null : userMessage ? text : turn.kind === "direct_reply" ? (variant?.prompt_text ?? "") : null,
     ...(children.size > 0 && { children: [...children] }),
     text: userMessage && !internal ? "" : text,
