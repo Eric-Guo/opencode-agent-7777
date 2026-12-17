@@ -44,19 +44,25 @@ export function createSessionTimelineInteraction(input: {
   const promptRow = (id: string) =>
     state.content?.querySelector<HTMLElement>(`[data-timeline-row="UserMessage"][data-message-id="${CSS.escape(id)}"]`)
 
+  const scrollToMatch = (top: number) => {
+    const el = state.scroller
+    if (!el) return
+    clearCursor()
+    readerInteracted = true
+    follow.pause()
+    // Only move the transcript. The embedding page can have a scroll container of its own.
+    el.scrollTop = top
+    follow.handleScroll()
+    position = readPosition()
+    updateJump(position)
+  }
   const jumpToMessage = (id: string) => {
     const el = state.scroller
     const row = promptRow(id)
     if (!el || !row) return
-    readerInteracted = true
-    follow.pause()
-    // Only move the transcript. The embedding page can have a scroll container of its own.
-    el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop
-    follow.handleScroll()
+    scrollToMatch(el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop)
     el.focus({ preventScroll: true })
-    position = readPosition()
     cursor = transitionTimelineCursor(cursor, { type: "jump.landed", id })
-    updateJump(position)
   }
   const promptInView = (el: HTMLElement, prompts: readonly { id: string }[]) => {
     const top = el.getBoundingClientRect().top + el.clientTop
@@ -119,7 +125,7 @@ export function createSessionTimelineInteraction(input: {
   return {
     scroller: () => state.scroller,
     scroll: state,
-    actions: { resume, jumpToMessage, navigateMessage },
+    actions: { resume, jumpToMessage, navigateMessage, scrollToMatch },
     view: {
       markInput: () => {
         readerInteracted = true

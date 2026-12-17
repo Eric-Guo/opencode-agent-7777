@@ -47,6 +47,10 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
   navigation, nested scrolling and **Jump to latest**. The shared `createAutoScroll` hook owns pause and follow.
   `cursor-machine.ts` steps through delivered prompts. `navigation-keys.ts` limits the shortcuts to the header
   and transcript, leaving other editors, nested controls and the embedding host in control of their keys.
+- `session/timeline/search-bar.tsx` uses the shared text input and icon buttons for **Find in conversation**.
+  `search-ranges.ts` searches rendered prompts and answers in the mounted nine-dialog window. Each transcript's
+  `search-controller.ts` owns its highlights and focus. `search-machine.ts` keeps the active occurrence as
+  streamed Markdown replaces text nodes. Find and Jump share the main viewport's scroll handling.
 - `session/timeline/turn-diffs.ts` loads and caches changed files for finished turns while the preference is enabled.
   Shared rows render counts, patches and Retry. Disabling the preference or leaving the session cancels reads.
 

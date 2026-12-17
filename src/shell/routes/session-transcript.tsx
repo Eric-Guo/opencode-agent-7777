@@ -1,11 +1,16 @@
 import type { SessionInfo } from "@opencode/client/promise"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { createEffect, createMemo, createSignal, Match, Show, Switch, type Accessor } from "solid-js"
+import { makeEventListener } from "@solid-primitives/event-listener"
+import { createEffect, createMemo, createSignal, Match, onMount, Show, Switch, type Accessor } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import type { SessionDraft } from "@/new-session/draft"
 import type { SessionRuntime } from "@/runtime/server/runtime"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
+import { ownsTimelineNavigation, timelineNavigationKey } from "@/session/timeline/navigation-keys"
+import { TimelineSearchBar, TimelineSearchTrigger } from "@/session/timeline/search-bar"
+import { createTranscriptSearch } from "@/session/timeline/search-controller"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { createSessionReferenceLookup } from "./session-reference-lookup"
@@ -96,6 +101,24 @@ function SessionTranscriptDialog(props: Target) {
   const language = useLanguage()
   const { result, refetch, missing, unavailable } = createSessionTranscriptLookup(props)
   const [title, setTitle] = createSignal<string>()
+  let viewport!: HTMLDivElement
+  const search = createTranscriptSearch({ viewport: () => viewport })
+  const available = () => !missing() && !result.loading && !!result()?.session
+  createEffect(() => {
+    if (!available()) search.close(false)
+  })
+  onMount(() => {
+    // The public dialog initially focuses its content, before any rows receive focus.
+    const root = viewport.closest<HTMLElement>('[role="dialog"]')
+    if (!root) return
+    makeEventListener(root, "keydown", (event) => {
+      if (timelineNavigationKey(event, usesMacShortcuts()) !== "find") return
+      if (!available() || !ownsTimelineNavigation(event, root, viewport)) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) search.open(event.target as HTMLElement)
+    })
+  })
   const unavailableText = () =>
     language.t(props.kind === "child" ? "session.child.unavailable" : "session.reference.unavailable")
   return (
@@ -105,27 +128,35 @@ function SessionTranscriptDialog(props: Target) {
           title={language.t(props.kind === "child" ? "session.child.transcript" : "session.reference.transcript")}
           description={missing() ? undefined : title()}
         />
+        <Show when={available()}>
+          <div class="me-2">
+            <TimelineSearchTrigger controller={search} />
+          </div>
+        </Show>
       </DialogHeader>
-      <DialogBody class="min-h-0 flex-1 overflow-auto">
-        <Switch>
-          <Match when={missing()}>
-            <p role="status">{unavailableText()}</p>
-          </Match>
-          <Match when={result.loading}>
-            <p role="status">{language.t("common.loading")}</p>
-          </Match>
-          <Match when={result()?.error}>
-            {(error) => <ErrorBanner error={error()} retry={() => retryRead(refetch)} />}
-          </Match>
-          <Match when={result()?.session} keyed>
-            {(session) => (
-              <TranscriptTimeline {...props} session={session} onTitle={setTitle} unavailable={unavailable} />
-            )}
-          </Match>
-          <Match when={true}>
-            <p role="status">{unavailableText()}</p>
-          </Match>
-        </Switch>
+      <DialogBody class="min-h-0 flex-1">
+        <TimelineSearchBar controller={search} class="px-4 pb-2" />
+        <div ref={viewport} data-scrollable class="min-h-0 flex-1 overflow-auto" tabIndex={0}>
+          <Switch>
+            <Match when={missing()}>
+              <p role="status">{unavailableText()}</p>
+            </Match>
+            <Match when={result.loading}>
+              <p role="status">{language.t("common.loading")}</p>
+            </Match>
+            <Match when={result()?.error}>
+              {(error) => <ErrorBanner error={error()} retry={() => retryRead(refetch)} />}
+            </Match>
+            <Match when={result()?.session} keyed>
+              {(session) => (
+                <TranscriptTimeline {...props} session={session} onTitle={setTitle} unavailable={unavailable} />
+              )}
+            </Match>
+            <Match when={true}>
+              <p role="status">{unavailableText()}</p>
+            </Match>
+          </Switch>
+        </div>
       </DialogBody>
     </Dialog>
   )

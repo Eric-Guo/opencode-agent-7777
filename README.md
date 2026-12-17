@@ -369,6 +369,17 @@ quotes, file comments and note cards. Each matching prompt appears once with an 
 Choose a result to scroll to it. Search uses the loaded transcript and makes no file or history requests.
 Escape returns to the counter. **Jump to latest** resumes following.
 
+Choose the magnifying glass in the header to **Find in conversation**, or press **Ctrl+F** (**Command+F**
+on macOS) with focus in the header or transcript. Find highlights each occurrence in the displayed prompts
+and replies, including phrases that span inline Markdown. **Enter** or **Down** moves to the next match.
+**Shift+Enter** or **Up** moves back. The search wraps at either end. **Escape** closes Find and returns
+focus to the control that opened it.
+
+Each session reference or subagent transcript has its own Find bar. The compact renderer mounts the entire
+nine-dialog window, so `session/timeline/search-ranges.ts` matches the rendered text directly. It skips tool
+output, controls and hidden prompt context. Find makes no history requests. New text updates the count while
+you read, and switching sessions clears the search.
+
 With focus in the header or transcript, press **Ctrl+Alt+G** to open **Jump to message**. Use **Ctrl+Alt+[**
 and **Ctrl+Alt+]** to step through delivered prompts. On macOS use **Command+Option** with the same keys.
 From the live end, stepping back selects the newest prompt. Stepping forward past it resumes following.

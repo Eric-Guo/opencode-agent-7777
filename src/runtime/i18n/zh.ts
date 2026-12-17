@@ -28,6 +28,7 @@ export const dict = {
   "dialog.jump.empty": "当前可见的历史记录中没有已发送的提示",
   "dialog.jump.noMatches": "没有匹配的提示",
   "session.messages.jumpToMessage": "跳转到消息（{{count}}/{{limit}}）",
+  "session.search.placeholder": "在会话中查找",
   "session.read.retry": "重试",
   "session.revert.timeout": "服务器未能及时完成历史记录操作。请检查当前历史记录后重试。",
   "toast.session.export.timeout": "服务器未能及时准备好导出内容，请重试。",

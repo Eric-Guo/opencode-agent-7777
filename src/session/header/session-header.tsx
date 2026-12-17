@@ -14,6 +14,8 @@ import type { SessionRevert } from "@/session/revert"
 import { SettingsGeneral } from "@/settings/general/general"
 import type { ComposerCardTarget } from "@/session/composer/region"
 import { ReviewTrigger } from "@/review/trigger-compact"
+import { TimelineSearchTrigger } from "@/session/timeline/search-bar"
+import type { TimelineSearchController } from "@/session/timeline/search-controller"
 
 const CYBROS_CURRENT_USER_URL = "https://cybros.thape.com.cn/api/sigma_agents/me.json"
 
@@ -44,6 +46,7 @@ export function SessionHeader(props: {
   status: string
   userDialogCount: number
   onJumpToMessage: () => void
+  search: TimelineSearchController
   onNavigationKeyDown: JSX.EventHandler<HTMLElement, KeyboardEvent>
   showReasoningSummaries: boolean
   newSessionPending: boolean
@@ -79,6 +82,9 @@ export function SessionHeader(props: {
               {user().chinese_name} ({user().clerk_code})
             </div>
           )}
+        </Show>
+        <Show when={currentRuntime() && props.userDialogCount > 0}>
+          <TimelineSearchTrigger controller={props.search} disabled={!!state.recentSessionSwitchingID} />
         </Show>
         <button
           type="button"

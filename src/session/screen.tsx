@@ -3,7 +3,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { ScrollView } from "@opencode/ui/scroll-view"
-import { createMemo, onCleanup, onMount, Show, type JSX } from "solid-js"
+import { createEffect, createMemo, on, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { readRetry } from "@/runtime/server/read-errors"
 import { SessionHeader } from "@/session/header/session-header"
@@ -26,6 +26,8 @@ import {
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
 import { ownsTimelineNavigation, timelineNavigationKey } from "@/session/timeline/navigation-keys"
+import { TimelineSearchBar } from "@/session/timeline/search-bar"
+import { createTranscriptSearch } from "@/session/timeline/search-controller"
 import { useJumpToMessageDialog } from "@/session/commands/dialog-jump-to-message"
 import { createTurnDiffSource } from "@/session/timeline/turn-diffs"
 import { isSessionDialogRoot, selectDeliveredPrompts } from "@/session/session-domain"
@@ -59,6 +61,8 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
     windowStart: createMemo(() => timeline.visibleMessages().find(isSessionDialogRoot)?.id),
   })
   const pickMessage = useJumpToMessageDialog(timeline.visibleMessages)
+  const search = createTranscriptSearch({ viewport: interaction.scroller, scrollTo: interaction.actions.scrollToMatch })
+  createEffect(on(currentRuntime, () => search.close(false), { defer: true }))
   const openJump = () => {
     const runtime = currentRuntime()
     if (runtime && !state.recentSessionSwitchingID) pickMessage(runtime, interaction.actions.jumpToMessage)
@@ -68,6 +72,13 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
     if (!key || dialog.active || !ownsTimelineNavigation(event, event.currentTarget, interaction.scroller())) return
     const runtime = currentRuntime()
     if (!runtime?.alive() || state.recentSessionSwitchingID || !timeline.ready()) return
+    if (key === "find") {
+      if (!timeline.userDialogCount()) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) search.open(event.target as HTMLElement)
+      return
+    }
     const prompts = selectDeliveredPrompts(timeline.visibleMessages(), runtime)
     if (!prompts.length) return
 
@@ -102,13 +113,14 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
         cardTarget={region.cardTarget}
         revert={region.actions.revert}
         onJumpToMessage={openJump}
+        search={search}
         onNavigationKeyDown={onNavigationKeyDown}
         showReasoningSummaries={settings.general.showReasoningSummaries()}
         onToggleReasoningSummaries={toggleReasoningSummaries}
       />
 
       <main
-        class="relative min-h-0"
+        class="relative flex min-h-0 flex-col"
         onKeyDown={onNavigationKeyDown}
         on:pointerdown={{ capture: true, handleEvent: interaction.view.markInput }}
         on:keydown={{ capture: true, handleEvent: interaction.view.markInput }}
@@ -116,14 +128,15 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
         on:wheel={{ passive: true, handleEvent: interaction.view.markInput }}
         on:focusin={interaction.view.markInput}
       >
+        <TimelineSearchBar controller={search} class="px-11 max-[720px]:px-3.5" />
         <ScrollView
           data-slot="session-message-scroller"
-          class={`${SESSION_MESSAGE_SCROLLER_CLASS} h-full`}
+          class={`${SESSION_MESSAGE_SCROLLER_CLASS} flex-1`}
           viewportRef={interaction.view.setScrollRef}
           onScroll={interaction.view.onScroll}
           onKeyDown={interaction.view.onKeyDown}
         >
-          <div ref={interaction.view.setContentRef} class="grid min-h-full">
+          <div ref={interaction.view.setContentRef} class="grid min-h-full grid-cols-1">
             <Show
               when={state.status !== "loading" && timeline.ready()}
               fallback={
