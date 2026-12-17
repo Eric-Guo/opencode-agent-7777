@@ -87,3 +87,26 @@ test("a confirmed missing session opens a local draft in its saved directory", a
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("suggestions preserve pasted notes and attachments without submitting or duplicating the prompt", async ({ page }) => {
+  const { writes, errors } = await setupSession(page)
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep the courtyard open")
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Discussion"),
+  })
+  await expect(page.getByText("notes.txt", { exact: true })).toBeVisible()
+  const suggestion = page.getByRole("button", { name: config.suggestedQuestions[0] })
+  await suggestion.click()
+  await expect(editor).toBeFocused()
+  await suggestion.click()
+  await expect(editor).toBeFocused()
+  expect((await savedTab(page)).draft).toMatchObject({
+    prompt: "Keep the courtyard open\n\n" + config.suggestedQuestions[0],
+    attachments: [{ filename: "notes.txt" }],
+  })
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})

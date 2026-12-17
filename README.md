@@ -1312,7 +1312,7 @@ changes the queue during a move, check the refreshed order before trying again.
 
 The fallback local agent, welcome markdown, and suggested questions shown after clicking **New session** live in
 `src/new-session/agent-default-config.json`. A desktop tab can override all three values during initialization. Suggested
-questions populate the composer when clicked. The welcome markdown is presentation-only and is never included in the
+questions append to the draft and focus the composer, preserving mentions, attachments and notes. The welcome markdown is presentation-only and is never included in the
 prompt sent to the server. The 7777-only UI for this template feature lives in
 `src/session/agent-welcome-compact.tsx`.
 

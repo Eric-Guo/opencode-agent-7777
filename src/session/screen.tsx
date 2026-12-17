@@ -150,7 +150,7 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
                 when={timeline.visibleMessages().length > 0}
                 fallback={
                   <div class={SESSION_EMPTY_STATE_CLASS}>
-                    <AgentWelcome />
+                    <AgentWelcome composer={region.active.composer} />
                   </div>
                 }
               >

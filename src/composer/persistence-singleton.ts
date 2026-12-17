@@ -12,5 +12,3 @@ export const prompt = createPromptState(undefined, (draft) => {
   if (!state.server) return
   writePromptDraft(draft, state.server.storageKeys?.promptDraft)
 })
-
-export const setPrompt = prompt.set
