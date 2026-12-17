@@ -943,7 +943,8 @@ an unsent draft they append an editable instruction instead of submitting the dr
 preview allows the template styles and blocks scripts and external resources. **Download HTML**
 saves the attached document without the preview wrapper. The other meeting actions ask the model
 to check decisions, extract confirmed tasks, draft PLM work packages in chat or reformat the minutes
-as topic cards, formal minutes or an action board. Changing layout requests a new file. Drafting work
+as a strategic overview, formal minutes, an action board or a decision follow-up report.
+Changing layout requests a new file. Drafting work
 packages does not authorize PLM changes.
 
 The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
