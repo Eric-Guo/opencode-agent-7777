@@ -213,10 +213,19 @@ test("the layout picker keeps the original and requests the selected template in
   await page.setViewportSize({ width: 390, height: 800 })
   const { errors } = await setupSession(page, undefined, [minutes("<h1>Minutes</h1>")])
   const sent = await capturePrompts(page)
-  await page.getByRole("button", { name: "Change layout" }).click()
+  const preview = page.getByRole("button", { name: "Preview minutes" })
+  const more = page.getByRole("button", { name: "More meeting actions" })
+  await expect(more).toBeVisible()
+  expect((await more.boundingBox())?.y).toEqual((await preview.boundingBox())?.y)
+  await more.click()
   const items = page.getByRole("menuitem")
-  await expect(items).toHaveText(["A · Topic cards", "B · Formal minutes", "C · Action board"])
-  await items.nth(1).click()
+  await expect(items).toHaveText([
+    ...actions.map((action) => action.name),
+    "A · Topic cards",
+    "B · Formal minutes",
+    "C · Action board",
+  ])
+  await page.getByRole("menuitem", { name: "B · Formal minutes" }).click()
   await expect.poll(() => sent).toEqual([expect.stringContaining("template B")])
   expect(sent[0]).toContain("retain the original")
   expect(errors).toEqual([])
