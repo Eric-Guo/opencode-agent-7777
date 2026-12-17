@@ -4,6 +4,7 @@ import {
   retrySessionActivation,
   initializeSessionSync as bootstrapSessionSync,
 } from "./global-sync/bootstrap-session"
+import { localModelSelection } from "@/providers/models/selection"
 import { refreshMissingModels } from "@/providers/catalog/loader-compact"
 import { sessionRemoved } from "@/home/sessions/switcher-compact"
 import { applySessionEvent } from "./global-sync/event-reducer-session"
@@ -25,7 +26,8 @@ import { startSessionConnection } from "./server-sync/connection"
 import { abort } from "@opencode/util/abort"
 import { readableError } from "@/shell/errors/readable"
 import { sessionDirectory } from "@/session/directory"
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { ServerInfo } from "./resolver-compact"
+import type { OpenCodeEvent, SessionInfo } from "@opencode/client/promise"
 import type { OpenCodeEventStream } from "./client-compact"
 
 let streamAbort: AbortController | undefined
@@ -66,6 +68,14 @@ function handleEvent(event: OpenCodeEvent) {
   if (handleFormEvent(event)) return
   const applied = applySessionEvent(event, { refresh: scheduleMessageRefresh })
   if (applied && event.type === "session.moved") refreshPendingRequests()
+}
+
+// The first prompt or recording promotes the draft without clearing unsent input or its model selection.
+export function activateCreatedSession(server: ServerInfo, session: SessionInfo) {
+  const choice = localModelSelection.draft.current()
+  void activateSession(server, session, { created: true })
+  localModelSelection.draft.set(choice)
+  restartSessionEventStream()
 }
 
 export function restartSessionEventStream() {

@@ -6,7 +6,7 @@ import { buildPromptRequest } from "@/composer/request"
 import { createComposerSubmission } from "@/composer/submission-state"
 import { currentDraft, idleStatus, setState, state } from "@/runtime/server/session-store-compact"
 import { createSession } from "@/runtime/server/global-sync/session-load-current"
-import { activateSession, restartSessionEventStream } from "@/runtime/server/sync-session-compact"
+import { activateCreatedSession } from "@/runtime/server/sync-session-compact"
 import { sameChoice } from "@/providers/models/selection-machine"
 import { localModelSelection } from "@/providers/models/selection"
 import { captureSessionOwnership } from "@/session/session-ownership"
@@ -214,13 +214,9 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
         signal: draft!.signal,
       }).then((session) => {
         if (!current()) return
-        // Promote the draft without clearing text typed while creation was pending or hydrating an empty session.
-        const choice = localModelSelection.draft.current()
-        void activateSession(server!, session, { created: true })
-        localModelSelection.draft.set(choice)
+        activateCreatedSession(server!, session)
         active = captureSessionOwnership()
         if (active) submissions.set(active.runtime, machine)
-        restartSessionEventStream()
         return active ? send(active) : undefined
       })
 

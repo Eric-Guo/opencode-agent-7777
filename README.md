@@ -915,7 +915,8 @@ reuse it. Failed reads expose Retry, and late reads or saves cannot overwrite a 
 replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/app`.
 
 The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
-`record_<timestamp>.mp3` in the active session's working directory before calling transcription.
+`record_<timestamp>.mp3` in the selected workspace before calling transcription. In a new draft,
+the first saved recording creates a session and retains the unsent composer contents.
 Failed saves retain the audio for another Stop attempt and block Start until it is saved. After
 a successful save, Stop is disabled even if transcription fails; drag the saved MP3 from the
 file tree into the composer to transcribe it manually. The saved path appears in the recorder status.
