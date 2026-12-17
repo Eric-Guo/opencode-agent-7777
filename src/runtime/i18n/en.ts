@@ -316,9 +316,11 @@ export const dict = {
   "settings.general.row.editToolPartsExpanded.title": "Expand edit tool parts",
 
   "meeting.verify": "Verify decisions",
-  "meeting.verify.prompt": "Check the latest minutes against the transcript or notes already in this session. Separate decisions and commitments from proposals and unresolved issues. Remove unsupported assignments and deadlines. Save a separate revision in HTML and keep the original.",
+  "meeting.verify.prompt":
+    "Check the latest minutes against the transcript or notes in this session. Cite brief evidence for each adopted decision and each task someone agreed to or assigned. Move unsupported items to proposals or open questions. Keep only documented owners and deadlines. Save a separate revision in HTML and keep the original.",
   "meeting.actions": "Extract action items",
-  "meeting.actions.prompt": "List only confirmed action items from the latest minutes in chat. Check them against the existing transcript or notes. Show the owner and due date for each, mark missing details as unspecified, and exclude proposals. If none were agreed, say so.",
+  "meeting.actions.prompt":
+    "List only confirmed action items in chat. For each, quote the transcript or notes showing the specific commitment or assignment. Include the owner and due date, marking missing details as unspecified. Exclude proposals, problem reports and unfinished promises. If none qualify, say so.",
   "meeting.packages": "Draft PLM work packages",
   "meeting.packages.prompt": "Draft PLM work packages in chat for confirmed actions in the latest minutes. Include a title, scope, owner and deadline where known. Flag missing details for review. Do not create or update any PLM records.",
   "meeting.more": "More meeting actions",
