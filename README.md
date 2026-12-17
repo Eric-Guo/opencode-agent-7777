@@ -919,7 +919,10 @@ in the current session. Meeting shortcuts use the normal composer submission pat
 an unsent draft they append an editable instruction instead of submitting the draft.
 **Preview minutes** opens the latest completed HTML attachment in a sandboxed dialog. The
 preview allows the template styles and blocks scripts and external resources. **Download HTML**
-saves the attached document without the preview wrapper.
+saves the attached document without the preview wrapper. The other meeting actions ask the model
+to check decisions, extract confirmed tasks, draft PLM work packages in chat or reformat the minutes
+as topic cards, formal minutes or an action board. Changing layout requests a new file. Drafting work
+packages does not authorize PLM changes.
 
 The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
 `record_<timestamp>.mp3` in the selected workspace before calling transcription. In a new draft,
