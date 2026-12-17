@@ -7,6 +7,45 @@ import { mockEvents } from "./session.fixture"
 const optionsFor = (page: Page, title: string) => page.getByRole("button", { name: `Options for ${title}`, exact: true })
 const sessionItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true })
 
+test("an open Run settings picker recovers when the draft model catalog becomes available", async ({ page }) => {
+  await mockEvents(page)
+  const model = "fixture/meeting"
+  let available = false
+  let catalogReads = 0
+  const writes: string[] = []
+  await page.route("**/api/7777/**", (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith("/manage")) {
+      return route.fulfill({ json: request.postDataJSON()?.action === "extension.list" ? [] : { items: [] } })
+    }
+    if (request.method() === "POST") writes.push(path)
+    if (path.endsWith("/connection")) {
+      return route.fulfill({ json: { scope: '["fixture","human","shared","agent"]', agent: "Agent" } })
+    }
+    if (path.endsWith("/choices")) {
+      catalogReads++
+      return route.fulfill({ json: { models: available ? [model] : [], runners: [], approvals: ["ask"] } })
+    }
+    return route.fulfill({ json: { items: [], next: null } })
+  })
+  await page.goto("/component-tests/nexus-chat.html#/workspaces/shared")
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep these notes")
+  await page.getByRole("button", { name: "Run settings", exact: true }).click()
+  const picker = page.getByRole("combobox", { name: "Model", exact: true })
+  await expect.poll(() => catalogReads).toBeGreaterThanOrEqual(2)
+  await expect(picker.getByRole("option")).toHaveText(["Automatic"])
+
+  available = true
+  const option = picker.getByRole("option", { name: model, exact: true })
+  await expect(option).toHaveCount(1)
+  await picker.selectOption(model)
+  await expect(picker).toHaveValue(model)
+  await expect(editor).toHaveText("Keep these notes")
+  expect(writes).toEqual([])
+})
+
 test("refreshes approval options and displays an input validation message", async ({ page }) => {
   await mockEvents(page)
   const message = "Approval mode can only tighten the Agent's declared approval mode (bypass → ask → rules)"

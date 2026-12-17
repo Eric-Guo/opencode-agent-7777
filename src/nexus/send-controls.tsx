@@ -10,6 +10,8 @@ import type { Approval } from "./chat"
 import modelConfig from "../providers/models/default-config.json"
 import { ProviderModelIcon } from "../providers/provider-icon"
 
+const EMPTY_MODEL_REFRESH_MS = 3000
+
 function ModeControls(p: { chat: ChatController }) {
   const c = p.chat,
     lang = useLanguage()
@@ -55,6 +57,22 @@ export function SendControls(p: { chat: ChatController; onSteer: () => void; con
       onCleanup(() => window.removeEventListener("focus", refresh))
     }),
   )
+  // A Nexus draft has no conversation stream. Check for late catalog publication while the picker is open.
+  createEffect(() => {
+    if (!open() || !s.connection || s.loadingChoices || choices()?.models.length !== 0) return
+    const read = new AbortController()
+    const schedule = () =>
+      window.setTimeout(async () => {
+        // Catalog recovery leaves the current runner and approval controls usable.
+        await c.refreshMissingModels(read.signal).catch(() => {})
+        if (!read.signal.aborted) timer = schedule()
+      }, EMPTY_MODEL_REFRESH_MS)
+    let timer = schedule()
+    onCleanup(() => {
+      read.abort()
+      window.clearTimeout(timer)
+    })
+  })
   const provider = () => (s.model.includes("/") ? s.model.split("/", 1)[0] : undefined)
   const actualModel = () => s.snapshot.turns.findLast((turn) => turn.responseModel)?.responseModel?.actual
   const presence = (value: string) => {
