@@ -69,6 +69,9 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
   The catalog offers up to five other unarchived root sessions in the directory. Submission uses the stored session ID.
 - `composer/attachments/preparation.ts` ties picker, paste and drop reads to the originating draft. Users can
   keep typing or cancel while Send waits. `runtime/persistence/drafts.ts` stores inline data and reads older drafts.
+- `session/composer/todos.ts` selects the latest completed `todowrite` in the visible history. `region.tsx` checks
+  the directory's `experimental.todo` setting for unfinished plans while the session works. `todo-pill.tsx`
+  shows progress and a read-only task list with the shared popover and menu scroll controls.
 
 See [Composer History and Follow-ups](../README.md#composer-history-and-follow-ups) for editing and delivery shortcuts.
 

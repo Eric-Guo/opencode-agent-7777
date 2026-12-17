@@ -40,6 +40,7 @@ export function createSessionComposerController(input: {
 
   return {
     region,
+    visibleMessages: input.visibleMessages,
     composer,
     queue,
     drop: {

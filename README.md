@@ -860,6 +860,18 @@ The editor owns caret reveal, popup sizing and focus restoration. The attachment
 nested scroll ownership. Only the timeline keeps
 `ScrollView` for its keyboard navigation and custom thumb. No main-app source or new shared exports are required.
 
+When the directory enables `experimental.todo`, a working session can show its current task and completed count
+above the composer. A **+N** badge counts other tasks in progress. Open the control to inspect the full list.
+The list follows the current task as the agent updates its plan. It is read-only. Finished and cancelled tasks
+are crossed out, and only completed tasks increase the count. The control disappears when the plan has no
+remaining work, the session goes idle or a blocking request needs the space.
+
+`session/composer/todos.ts` reads the latest completed `todowrite` from the visible nine-dialog window after undo.
+A new completed write replaces the whole plan, including an empty list. `region.tsx` checks the directory setting
+through the public client only when there is unfinished work. The last configuration document with an
+`experimental` block determines the setting. A missing or unavailable setting keeps the control hidden.
+`todo-pill.tsx` uses the shared popover and scrolling controls alongside the existing queue.
+
 Queued-prompt undo, editing and reordering follow the main app's `session/composer/{queue,queue-machine,queue-panel,queue-panel-machine,controller}` boundaries.
 The local queue panel machine translates pointer and keyboard drops from stable display keys to captured inbox IDs.
 The panel handles drag sensors, focus, scrolling and announcements.
