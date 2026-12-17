@@ -88,6 +88,45 @@ test("a confirmed missing session opens a local draft in its saved directory", a
   expect(errors).toEqual([])
 })
 
+test("an empty draft catalog recovers when the model plugin loads", async ({ page }) => {
+  const { sessions, writes, errors } = await setupSession(page)
+  const location = sessions[0].location
+  const editor = page.getByRole("textbox", { name: "Message", exact: true })
+  await editor.fill("Keep these notes")
+  await page.route("**/api/session/ses_0", (route) =>
+    route.fulfill({ status: 404, json: { _tag: "SessionNotFoundError", sessionID: "ses_0" } }),
+  )
+  let available = false
+  await page.route(/\/api\/(model|provider)\?/, (route) => {
+    const provider = { id: "fixture", name: "Fixture", activation: "auto", package: "fixture" }
+    const model = {
+      id: "meeting",
+      modelID: "meeting",
+      name: "Meeting model",
+      providerID: provider.id,
+      capabilities: { input: ["text"], output: ["text"], tools: true },
+      cost: [],
+      variants: [],
+      limit: { context: 1000, output: 100 },
+      enabled: true,
+      status: "active",
+      time: { released: 0 },
+    }
+    const entry = new URL(route.request().url()).pathname === "/api/model" ? model : provider
+    return route.fulfill({ json: { location, data: available ? [entry] : [] } })
+  })
+  await page.route("**/api/event", (route) => {
+    available = true
+    const update = { type: "model.updated", location, data: {} }
+    return route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(update)}\n\n` })
+  })
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Model", exact: true })).toHaveText("Meeting model")
+  await expect(editor).toHaveText("Keep these notes")
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test("suggestions preserve pasted notes and attachments without submitting or duplicating the prompt", async ({ page }) => {
   const { writes, errors } = await setupSession(page)
   const editor = page.getByRole("textbox", { name: "Message", exact: true })

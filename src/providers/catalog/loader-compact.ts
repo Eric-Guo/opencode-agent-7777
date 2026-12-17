@@ -158,6 +158,14 @@ function refreshConnectionCatalog(runtime: Activation, directory: string, applic
   return read.result
 }
 
+export function refreshMissingModels(event: OpenCodeEvent) {
+  if (state.models.length || state.modelStatus !== "ready") return
+  const owner = activation()
+  const directory = currentDirectory()
+  if (!owner || !directory || !refreshesConnectionCatalog(event, directory)) return
+  void refreshConnectionCatalog(owner, directory, () => !owner.signal.aborted && activation() === owner)
+}
+
 function refreshesConnectionCatalog(event: OpenCodeEvent, directory: string) {
   if ("location" in event && event.location?.directory && !sameDirectory(event.location.directory, directory))
     return false

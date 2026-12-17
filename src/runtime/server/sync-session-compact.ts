@@ -4,6 +4,7 @@ import {
   retrySessionActivation,
   initializeSessionSync as bootstrapSessionSync,
 } from "./global-sync/bootstrap-session"
+import { refreshMissingModels } from "@/providers/catalog/loader-compact"
 import { sessionRemoved } from "@/home/sessions/switcher-compact"
 import { applySessionEvent } from "./global-sync/event-reducer-session"
 import { handlePermissionEvent, refreshPermissions } from "@/session/requests/permission-sync-compact"
@@ -71,22 +72,28 @@ export function restartSessionEventStream() {
   abort(streamAbort)
   streamAbort = undefined
   const runtime = currentRuntime()
+  // A cold draft can receive an empty catalog before provider plugins register.
+  const draft = !runtime && !state.models.length ? currentDraft() : undefined
+  const owner = runtime ?? draft
   const server = state.server
-  const directory = state.session ? sessionDirectory(state.session) : undefined
-  if (!server || !directory || !runtime?.alive()) return
+  const directory = state.session ? sessionDirectory(state.session) : draft?.directory
+  if (!server || !directory || !owner || owner.signal.aborted) return
   const client = createDirectorySdk(server, directory).client
   streamAbort = new AbortController()
   startSessionConnection({
     client,
-    signal: AbortSignal.any([runtime.signal, streamAbort.signal]),
+    signal: AbortSignal.any([owner.signal, streamAbort.signal]),
     connected: (value) => setState("eventsConnected", value),
     retry: restartSessionEventStream,
     greeting() {
+      if (!runtime) return
       runtime.shells()?.refresh()
       scheduleMessageRefresh(0)
       refreshPendingRequests()
     },
     event(event) {
+      refreshMissingModels(event)
+      if (!runtime) return
       if (event.type !== "server.connected") handleEvent(event)
       listeners.forEach((handler) => handler(event))
     },
