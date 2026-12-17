@@ -49,6 +49,7 @@ export async function setupSession(
   page.on("pageerror", (error) => errors.push(error.message))
   await page.addInitScript(
     ({ basePath, key }) => {
+      if (window !== window.top) return
       Object.assign(window, { api: { awaitInitialization: async () => ({ url: window.location.origin + basePath }) } })
       localStorage.setItem(key, "ses_0")
     },

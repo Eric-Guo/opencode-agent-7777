@@ -316,6 +316,8 @@ export const dict = {
   "settings.general.row.shellToolPartsExpanded.title": "展开 Shell 工具调用",
   "settings.general.row.editToolPartsExpanded.title": "展开编辑工具调用",
 
+  "meeting.preview": "预览纪要",
+  "meeting.download": "下载 HTML",
   "meeting.generate": "生成会议纪要",
   "meeting.generate.prompt":
     "请根据本次会话中最新的转写稿生成 HTML 会议纪要。区分已确认的决议和待办、建议及待确认问题，负责人和期限以原文为准。",

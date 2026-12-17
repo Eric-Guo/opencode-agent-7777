@@ -939,6 +939,9 @@ replacement dialog. These modules use `@opencode/client` and package-local code;
 After a successful transcription, `session/composer/meeting-actions.tsx` offers **Generate minutes**
 in the current session. Meeting shortcuts use the normal composer submission path. When there is
 an unsent draft they append an editable instruction instead of submitting the draft.
+**Preview minutes** opens the latest completed HTML attachment in a sandboxed dialog. The
+preview allows the template styles and blocks scripts and external resources. **Download HTML**
+saves the attached document without the preview wrapper.
 
 The meeting-only recorder stays in `src/session/header/recorder-control.tsx`. Stop saves
 `record_<timestamp>.mp3` in the selected workspace before calling transcription. In a new draft,
