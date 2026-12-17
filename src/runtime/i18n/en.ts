@@ -322,13 +322,13 @@ export const dict = {
 
   "meeting.verify": "Verify decisions",
   "meeting.verify.prompt":
-    "Check the latest minutes against the transcript or notes in this session. Cite brief evidence for each adopted decision and each task someone agreed to or assigned. Move unsupported items to proposals or open questions. Keep only documented owners and deadlines. Save a separate revision in HTML and keep the original.",
+    "Check the latest minutes against the transcript or notes. For each decision and action, quote the words approving it or committing to or assigning that specific work. Move problem reports, unfinished promises and proposed contacts to open questions. Keep only documented owners and deadlines. Save a separate revision in HTML and keep the original.",
   "meeting.actions": "Extract action items",
   "meeting.actions.prompt":
     "List only confirmed action items in chat. For each, quote the transcript or notes showing the specific commitment or assignment. Include the owner and due date, marking missing details as unspecified. Exclude proposals, problem reports and unfinished promises. If none qualify, say so.",
   "meeting.packages": "Draft PLM work packages",
   "meeting.packages.prompt":
-    "Check the latest minutes against any available transcript or notes. Draft PLM work packages in chat only for explicit commitments or assignments. Exclude issues and proposals that were only discussed. If none qualify, say so. Include a title, scope, owner and deadline, flagging missing details for review. Do not create or update any PLM records.",
+    "Check the transcript or notes and draft PLM work packages in chat only for explicit commitments or assignments. Include a title, scope, owner, deadline and supporting quote. Mark missing details for review. Do not assign or invent work for proposed contacts. If nothing qualifies, say so. Do not create or update any PLM records.",
   "meeting.more": "More meeting actions",
   "meeting.layout": "Change layout",
   "meeting.layout.A": "A · Topic cards",
