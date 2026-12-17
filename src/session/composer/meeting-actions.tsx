@@ -3,7 +3,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
 import { getFilename } from "@opencode/util/path"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { prompt } from "@/composer/persistence-singleton"
 import { useLanguage } from "@/runtime/i18n/language"
 import { decode64, inlineBase64 } from "@/runtime/persistence/base64"
@@ -54,6 +54,12 @@ const followUps = ["verify", "actions", "packages"] as const
 export function MeetingActions(props: { model: SessionComposerController }) {
   const language = useLanguage()
   const composer = props.model.composer
+  const [compact, setCompact] = createSignal(false)
+  const observeWidth = (row: HTMLDivElement) => {
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 720))
+    observer.observe(row)
+    onCleanup(() => observer.disconnect())
+  }
   const ready = () =>
     currentRuntime()?.alive() &&
     !state.session?.parentID &&
@@ -73,10 +79,12 @@ export function MeetingActions(props: { model: SessionComposerController }) {
     if (!review && composer.canSubmit()) composer.submit()
   }
 
+  const followUp = (action: (typeof followUps)[number]) => request(language.t(`meeting.${action}.prompt`))
+
   return (
     <Show when={meeting()}>
       {(result) => (
-        <div class="mx-auto mb-2 flex max-w-[1120px] flex-wrap items-center gap-2">
+        <div ref={observeWidth} class="mx-auto mb-2 flex max-w-[1120px] flex-wrap items-center gap-1">
           <Show
             when={result().minutes}
             keyed
@@ -94,32 +102,57 @@ export function MeetingActions(props: { model: SessionComposerController }) {
             {(file) => (
               <>
                 <MinutesPreview {...file} />
-                <For each={followUps}>
-                  {(action) => (
-                    <Button
-                      size="small"
-                      variant="ghost"
-                      disabled={composer.preparingAttachments()}
-                      onClick={() => request(language.t(`meeting.${action}.prompt`))}
-                    >
-                      {language.t(`meeting.${action}`)}
-                    </Button>
-                  )}
-                </For>
+                <Show when={!compact()}>
+                  <For each={followUps}>
+                    {(action) => (
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        disabled={composer.preparingAttachments()}
+                        onClick={() => followUp(action)}
+                      >
+                        {language.t(`meeting.${action}`)}
+                      </Button>
+                    )}
+                  </For>
+                </Show>
                 <Menu placement="top-start" gutter={4}>
                   <Menu.Trigger as={Button} size="small" variant="ghost" disabled={composer.preparingAttachments()}>
-                    {language.t("meeting.layout")}
-                    <Icon name="chevron-down" size="small" />
+                    <Show
+                      when={compact()}
+                      fallback={
+                        <>
+                          {language.t("meeting.layout")}
+                          <Icon name="chevron-down" size="small" />
+                        </>
+                      }
+                    >
+                      <Icon name="outline-dots" size="small" />
+                      <span class="sr-only">{language.t("meeting.more")}</span>
+                    </Show>
                   </Menu.Trigger>
                   <Menu.Portal>
                     <Menu.Content data-owns-escape>
-                      <For each={layouts}>
-                        {(layout) => (
-                          <Menu.Item onSelect={() => request(language.t("meeting.layout.prompt", { layout }))}>
-                            {language.t(`meeting.layout.${layout}`)}
-                          </Menu.Item>
-                        )}
-                      </For>
+                      <Show when={compact()}>
+                        <For each={followUps}>
+                          {(action) => (
+                            <Menu.Item onSelect={() => followUp(action)}>{language.t(`meeting.${action}`)}</Menu.Item>
+                          )}
+                        </For>
+                        <Menu.Separator />
+                      </Show>
+                      <Menu.Group>
+                        <Show when={compact()}>
+                          <Menu.GroupLabel>{language.t("meeting.layout")}</Menu.GroupLabel>
+                        </Show>
+                        <For each={layouts}>
+                          {(layout) => (
+                            <Menu.Item onSelect={() => request(language.t("meeting.layout.prompt", { layout }))}>
+                              {language.t(`meeting.layout.${layout}`)}
+                            </Menu.Item>
+                          )}
+                        </For>
+                      </Menu.Group>
                     </Menu.Content>
                   </Menu.Portal>
                 </Menu>
