@@ -320,6 +320,8 @@ export const dict = {
   "settings.general.row.shellToolPartsExpanded.title": "Expand shell tool parts",
   "settings.general.row.editToolPartsExpanded.title": "Expand edit tool parts",
 
+  "meeting.verify": "Verify decisions",
+  "meeting.verify.prompt": "Check the latest minutes against the transcript or notes already in this session. Separate decisions and commitments from proposals and unresolved issues. Remove unsupported assignments and deadlines. Save a separate revision in HTML and keep the original.",
   "meeting.preview": "Preview minutes",
   "meeting.download": "Download HTML",
   "meeting.generate": "Generate minutes",
