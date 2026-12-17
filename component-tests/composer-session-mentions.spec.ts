@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import agentDefaults from "../src/new-session/agent-default-config.json" with { type: "json" }
 import { mockEvents } from "./session.fixture"
 
 const current = "018f1234-5678-7000-8000-000000000001"
@@ -113,6 +114,28 @@ test("direct UUID lookup rejects archived rows and opens a peer from a new draft
   await expect(editor).toBeFocused()
   await expect(editor).toHaveText("Review @Launch plan")
   await expect(page).not.toHaveURL(/conversations\//)
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("welcome suggestions append to the draft once and keep its session mention", async ({ page }) => {
+  const { editor, pill, writes, errors } = await setup(page, true)
+  await editor.fill("Review @session:" + older)
+  await page.getByRole("option", { name: /Launch plan/ }).click()
+  await expect(pill).toHaveAttribute("title", older)
+
+  const question = agentDefaults.suggestedQuestions[0]
+  const suggestion = page.getByRole("button", { name: question, exact: true })
+  await suggestion.click()
+  await expect(editor).toBeFocused()
+  await suggestion.click()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText("Review @Launch plan " + question)
+  await expect(pill).toHaveAttribute("title", older)
+
+  await page.reload()
+  await expect(editor).toHaveText("Review @Launch plan " + question)
+  await expect(pill).toHaveAttribute("title", older)
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })

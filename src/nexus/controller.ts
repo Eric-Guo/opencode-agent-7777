@@ -421,6 +421,15 @@ export function createChatController(
     return loading
   }
 
+  async function refreshMissingModels(signal: AbortSignal) {
+    const scope = s.connection?.scope
+    const read = choicesRead
+    if (!scope || s.loadingChoices || s.choices?.models.length !== 0) return
+    const choices = await api<Choices>("/choices", scope, undefined, signal)
+    if (signal.aborted || choicesRead !== read || s.connection?.scope !== scope) return
+    if (Array.isArray(choices.models) && choices.models.length) set("choices", "models", choices.models)
+  }
+
   let savedHistory: ComposerHistory | undefined
   const history: ComposerHistory = {
     entries: (mode) => (writable() ? savedHistory?.entries(mode) ?? [] : []),
@@ -809,6 +818,7 @@ export function createChatController(
     send,
     configure,
     refreshChoices: () => s.connection && loadChoices(s.connection, true),
+    refreshMissingModels,
     async schedulePreferences(id: string) {
       const current = id === s.id
       const draft = current ? s : savedDraft(id)

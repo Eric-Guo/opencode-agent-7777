@@ -283,7 +283,11 @@ export default function SessionPage() {
                 when={doc().messages.length}
                 fallback={
                   <div class="grid place-items-center">
-                    <AgentWelcome agent={agent()} disabled={!chat.writable()} onPrompt={chat.edit} />
+                    <AgentWelcome
+                      agent={agent()}
+                      disabled={!chat.writable() || (s.sending && !s.submitting) || !!queue.edit()}
+                      onPrompt={editor.appendSuggestion}
+                    />
                   </div>
                 }
               >

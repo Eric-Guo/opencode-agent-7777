@@ -25,7 +25,7 @@ import {
   type ComposerInteractionEvent,
   type ComposerInteractionState,
 } from "../suggestions/machine"
-import { clonePrompt, isAttachment, promptLength, promptText } from "../prompt-parts"
+import { clonePrompt, insertPromptText, isAttachment, promptLength, promptText } from "../prompt-parts"
 import type { ComposerQueue } from "../adapter"
 import { createMentionSearch } from "./mention-search"
 import type { SessionCandidate } from "../session-match"
@@ -618,6 +618,16 @@ export function createComposerEditor(input: {
       input.onEditor?.(element)
     },
     restoreFocus,
+    appendSuggestion(text: string) {
+      const prompt = draft.state.prompt
+      const current = promptText(prompt)
+      if (current !== text && !current.endsWith("\n\n" + text)) {
+        const addition = current ? "\n\n" + text : text
+        draft.setPrompt(insertPromptText(prompt, current.length, addition), current.length + addition.length)
+      }
+      dispatch({ type: "popover.close" })
+      restoreFocus()
+    },
     onInput(value: string, prompt?: ComposerPersistedState["prompt"], cursor?: number) {
       cancelFocus()
       if (prompt) draft.setPrompt(prompt, cursor)
