@@ -326,7 +326,7 @@ export const dict = {
   "meeting.layout.B": "B · 标准商务式",
   "meeting.layout.C": "C · 行动看板式",
   "meeting.layout.D": "D · 决策闭环式",
-  "meeting.layout.prompt": "请用 plm-transcription-summary 的模板 {{layout}} 重新排版最新会议纪要，保持决议、待办和待确认事项不变。另存为新的 HTML 文件，保留原版。",
+  "meeting.layout.prompt": "请用 plm-transcription-summary 的模板 {{layout}} 重新排版提炼最新会议纪要，字数控制在500~700字。另存为新的 HTML 文件，保留原版。",
   "meeting.preview": "预览纪要",
   "meeting.download": "下载 HTML",
   "meeting.generate": "生成会议纪要",

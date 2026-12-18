@@ -330,7 +330,7 @@ export const dict = {
   "meeting.layout.B": "B · Formal minutes",
   "meeting.layout.C": "C · Action board",
   "meeting.layout.D": "D · Decision follow-up",
-  "meeting.layout.prompt": "Reformat the latest meeting minutes using template {{layout}} from plm-transcription-summary. Keep the decisions, actions and uncertainties unchanged. Save a new HTML file and retain the original.",
+  "meeting.layout.prompt": "Condense the latest meeting minutes to 500–700 characters and reformat them using template {{layout}} from plm-transcription-summary. Save a new HTML file and retain the original.",
   "meeting.preview": "Preview minutes",
   "meeting.download": "Download HTML",
   "meeting.generate": "Generate minutes",
