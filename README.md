@@ -297,6 +297,7 @@ The platform bridge listens for the port before importing the client. File picke
 `shell/routes/session-ui-provider.tsx` follows the main app's session UI provider boundary and supplies the shared
 Markdown renderer's local-file callback. In the desktop host, file links open through `FilesOpenPath` in the system's
 default application (for example, Excel for `.xlsx`); relative paths resolve against the current session directory.
+For generated links such as `sandbox:/C:/workspace/report.xlsx`, the provider passes the absolute Windows path to the host.
 The compact provider reports native opening errors through a toast and leaves browser-only file links inert.
 Timeline Markdown displays workspace images in both the browser and desktop host. Relative paths resolve from
 the active session directory. Absolute paths under that directory work too. The local `runtime/server/image.ts`

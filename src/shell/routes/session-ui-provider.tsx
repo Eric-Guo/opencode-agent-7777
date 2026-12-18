@@ -170,7 +170,8 @@ export function SessionUIProvider(
   })
   const openLocalFile = async (path: string) => {
     try {
-      const target = resolveFilePath(directory(), parsePathLineSuffix(path).path)
+      const local = parsePathLineSuffix(path).path.replace(/^sandbox:\/(?=[a-z]:\/)/i, "")
+      const target = resolveFilePath(directory(), local)
       const error = await window.api?.openPath?.(target)
       if (error) throw new Error(error)
     } catch (error) {

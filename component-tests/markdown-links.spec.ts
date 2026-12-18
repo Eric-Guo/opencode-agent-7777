@@ -15,6 +15,7 @@ test("opens Markdown file links with the desktop default application and reports
 
   const links = [
     ["上海天华撤销生产部门明细.xlsx", "C:/workspace/上海天华撤销生产部门明细.xlsx"],
+    ["下载报表.xlsx", "C:/workspace/report.xlsx"],
     ["Encoded workbook", "C:/workspace/报表 #1%.xlsx"],
     ["Relative workbook", "C:/workspace/reports/summary.xlsx"],
     ["Absolute workbook", "/workspace/summary.xlsx"],

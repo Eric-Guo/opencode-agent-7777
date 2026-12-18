@@ -9,6 +9,7 @@ import { SessionUIProvider } from "../src/shell/routes/session-ui-provider"
 
 const text = [
   String.raw`📄 **[上海天华撤销生产部门明细.xlsx](C:\workspace\上海天华撤销生产部门明细.xlsx)**`,
+  String.raw`[下载报表.xlsx](sandbox:/C:\workspace\report.xlsx)`,
   "[Encoded workbook](file:///C:/workspace/%E6%8A%A5%E8%A1%A8%20%231%25.xlsx)",
   "[Relative workbook](./reports/summary.xlsx)",
   "[Absolute workbook](/workspace/summary.xlsx)",
