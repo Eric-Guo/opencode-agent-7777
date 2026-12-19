@@ -124,7 +124,10 @@ Use **Refresh models** if publication is delayed. Choosing a model returns to th
 new-chat draft with its text and runner selection preserved. Escape and Back also return focus to the composer
 when the Providers panel was opened from Run settings.
 Run settings and the Providers panel share `src/providers/provider-icon.tsx`, which maps Nexus catalog IDs
-to the public UI artwork and displays the custom-provider icon for unrecognized IDs.
+to the public UI artwork, including `OpenCodeLogo`, and displays the custom-provider icon for unrecognized IDs.
+Providers uses the shared model search matcher for provider IDs and names. Run settings keeps the native model
+selector. The context viewer serializes Nexus turn records by public ID because the shared raw message helper
+expects OpenCode session messages.
 Run settings uses the Nexus member SDK's available model references. While open, it refreshes an empty
 model list so newly available models appear without closing the picker. `src/providers/catalog/providers.ts`
 indexes the provider and model recorded on each turn for the shared timeline. Chats and read-only transcripts
