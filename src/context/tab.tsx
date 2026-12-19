@@ -1,12 +1,12 @@
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
 import { File } from "@opencode/session-ui/file"
 import { Markdown } from "@opencode/session-ui/markdown"
+import { rawMessageFile } from "@opencode/session-ui/raw-message-file"
 import { Accordion } from "@opencode/ui/accordion"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { StickyAccordionHeader } from "@opencode/ui/sticky-accordion-header"
-import { checksum } from "@opencode/util/encode"
 import { createMemo, createUniqueId, For, Show } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
 import type { SessionRuntime } from "@/runtime/server/runtime"
@@ -250,9 +250,6 @@ function RawMessage(props: { message: SessionMessageInfo; format: Format }) {
 }
 
 function RawMessageContent(props: { message: SessionMessageInfo }) {
-  const file = createMemo(() => {
-    const contents = JSON.stringify(props.message, null, 2)
-    return { name: `${props.message.type}-${props.message.id}.json`, contents, cacheKey: checksum(contents) }
-  })
+  const file = createMemo(() => rawMessageFile(props.message))
   return <File mode="text" file={file()} overflow="wrap" class="min-w-0 select-text" />
 }
