@@ -90,8 +90,8 @@ in the listbox to screen readers. Plain Up and Down retain their recall behavior
 Session and draft-scope changes retire recall, including same-session replacements without attachment configuration. Commands, history, model dismissal and attachments
 share one cancellable focus frame with editor/session/scope checks; typing and disposal retire pending callbacks.
 Existing shortcuts, attachment restoration, shell gates and persisted formats are preserved.
-The model picker reads the integration catalog only when open with an OpenAI model selected. A Solid resource
-tracks refreshes and discards superseded results.
+Run settings lists Nexus member model references. `management/providers.tsx` uses `@opencode/ui/model-search`
+for provider names and IDs. Authorization and cost-limit links use the shared `ExternalLink` component.
 The language adapter reuses the public UI template formatter and parameter type for ordinary, plural and synchronous
 translations. `runtime/i18n/language.tsx` also owns `UiI18nBridge`, following the main app's language boundary;
 `app.tsx` only composes providers. Compact locale detection, storage and eager English/Chinese dictionaries stay local.

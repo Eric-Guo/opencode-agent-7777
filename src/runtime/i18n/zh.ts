@@ -1,17 +1,14 @@
 import type { dict as en } from "./en"
 
-// Use the English fallback until the new translations are reviewed.
-type PendingTranslation =
-  | "session.quote.edit"
-  | "session.quote.optionalCommentPlaceholder"
-  | "command.session.compact"
-  | "command.session.compact.description"
-  | `session.compact.${string}`
-
-type Keys = Exclude<keyof typeof en, PendingTranslation>
-
 export const dict = {
   "session.quote.add": "引用到后续消息",
+  "session.quote.edit": "编辑引用评论",
+  "session.quote.optionalCommentPlaceholder": "添加可选评论…",
+  "command.session.compact": "压缩会话",
+  "command.session.compact.description": "总结会话以减小上下文大小",
+  "session.compact.unavailable": "会话必须已就绪且已有发送完成的提示，才能压缩。",
+  "session.compact.pending": "已有压缩操作正在进行。",
+  "session.compact.failed": "无法压缩会话",
   "error.operationTimeout": "操作超时，请重试。",
   "session.fileComment.edit": "编辑文件评论",
   "session.fork.replace": "替换草稿并创建分支会话",
@@ -531,4 +528,4 @@ export const dict = {
   "browser.disconnected": "桌面浏览器已断开连接。",
   "browser.restart": "请重启托管的 OpenCode 服务以应用浏览器设置。",
   "browser.retry": "重新连接浏览器",
-} satisfies Record<Keys, string>
+} satisfies Record<keyof typeof en, string>

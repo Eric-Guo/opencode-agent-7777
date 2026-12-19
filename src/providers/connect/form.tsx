@@ -1,6 +1,7 @@
 import { Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
+import { ExternalLink } from "@opencode/ui/external-link"
 import type { ModelProvider, PlatformAuthorizationSession } from "@cybros/agent"
 import type { ManagementClient } from "../../management/client"
 import { FieldRow } from "../../management/fields"
@@ -69,10 +70,7 @@ export function ProviderConnectionForm(props: {
               <Show when={session().verification_uri}>
                 {(url) => (
                   <>
-                    <a target="_blank" rel="noreferrer" href={url()}>
-                      Authorize provider
-                    </a>{" "}
-                    <strong>{session().user_code}</strong>
+                    <ExternalLink href={url()}>Authorize provider</ExternalLink> <strong>{session().user_code}</strong>
                   </>
                 )}
               </Show>

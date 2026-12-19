@@ -4,6 +4,7 @@ import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Icon } from "@opencode/ui/icon"
+import { matchesModelSearch } from "@opencode/ui/model-search"
 import { Schema } from "effect"
 import type { ModelProvider, PlatformModelProviderConfiguration, PlatformDiscoveredModel } from "@cybros/agent"
 import type { NexusPlatformOperation } from "@opencode/protocol/nexus-platform"
@@ -44,10 +45,9 @@ export function Providers(props: { client: ManagementClient; onModelSelected: ()
     output: "",
   })
 
-  const providers = createMemo(() => {
-    const query = s.search.trim().toLowerCase()
-    return s.rows?.filter((row) => [row.id, row.display_name].some((name) => name?.toLowerCase().includes(query))) ?? []
-  })
+  const providers = createMemo(() =>
+    s.rows?.filter((row) => matchesModelSearch(s.search, [row.id, row.display_name ?? ""])) ?? [],
+  )
   const editing = () => s.adding || !!s.configuration
   const models = createMemo(() => c.chat.s.choices?.models.filter((ref) => ref.startsWith(s.selected + "/")) ?? [])
   const canSelect = () => !target.aborted && c.chat.writable() && !c.chat.s.sending && !c.chat.s.prepared
