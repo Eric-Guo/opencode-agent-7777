@@ -1,7 +1,7 @@
+import { OpenCodeLogo } from "@opencode/ui/opencode-logo"
 import { hasProviderIcon, ProviderIcon } from "@opencode/ui/provider-icon"
 import { Match, Switch } from "solid-js"
 import customManagedProvider from "./custom-managed-provider.svg"
-import { OpenCodeLogo } from "./opencode-logo"
 
 export function ProviderModelIcon(props: { provider: { id: string; canonical?: string }; class?: string }) {
   const icon = () =>

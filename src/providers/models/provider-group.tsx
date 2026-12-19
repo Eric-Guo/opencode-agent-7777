@@ -1,10 +1,10 @@
+import { OpenCodeLogo } from "@opencode/ui/opencode-logo"
 import { Badge } from "@opencode/ui/badge"
 import { Collapsible } from "@opencode/ui/collapsible"
 import { Icon } from "@opencode/ui/icon"
 import { createMemo, For, Show, type JSX } from "solid-js"
 import "@/settings/settings.css"
 import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/console"
-import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { ProviderModelIcon } from "@/providers/provider-icon"
 import { useLanguage } from "@/runtime/i18n/language"
 

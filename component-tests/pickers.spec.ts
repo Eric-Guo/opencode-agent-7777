@@ -177,6 +177,9 @@ test("model manager restores nested disclosures after search and switches the wh
   const search = dialog.getByLabel("Search models", { exact: true })
 
   await expect(alpha).toBeAttached()
+  const logo = workspace.locator('svg[data-component="opencode-logo"]')
+  await expect(logo).toHaveAttribute("aria-hidden", "true")
+  await expect(logo).toHaveAttribute("viewBox", "0 0 16 16")
   await expect(nested).toHaveAttribute("aria-controls", /.+/)
   const contentID = await nested.getAttribute("aria-controls")
   await expect(dialog.locator(`[id="${contentID}"]`).getByRole("switch", { name: "Alpha" })).toBeAttached()
