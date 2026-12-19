@@ -523,7 +523,8 @@ The latest loaded system message has its own collapsible section and includes lo
 
 `context/tab.tsx` keeps inspection in the lazy dialog and uses `context/format.ts` for localized numbers and dates.
 The public `Markdown`, `File`, `Accordion` and `StickyAccordionHeader` components render the records. Only expanded
-records serialize JSON and mount file viewers. Inspection updates from the existing runtime without extra API reads.
+records call `@opencode/session-ui/raw-message-file` for the JSON, filename and cache key and mount file viewers.
+Inspection updates from the existing runtime without extra API reads.
 Choose **Export session** beside the loaded-history description, or use `/export`, for the complete saved transcript.
 Closing or changing activation discards the inspector's view state.
 Summary and docked plugin panels remain outside this compact view.
@@ -728,6 +729,10 @@ fallback. An explicit **Default** belongs to its model. If the catalog drops tha
 supplies its own variant. Visibility filters picker results and recent-model cycling while allowing a hidden model
 to remain active. The editor and submission both use `composer/selection.ts` for variant resolution and cycling.
 Scoped choices and pending acknowledgements outlive individual composers.
+
+The picker uses `@opencode/ui/model-search` for matching. The provider mark and external links use
+`@opencode/ui/opencode-logo` and `@opencode/ui/external-link`. The manager keeps its dialog styles in
+`providers/models/manage.css` and shares the base settings styles.
 
 The model manager follows `providers/models/manage.tsx`, `providers/models/provider-group.tsx`,
 `providers/catalog/console.ts`, and `settings/{list,row}.tsx`. Console integrations nest under an OpenCode Console

@@ -135,7 +135,9 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
 - `providers/models/configured.ts` resolves saved, source and server defaults. `selection-machine.ts` chooses
   the model and variant together for the current scope. Visibility controls picker results and cycling.
 - `providers/models/select-dialog.tsx` uses shared search and popover controls. When enabled, `manage.tsx` groups
-  providers and opens `providers/connect/` for sign-in. `settings/providers/` targets saved accounts by credential ID.
+  providers and opens `providers/connect/` for sign-in. `manage.css` owns manager styles. The picker uses
+  `@opencode/ui/model-search` for matching. Provider artwork and external links use the public UI components
+  `OpenCodeLogo` and `ExternalLink`. `settings/providers/` targets saved accounts by credential ID.
 - `settings/timeline-detail.tsx` uses the shared timeline presets and category controls built with public UI
   components. `settings/model.tsx` keeps the optional detail configuration separate from the original Thinking
   and tool expansion preferences. The header shortcuts update the active configuration. The same model persists
@@ -151,7 +153,8 @@ and [Subagent transcripts](../README.md#subagent-transcripts).
 - `context/model.ts` calculates token usage. `context/dialog-compact.tsx` shares that result and the formatted
   session cost with the header and inspector. `context/indicator.tsx` renders the plugin ring. `context/tab.tsx`
   counts the loaded records and uses `context/format.ts` for localized dates and numbers. Raw messages use
-  the shared sticky accordion header. Inspection and export stay scoped to the session that opened the dialog.
+  the shared sticky accordion header and `@opencode/session-ui/raw-message-file` for JSON, filenames and cache keys.
+  Inspection and export stay scoped to the session that opened the dialog.
 - `runtime/i18n/language.tsx` bridges the shared UI dictionaries and local English and Chinese translations.
   `runtime/platform/platform-bridge.ts` initializes desktop integration. `entry.tsx` mounts into the host element.
 - `tailwind-sources.css` excludes app, desktop and lab sources. The shared build applies the same exclusions to
