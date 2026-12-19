@@ -1,17 +1,10 @@
 import { dict as en } from "./en"
 
-// Keep the English fallback for new controls until their translations are reviewed.
-type PendingTranslation =
-  | `session.queue.edit${string}`
-  | "session.quote.edit"
-  | "session.quote.optionalCommentPlaceholder"
-  | "command.session.compact"
-  | "command.session.compact.description"
-  | `session.compact.${string}`
-
 export const dict = {
   "error.operationTimeout": "操作超时，请重试。",
   "session.quote.add": "引用到后续消息",
+  "session.quote.edit": "编辑引用评论",
+  "session.quote.optionalCommentPlaceholder": "添加可选评论…",
   "session.fileComment.edit": "编辑文件评论",
   "session.fork.replace": "替换草稿并创建分支会话",
   "session.fork.confirm": "创建分支会话将用所选消息替换未发送的草稿。",
@@ -21,6 +14,12 @@ export const dict = {
   "session.fork.pending": "此消息仍在发送中。",
   "command.session.fork": "从消息创建新会话",
   "command.session.fork.description": "从之前的消息创建新会话",
+  "command.session.compact": "压缩会话",
+  "command.session.compact.description": "总结会话以减小上下文大小",
+  "session.compact.unavailable": "会话必须已就绪且已有发送完成的提示，才能压缩。",
+  "session.compact.reverted": "请先重做所有已撤销的消息，再压缩此会话。",
+  "session.compact.pending": "已有压缩操作正在进行。",
+  "session.compact.failed": "无法压缩会话",
   "common.search.placeholder": "搜索",
   "dialog.fork.empty": "没有可用于创建新会话的消息",
   "dialog.fork.search.empty": "未找到消息",
@@ -34,11 +33,6 @@ export const dict = {
   "toast.session.export.timeout": "服务器未能及时准备好导出内容，请重试。",
   "review.title": "查看本轮变更",
   "review.description": "本会话最新一轮记录的文件变更。",
-  "review.mode.range": "会话历史",
-  "review.range.from": "起始提示",
-  "review.range.to": "结束提示",
-  "review.description.range": "从起始提示到结束提示之间的文件变更，包含首尾两个提示所在的完整轮次。",
-  "review.empty.range": "这些轮次没有记录文件变更。",
   "review.refresh": "刷新变更",
   "review.retry": "重试",
   "review.loading": "正在加载变更…",
@@ -47,6 +41,11 @@ export const dict = {
   "review.empty": "本轮没有记录文件变更。",
   "review.mode.label": "待查看的变更",
   "review.mode.turn": "最新一轮",
+  "review.mode.range": "会话历史",
+  "review.range.from": "起始提示",
+  "review.range.to": "结束提示",
+  "review.description.range": "从起始提示到结束提示之间的文件变更，包含首尾两个提示所在的完整轮次。",
+  "review.empty.range": "这些轮次没有记录文件变更。",
   "review.mode.working": "工作区",
   "review.mode.branch": "分支变更",
   "review.mode.committed": "已提交变更",
@@ -195,6 +194,10 @@ export const dict = {
   "session.queue.remove": "移除",
   "session.queue.undo": "撤销",
   "session.queue.undoUnavailable": "此待发送消息包含无法还原到输入框的上下文",
+  "session.queue.edit": "编辑待发送消息 {{prompt}}",
+  "session.queue.editUnavailable": "此待发送消息不可编辑",
+  "session.queue.editReverted": "编辑待发送消息前，请先处理已暂存的撤销操作",
+  "session.queue.editChanged": "保存编辑时，待发送队列发生了变化",
   "session.queue.reorder": "调整待发送消息“{{prompt}}”的顺序",
   "session.queue.reorderInstructions": "按空格键或回车键拿起或放下。按上、下方向键移动。按 Esc 键取消。",
   "session.queue.reorderPosition": "第 {{position}} 项，共 {{count}} 项",
@@ -435,4 +438,4 @@ export const dict = {
   "error.createSessionFailed": "创建 {{agent}} 会话失败",
   "error.permissionsLoadFailed": "加载权限失败：{{status}}",
   "error.permissionsReplyFailed": "响应权限失败：{{status}}",
-} satisfies Record<Exclude<keyof typeof en, PendingTranslation>, string>
+} satisfies Record<keyof typeof en, string>
