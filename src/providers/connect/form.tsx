@@ -1,10 +1,10 @@
 import type { FormField, FormValue } from "@opencode/client/promise"
+import { ExternalLink } from "@opencode/ui/external-link"
 import { Button } from "@opencode/ui/button"
 import { Checkbox } from "@opencode/ui/checkbox"
 import { TextInput } from "@opencode/ui/text-input"
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import type { FieldIssue, ProviderConnectionController } from "./types"
 
 export function httpLink(value: string) {

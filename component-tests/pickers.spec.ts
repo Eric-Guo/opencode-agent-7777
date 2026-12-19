@@ -302,6 +302,8 @@ test("model search stays usable while plan usage loads and skips Console OpenAI"
     },
   })
   await expect(usage).toHaveAttribute("href", "https://chatgpt.com/settings/usage")
+  await expect(usage).toHaveAttribute("target", "_blank")
+  await expect(usage).toHaveAttribute("rel", "noopener noreferrer")
   await expect(picker).toHaveCSS("width", "320px")
   await expect(search).toHaveValue("alpha")
   await page.getByRole("button", { name: "Clear", exact: true }).click()

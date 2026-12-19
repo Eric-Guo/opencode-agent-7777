@@ -2,13 +2,13 @@ import type { FormAnswer, FormField, FormStringField } from "@opencode/client/pr
 import type { FormWithLocation } from "@opencode/client/solid"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
 import { LinkedText } from "@opencode/session-ui/linked-text"
+import { ExternalLink } from "@opencode/ui/external-link"
 import { Button } from "@opencode/ui/button"
 import { Checkbox } from "@opencode/ui/checkbox"
 import { Select } from "@opencode/ui/select"
 import { TextInput } from "@opencode/ui/text-input"
 import { For, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import { createElicitationDock, type ElicitationDrafts } from "./elicitation-controller"
 
 const inputTypes = { email: "email", uri: "url", date: "date", "date-time": "text" } as const

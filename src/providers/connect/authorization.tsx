@@ -1,9 +1,9 @@
+import { ExternalLink } from "@opencode/ui/external-link"
 import { Button } from "@opencode/ui/button"
 import { RedirectPasteForm } from "@opencode/ui/redirect-paste"
 import { TextInput } from "@opencode/ui/text-input"
 import { createSignal, Show } from "solid-js"
 import { useLanguage, type TranslationKey } from "@/runtime/i18n/language"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import { httpLink } from "./form"
 import type { ProviderConnectionController } from "./types"
 
