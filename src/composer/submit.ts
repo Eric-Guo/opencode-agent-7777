@@ -20,7 +20,8 @@ import { createPromptModelSelection } from "./selection"
 
 // A submission keeps its captured target across navigation. The weak entry gates
 // duplicate sends for that activation; the driver owns only I/O resources.
-const submissions = new WeakMap<object, ReturnType<typeof createComposerSubmitState<object>>>()
+type Submission = { stop: AbortController | undefined }
+const submissions = new WeakMap<object, ReturnType<typeof createComposerSubmitState<Submission>>>()
 
 type SubmissionTarget = NonNullable<ReturnType<typeof captureSessionOwnership>>
 
@@ -88,10 +89,13 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     (!pendingChoice || sameChoice(pendingChoice, { model: saved.model, variant: saved.model.variant ?? null }))
   let admission: ReturnType<typeof createPromptAdmission> | undefined
 
-  let machine = transitionComposerSubmit(submissions.get(owner) ?? createComposerSubmitState<object>(), {
+  // An idle session has nothing to interrupt until this particular prompt is admitted.
+  const stop = optimisticBusy && !command ? new AbortController() : undefined
+  const snapshot = { prompt: submission.prompt, request, model, variant, delivery, command, owner, stop }
+  let machine = transitionComposerSubmit(submissions.get(owner) ?? createComposerSubmitState<Submission>(), {
     type: "submit",
     creating: !active,
-    snapshot: { prompt: submission.prompt, request, model, variant, delivery, command, owner },
+    snapshot,
   })
   const attempt = machine.attempt
   const dispatch = (type: "accepted" | "failed" | "disposed") => {
@@ -164,29 +168,32 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     machine = transitionComposerSubmit(machine, { type: "advance", attempt, phase: "configuring" })
     let admitted
     try {
-      await bounded((signal) =>
-        Promise.all([
-          ...(delivery === "steer"
-            ? [target.client.session.switchAgent({ sessionID, agent: target.localAgent }, { signal })]
-            : []),
-          ...(delivery === "steer" && outgoingModel
-            ? [
-                target.client.session.switchModel(
-                  {
-                    sessionID,
-                    model: {
-                      id: outgoingModel.modelID,
-                      providerID: outgoingModel.providerID,
-                      ...(outgoingModel.variant ? { variant: outgoingModel.variant } : {}),
+      await bounded(
+        (signal) =>
+          Promise.all([
+            ...(delivery === "steer"
+              ? [target.client.session.switchAgent({ sessionID, agent: target.localAgent }, { signal })]
+              : []),
+            ...(delivery === "steer" && outgoingModel
+              ? [
+                  target.client.session.switchModel(
+                    {
+                      sessionID,
+                      model: {
+                        id: outgoingModel.modelID,
+                        providerID: outgoingModel.providerID,
+                        ...(outgoingModel.variant ? { variant: outgoingModel.variant } : {}),
+                      },
                     },
-                  },
-                  { signal },
-                ),
-              ]
-            : []),
-          ...(previousRevert ? [target.client.session.revert.clear({ sessionID }, { signal })] : []),
-        ]),
+                    { signal },
+                  ),
+                ]
+              : []),
+            ...(previousRevert ? [target.client.session.revert.clear({ sessionID }, { signal })] : []),
+          ]),
+        { signal: stop?.signal },
       )
+      stop?.signal.throwIfAborted()
       machine = transitionComposerSubmit(machine, { type: "advance", attempt, phase: "sending" })
       if (command) {
         await bounded((signal) =>
@@ -198,6 +205,12 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     } catch (error) {
       // A snapshot or a delivery event can confirm admission even when HTTP fails.
       if (!observed()) throw error
+    }
+    // Aborting the transport cannot retract a write. Wait for admission, then
+    // withdraw only this inbox item and interrupt if delivery won the race.
+    if (stop?.signal.aborted && attemptPrompt) {
+      await interrupt(target, attemptPrompt.input.id)
+      return accepted()
     }
     // A replay receipt may describe a delivered message outside loaded history.
     // The scheduled inbox read establishes whether a replay is still pending.
@@ -238,7 +251,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
       if (previousRevert && !state.session?.revert) {
         active?.runtime.setSession({ ...active.runtime.view().session, revert: previousRevert })
       }
-      setState("error", readableError(error))
+      if (!stop?.signal.aborted || error !== stop.signal.reason) setState("error", readableError(error))
       if (optimisticBusy && active?.runtime.statusRevision() === optimisticRevision)
         active?.runtime.setStatus(idleStatus)
       active?.runtime.schedule(0)
@@ -252,7 +265,17 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
 export function abortPrompt() {
   const active = captureSessionOwnership()
   if (!active) return
-  void bounded((signal) => active.client.session.interrupt({ sessionID: active.sessionID, resume: true }, { signal }))
+  const pending = submissions.get(active.runtime)
+  if (pending?.status === "running" && pending.snapshot.stop) return abort(pending.snapshot.stop)
+  void interrupt(active)
+}
+
+function interrupt(active: SubmissionTarget, inboxID?: string) {
+  const sessionID = active.sessionID
+  return bounded(async (signal) => {
+    if (inboxID) await active.client.session.inbox.cancel({ sessionID, inboxID }, { signal })
+    return active.client.session.interrupt({ sessionID, resume: true }, { signal })
+  })
     .catch((error) => {
       if (active.current()) setState("error", readableError(error))
     })

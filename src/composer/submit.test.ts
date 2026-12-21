@@ -41,6 +41,7 @@ browserSuite(import.meta.path, () => {
   function client(input: {
     configure?: () => Promise<unknown>
     send: (value: unknown) => Promise<unknown>
+    cancel?: OpencodeClient["session"]["inbox"]["cancel"]
     command?: (value: SessionCommandInput) => Promise<unknown>
   }) {
     return {
@@ -50,6 +51,7 @@ browserSuite(import.meta.path, () => {
         switchModel: input.configure ?? (() => Promise.resolve()),
         revert: { clear: () => Promise.resolve() },
         prompt: input.send,
+        inbox: { cancel: input.cancel },
         command: input.command,
       },
     } as unknown as OpencodeClient
@@ -457,6 +459,88 @@ browserSuite(import.meta.path, () => {
       await Promise.resolve()
       expect(requests).toEqual([{ sessionID: "session", resume: true }])
       expect(prompt.capture()).toEqual(draft())
+    })
+
+    test.each(["", "next draft"])(
+      "Stop before admission prevents a later send and preserves the draft %s",
+      async (next) => {
+        const configured = Promise.withResolvers<void>()
+        const calls: string[] = []
+        const api = client({ configure: () => configured.promise, send: async () => calls.push("send") })
+        api.session.interrupt = async () => {
+          calls.push("interrupt")
+          return { interrupted: false }
+        }
+        setSessionClient(api)
+        const pending = submitPrompt()
+        if (next) prompt.set(next)
+        abortPrompt()
+        configured.resolve()
+        await pending
+
+        expect(calls).toEqual([])
+        expect(state.sessionMessages).toEqual([])
+        expect(state.sessionStatus).toEqual({ type: "idle" })
+        expect(state.submitting).toBe(false)
+        expect(state.error).toBe("")
+        expect(prompt.capture()).toEqual(next ? { prompt: next, attachments: [] } : draft())
+        await submitPrompt()
+        expect(calls).toEqual(["send"])
+      },
+    )
+
+    test("Stop during a write withdraws its admitted ID before interrupting possible delivery", async () => {
+      const sent = Promise.withResolvers<unknown>()
+      const receipt = Promise.withResolvers<void>()
+      const calls: unknown[] = []
+      const api = client({
+        send: (request) => {
+          sent.resolve(request)
+          return receipt.promise
+        },
+        cancel: async (input) => {
+          calls.push(input)
+        },
+      })
+      api.session.interrupt = async (input) => {
+        calls.push(input)
+        return { interrupted: true }
+      }
+      setSessionClient(api)
+      const pending = submitPrompt()
+      const id = state.sessionMessages[0].id
+      expect(await sent.promise).toMatchObject({ id })
+      abortPrompt()
+      abortPrompt()
+      expect(calls).toEqual([])
+      prompt.set("next draft")
+      receipt.resolve()
+      await pending
+
+      expect(calls).toEqual([
+        { sessionID: "session", inboxID: id },
+        { sessionID: "session", resume: true },
+      ])
+      expect(state.submitting).toBe(false)
+      expect(prompt.current()).toBe("next draft")
+    })
+
+    test("Stop still reaches active work while a follow-up is waiting for admission", async () => {
+      const sending = Promise.withResolvers<void>()
+      const calls: unknown[] = []
+      const api = client({ send: () => sending.promise })
+      api.session.interrupt = async (input) => {
+        calls.push(input)
+        return { interrupted: true }
+      }
+      setSessionClient(api)
+      setSessionStatus({ type: "busy" })
+      const pending = submitPrompt({ delivery: "queue" })
+      abortPrompt()
+      expect(calls).toEqual([{ sessionID: "session", resume: true }])
+      sending.resolve()
+      await pending
+      expect(calls).toHaveLength(1)
     })
 
     test("waits for configuration, echoes the request, and leaves a successful draft clear", async () => {

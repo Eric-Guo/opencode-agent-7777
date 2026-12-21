@@ -1157,8 +1157,11 @@ claims its owner before asynchronous work and captures prompt content, attachmen
 Creation, configuration and admission each have a 60-second deadline. A matching inbox admission event can
 confirm a send before HTTP completes; history records once, and late HTTP results cannot restore a newer draft.
 Existing-session sends retain their captured target across navigation; a departed draft cannot promote a late
-creation. Interrupt remains `resume: true` with a 60-second bound. Uncertain writes reconcile through reads,
-without automatic resubmission.
+creation. For a prompt starting from idle, Stop during configuration cancels the submission and restores
+the draft unless newer edits exist. During the write, Stop waits for admission and withdraws that inbox ID
+before interrupting possible execution. An already busy session keeps its immediate interrupt path.
+Interrupt uses `resume: true` with a 60-second bound. Uncertain writes reconcile through reads without
+automatic resubmission.
 
 If a send fails and restores your prompt, pressing **Send** again with the same content, model and delivery
 reuses the original message ID. This also works after reloading the restored draft. The local
