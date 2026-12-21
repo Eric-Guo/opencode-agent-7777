@@ -18,13 +18,15 @@ function Root() {
   )
 }
 
-const agentRoot = document.getElementById("oc-agent")
-const options = {
-  activateInElectronOnly: import.meta.env.VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY !== "false",
+export function mount() {
+  const agentRoot = document.getElementById("oc-agent")
+  if (!(agentRoot instanceof HTMLElement)) {
+    if (rune()) throw new Error("Missing Sigma application root")
+    return
+  }
+  const electronOnly = import.meta.env.VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY !== "false"
+  if (rune() || isAgent7777Enabled(navigator.userAgent, electronOnly)) render(() => <Root />, agentRoot)
 }
-if (
-  agentRoot instanceof HTMLElement &&
-  (rune() || isAgent7777Enabled(navigator.userAgent, options.activateInElectronOnly))
-) {
-  render(() => <Root />, agentRoot)
-}
+
+// The Rune entry owns mounting so it can check for disposal after loading this module.
+if (!rune()) mount()

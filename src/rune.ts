@@ -6,6 +6,8 @@ function port() {
   return (window as Window & { opencode?: { postMessage(value: string): void } }).opencode
 }
 
+let disposed = false
+
 async function start() {
   if (
     import.meta.env.MODE !== "rune" ||
@@ -49,6 +51,7 @@ async function start() {
   window.addEventListener(
     "pagehide",
     () => {
+      disposed = true
       window.removeEventListener("opencode:message", receive)
       host.close()
     },
@@ -62,12 +65,18 @@ async function start() {
     warning.textContent = "Draft could not be saved. Copy your changes before leaving."
     document.body.prepend(warning)
   })
-  attach(await ready)
+  const config = await ready
+  if (disposed) return
+  attach(config)
+  embed.postMessage(JSON.stringify({ kind: "attached" }))
+  const { mount } = await import("./entry")
+  if (disposed) return
+  mount()
   embed.postMessage(JSON.stringify({ kind: "started" }))
-  await import("./entry")
 }
 
 void start().catch(() => {
+  if (disposed) return
   port()?.postMessage(JSON.stringify({ kind: "failed" }))
   document.body.textContent = "SigmaAgents could not connect. Reopen this tab or continue in Electron."
 })

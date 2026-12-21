@@ -49,9 +49,81 @@ test("uploads serialize on byte acknowledgements, replies complete independently
   await expect(upload).rejects.toMatchObject({ name: "AbortError" })
 })
 
+test("Stop passes a held save while queued reads keep their wire order", async () => {
+  const first = Promise.withResolvers<void>()
+  const stop = Promise.withResolvers<void>()
+  const read = Promise.withResolvers<void>()
+  const frames: { id: number; offset: number; text: string; last: boolean }[] = []
+  const port = channel((value) => {
+    const frame = JSON.parse(value)
+    frames.push(frame)
+    if (frames.length === 1) return first.resolve()
+    if (frame.id === 2) return stop.resolve()
+    if (frame.id === 3) return read.resolve()
+    if (!frame.last) ack(frame.offset + new TextEncoder().encode(frame.text).length)
+  })
+  function ack(bytes: number) {
+    port.receive({ id: 1, ack: bytes, status: 0, text: "", event: false, last: false })
+  }
+  const body = "草🐾".repeat(50000)
+  const saved = port.request({ op: "save", body })
+  await first.promise
+  const queued = port.request({ op: "sessions" })
+  const interrupt = port.transport("/project")(origin + "/api/session/ses_a/interrupt?resume=true", { method: "POST" })
+  await stop.promise
+  expect(frames.map((f) => f.id)).toEqual([1, 2])
+  expect(JSON.parse(frames[1]!.text)).toMatchObject({ op: "stop", session: "ses_a" })
+  port.receive({ id: 2, status: 200, event: false, text: "{}", last: true })
+  expect((await interrupt).ok).toBe(true)
+
+  ack(new TextEncoder().encode(frames[0]!.text).length)
+  await read.promise
+  expect(frames.at(-1)?.id).toBe(3)
+  expect(frames.filter((f) => f.id === 2)).toHaveLength(1)
+  expect(
+    JSON.parse(
+      frames
+        .filter((f) => f.id === 1)
+        .map((f) => f.text)
+        .join(""),
+    ),
+  ).toEqual({ op: "save", body })
+  port.receive({ id: 3, status: 200, event: false, text: "[]", last: true })
+  port.receive({ id: 1, status: 200, event: false, text: "{}", last: true })
+  expect((await queued).ok).toBe(true)
+  expect((await saved).ok).toBe(true)
+  port.close()
+})
+
+test("cancelling an unsent request does not cancel a Stop that passed it", async () => {
+  const first = Promise.withResolvers<void>()
+  const sent: { kind: string; id: number }[] = []
+  const port = channel((value) => {
+    sent.push(JSON.parse(value))
+    first.resolve()
+  })
+  const save = port.request({ op: "save", body: "a".repeat(50000) })
+  await first.promise
+  const controller = new AbortController()
+  const read = port.request({ op: "sessions" }, controller.signal)
+  const stop = port.request({ op: "stop" })
+  controller.abort()
+  await expect(read).rejects.toMatchObject({ name: "AbortError" })
+  expect(sent.map((frame) => [frame.kind, frame.id])).toEqual([
+    ["part", 1],
+    ["part", 2],
+  ])
+  port.receive({ id: 2, status: 200, event: false, text: "{}", last: true })
+  expect((await stop).ok).toBe(true)
+  port.close()
+  await expect(save).rejects.toMatchObject({ name: "AbortError" })
+})
+
 test("a burst behind the 128th event keeps its order and disposal rejects late writes", async () => {
-  const port = channel(() => {})
+  const sent = Promise.withResolvers<void>()
+  const port = channel(() => sent.resolve())
   const ready = port.request({ op: "stream" })
+  await sent.promise
   for (let i = 1; i <= 129; i++) {
     port.receive({ id: 1, status: 200, event: true, text: "data: " + i + "\n", last: true })
   }

@@ -1,17 +1,19 @@
 import { operation } from "./operations"
 
 const encoder = new TextEncoder()
+const chunkSize = 48000
 type Reply = { id: number; ack?: number; text: string; status: number; last: boolean; event: boolean }
 type Pending = {
+  id?: number
   receive(frame: Reply): void
   fail(reason: Error): void
   ack?: (offset: number) => void
 }
 
-// A single upload at a time fits the embed's bounded outbound queue. Requests may
-// overlap after the last part, including one long-lived server event stream.
+// Only one upload may await byte acknowledgements. A single-frame Stop
+// needs no upload buffer and can use the host's reserved worker immediately.
 export function channel(post: (message: string) => void) {
-  const pending = new Map<number, Pending>()
+  const pending = new Set<Pending>()
   let serial = 0
   let closed = false
   let uploads = Promise.resolve()
@@ -19,8 +21,8 @@ export function channel(post: (message: string) => void) {
   function request(input: { op: string; body?: unknown }, signal?: AbortSignal): Promise<Response> {
     if (closed || signal?.aborted) return Promise.reject(new DOMException("Disposed", "AbortError"))
     const limit = input.op === "stop" ? 8 : 7
-    if (pending.size >= limit) return Promise.resolve(Response.json({ error: "Sigma is busy" }, { status: 429 }))
-    const id = ++serial
+    if (pending.size >= limit)
+      return Promise.resolve(Response.json({ message: "Sigma is busy. Try again shortly." }, { status: 429 }))
     const message = JSON.stringify(input)
     if (encoder.encode(message).length > 32 << 20) return Promise.reject(new Error("Payload exceeds 32 MiB"))
     return new Promise((resolve, reject) => {
@@ -29,18 +31,18 @@ export function channel(post: (message: string) => void) {
       const timer = setTimeout(() => task.fail(new Error("Sigma host timed out")), 55000)
       const abort = () => task.fail(new DOMException("Disposed", "AbortError"))
       function done() {
-        pending.delete(id)
+        pending.delete(task)
         signal?.removeEventListener("abort", abort)
         clearTimeout(timer)
         task.ack?.(-1)
       }
       const task: Pending = {
         fail(reason) {
-          if (!pending.has(id)) return
+          if (!pending.has(task)) return
           done()
           reject(reason)
           events?.error(reason)
-          if (!closed) post(JSON.stringify({ kind: "cancel", id }))
+          if (!closed && task.id !== undefined) post(JSON.stringify({ kind: "cancel", id: task.id }))
         },
         receive(frame) {
           if (frame.ack !== undefined) return task.ack?.(frame.ack)
@@ -75,36 +77,50 @@ export function channel(post: (message: string) => void) {
           resolve(new Response(data || null, { status: frame.status, headers: { "content-type": "application/json" } }))
         },
       }
-      pending.set(id, task)
+      pending.add(task)
       signal?.addEventListener("abort", abort, { once: true })
-      uploads = uploads
-        .then(async () => {
-          let offset = 0
-          for (let start = 0; start < message.length && pending.has(id); ) {
-            let end = Math.min(message.length, start + 48000)
-            if (/[\uD800-\uDBFF]/.test(message[end - 1]!)) end--
-            const text = message.slice(start, end)
-            const last = end === message.length
-            const ack = last
-              ? undefined
-              : new Promise<number>((resolve) => {
-                  task.ack = resolve
-                })
-            post(JSON.stringify({ kind: "part", id, text, offset, last }))
-            offset += encoder.encode(text).length
-            if (ack && (await ack) !== offset) return task.fail(new Error("Upload interrupted"))
-            task.ack = undefined
-            start = end
-          }
-        })
-        .catch(() => task.fail(new Error("Sigma transport unavailable")))
+      // Allocate IDs in wire order. Stop can overtake a queued request without
+      // making its first frame look like a replay.
+      async function upload() {
+        if (!pending.has(task)) return
+        const id = ++serial
+        task.id = id
+        let offset = 0
+        for (let start = 0; start < message.length && pending.has(task); ) {
+          let end = Math.min(message.length, start + chunkSize)
+          if (/[\uD800-\uDBFF]/.test(message[end - 1]!)) end--
+          const text = message.slice(start, end)
+          const last = end === message.length
+          const previous = offset
+          const ack = last
+            ? undefined
+            : new Promise<number>((resolve) => {
+                task.ack = (bytes) => {
+                  if (bytes === -1 || bytes > previous) resolve(bytes)
+                }
+              })
+          post(JSON.stringify({ kind: "part", id, text, offset, last }))
+          offset += encoder.encode(text).length
+          if (ack && (await ack) !== offset) return task.fail(new Error("Upload interrupted"))
+          task.ack = undefined
+          start = end
+        }
+      }
+      const failed = () => task.fail(new Error("Sigma transport unavailable"))
+      if (input.op === "stop" && message.length <= chunkSize) {
+        void upload().catch(failed)
+        return
+      }
+      uploads = uploads.then(upload).catch(failed)
     })
   }
 
   return {
     request,
     receive(frame: Reply) {
-      pending.get(frame.id)?.receive(frame)
+      for (const task of pending) {
+        if (task.id !== undefined && task.id === frame.id) return task.receive(frame)
+      }
     },
     transport(directory: string): typeof fetch {
       return Object.assign(
@@ -117,7 +133,7 @@ export function channel(post: (message: string) => void) {
     },
     close() {
       closed = true
-      for (const task of pending.values()) task.fail(new DOMException("Disposed", "AbortError"))
+      for (const task of pending) task.fail(new DOMException("Disposed", "AbortError"))
     },
   }
 }
