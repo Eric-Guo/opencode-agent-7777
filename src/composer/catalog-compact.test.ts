@@ -55,6 +55,32 @@ browserSuite(import.meta.path, () => {
     }
   }
 
+  test("scoped slash reads isolate denied and empty results and never load unrestricted catalogs", async () => {
+    const reads: string[] = []
+    const catalog = createRoot((dispose) => {
+      disposers.push(dispose)
+      return createComposerCatalog(async (directory) => {
+        reads.push(directory)
+        if (reads.length === 1) throw new Error("Denied")
+        return directory === "/a" ? [{ id: "approved", name: "Approved" }] : []
+      })
+    })
+    const pending = pendingCatalog()
+    pending.agents.resolve({ data: [] })
+    await catalog.load(pending.data, "/a")
+    expect(catalog.state.skillStatus).toBe("failed")
+    expect(catalog.state.skills).toEqual([])
+    expect(catalog.state.commandStatus).toBe("ready")
+    expect(catalog.state.commands).toEqual([])
+    await catalog.load(pending.data, "/a")
+    expect(catalog.state.skills).toEqual([{ id: "approved", name: "Approved" }])
+    await catalog.load(pending.data, "/b")
+    expect(catalog.state.skills).toEqual([])
+    expect(catalog.state.skillStatus).toBe("ready")
+    expect(reads).toEqual(["/a", "/a", "/b"])
+    expect(pending.locations).toEqual([{ location: { directory: "/a" } }, { location: { directory: "/b" } }])
+  })
+
   test("loads all catalogs for the active directory and keeps context usable if commands fail", async () => {
     const catalog = catalogFixture()
     const pending = pendingCatalog()

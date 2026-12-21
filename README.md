@@ -206,11 +206,19 @@ importing the shared entry so each document gets independent stores, drafts and 
 `src/runtime/rune/` translates the generated client’s requests to named host operations.
 The managed entry reports readiness after Solid mounts in the application root. The host keeps
 the startup deadline active while the entry loads. Single-frame Stop can pass a waiting upload
-without interrupting its byte acknowledgements. Navigation waits for the current draft snapshot,
-with retry and explicit discard if saving fails. Within each host-bound profile, the selected
+without interrupting its byte acknowledgements. Before navigation the document waits for pending
+submissions to settle, then saves the latest draft including any restored attachment. A failed
+save allows retry or explicit discard. Within each host-bound profile, the selected
 conversation keeps the original draft key. Switching parks its contents by session ID or in
 a separate fresh draft slot. Confirmed deletion clears drafts for the removed sessions only.
 The logical SDK origin never needs network access. Unsupported operations fail locally.
+Rune slash suggestions use local actions and the service's agent-filtered skill names.
+Selecting inserts a trigger or mention. Only explicit submission can invoke the action.
+The managed document never requests a general command list or skill bodies. Reopen the
+menu to retry a failed read. The model picker is available through `/model` when enabled.
+Each Rune file gesture owns one Chromium input and the original draft. A new gesture
+retires a missing panel return. Escape, a stale change and a disposed editor cannot
+attach a file to another draft. The native choice itself has no preparation deadline.
 The Job menu in `src/session/header/rune-jobs.tsx` uses the host-verified child list.
 Electron continues to load `src/entry.tsx` and use its own preload and storage.
 
@@ -1160,10 +1168,11 @@ Creation, configuration and admission each have a 60-second deadline. A matching
 confirm a send before HTTP completes; history records once, and late HTTP results cannot restore a newer draft.
 Existing-session sends retain their captured target across navigation; a departed draft cannot promote a late
 creation. For a prompt starting from idle, Stop during configuration cancels the submission and restores
-the draft unless newer edits exist. During the write, Stop waits for admission and withdraws that inbox ID
-before interrupting possible execution. An already busy session keeps its immediate interrupt path.
-Interrupt uses `resume: true` with a 60-second bound. Uncertain writes reconcile through reads without
-automatic resubmission.
+the draft unless newer edits exist. During a managed write, Stop retains the submission ID through
+admission. The service withdraws that item or interrupts an execution owned exclusively by it.
+Shared execution, an inactive target and uncertain replies surface a warning. There is no automatic
+resubmission or session-wide fallback. Standalone clients retain the general session interrupt
+with `resume: true` and a 60-second bound.
 
 If a send fails and restores your prompt, pressing **Send** again with the same content, model and delivery
 reuses the original message ID. This also works after reloading the restored draft. The local

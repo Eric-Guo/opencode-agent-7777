@@ -43,7 +43,21 @@ export function commandSuggestions(commands: readonly CommandInfo[], local: read
   ]
 }
 
-export function contextSuggestions(skills: readonly SkillInfo[], agents: readonly AgentInfo[]): ComposerSuggestion[] {
+type SkillSuggestion = Pick<SkillInfo, "id" | "name" | "description">
+
+export function slashSkills(skills: readonly SkillSuggestion[]): ComposerSuggestion[] {
+  return contextSuggestions(skills, []).map((item, index) => ({
+    ...item,
+    label: `/${skills[index].id}`,
+    trigger: skills[index].id,
+    title: skills[index].name,
+  }))
+}
+
+export function contextSuggestions(
+  skills: readonly SkillSuggestion[],
+  agents: readonly AgentInfo[],
+): ComposerSuggestion[] {
   return [
     ...skills.map((skill) => ({
       id: `skill:${skill.id}`,

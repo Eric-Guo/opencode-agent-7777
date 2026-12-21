@@ -1,17 +1,19 @@
 import { useDialog } from "@opencode/ui/context/dialog"
 import { ImagePreview } from "@opencode/ui/image-preview"
-import { createComponent, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { createComponent, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { DEFAULT_MODEL_CONFIG } from "@/providers/models/default-config"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import { createPersistedBlobReference } from "@/runtime/persistence/drafts"
 import { createPlatformAttachments } from "@/runtime/platform/platform-bridge"
+import { rune } from "@/runtime/rune/state"
 import { createDirectorySdk } from "@/runtime/server/directory-client-compact"
 import { isSessionNotFoundError } from "@/runtime/server/errors"
 import {
   currentData,
   currentDirectory,
   currentDraft,
+  currentLocalAgent,
   currentRuntime,
   state,
 } from "@/runtime/server/session-store-compact"
@@ -23,7 +25,7 @@ import { useComposerCommands } from "./commands"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
 import { composerHistory } from "./history/store"
 import { sessionQueryID } from "./session-match"
-import { contextSuggestions, fileSuggestions, sessionSuggestions } from "./suggestions/catalog-compact"
+import { contextSuggestions, fileSuggestions, sessionSuggestions, slashSkills } from "./suggestions/catalog-compact"
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
@@ -45,7 +47,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     return openPicker()
   })
   const platform = createPlatformAttachments()
-  const catalog = createComposerCatalog()
+  const host = rune()
+  const catalog = createComposerCatalog(
+    host
+      ? async (directory) => {
+          const client = createDirectorySdk(host.server, directory).client
+          const result = await client.experimental.skill.forAgent({
+            agentID: currentLocalAgent(),
+            location: { directory },
+          })
+          return result.data
+        }
+      : undefined,
+  )
   const location = createMemo(
     () => {
       const server = state.server
@@ -73,7 +87,15 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   })
   onCleanup(files.clear)
   const slashCommands = createClientSlashCommands({
-    commands: createMemo(() => adapter.commands?.() ?? []),
+    commands: createMemo(() => {
+      const actions = adapter.commands?.() ?? []
+      const open = host && chooseModel()
+      if (!open) return actions
+      return [
+        { id: "model", trigger: "model", title: language.t("dialog.model.select.title"), onSelect: open },
+        ...actions,
+      ]
+    }),
     catalog: catalog.state,
     draft: adapter.state,
     beforeSelect: () => {
@@ -106,8 +128,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       context: true,
       shell: false,
     },
-    commands: createMemo(slashCommands.suggestions),
-    onSuggestionSelect: (item) => slashCommands.select(item.id),
+    commands: createMemo(() => {
+      const local = slashCommands.suggestions()
+      return host ? [...local, ...slashSkills(catalog.state.skills)] : local
+    }),
+    // In a managed document, selection only inserts text or a mention.
+    onSuggestionSelect: host ? undefined : (item) => slashCommands.select(item.id),
     context,
     searchSource,
     sessions: {
@@ -220,6 +246,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
   })
 
+  if (host) {
+    const slash = createMemo(() => ["command-inline", "command-menu"].includes(controller.state.popover.type))
+    createEffect(() => {
+      if (!slash()) return
+      // Retry on a new opening only. A denial must never start a retry loop.
+      untrack(() => {
+        const active = location()
+        const data = currentData()
+        if (active && data && catalog.state.skillStatus === "failed") void catalog.load(data, active.directory)
+      })
+    })
+  }
+
   createEffect(() => {
     if (adapter.disabled() || dialog.active) controller.onDragLeave()
   })
@@ -253,7 +292,9 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
               controller.fileSearchStatus(),
               controller.sessionSearchStatus(),
             ]
-          : [catalog.state.commandStatus]
+          : host
+            ? [catalog.state.skillStatus]
+            : [catalog.state.commandStatus]
       if (statuses.includes("loading")) return language.t("common.loading")
       if (statuses.includes("failed")) return language.t("prompt.suggestions.loadFailed")
       return language.t("ui.promptInput.noMatchingItems")

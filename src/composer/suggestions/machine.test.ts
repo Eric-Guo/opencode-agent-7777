@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ComposerHistorySuggestion, ComposerPersistedState, ComposerSuggestion } from "../types"
+import { slashSkills } from "./catalog-compact"
 import { createComposerInteractionState, selectComposerMode, transitionComposer } from "./machine"
 
 const command: ComposerSuggestion = {
@@ -17,6 +18,19 @@ function persisted(value = ""): ComposerPersistedState {
 }
 
 describe("Composer interaction machine", () => {
+  test("selecting an allowed slash skill edits the draft without sending or executing a command", () => {
+    const [item] = slashSkills([{ id: "approved", name: "Approved" }])
+    expect(item).toMatchObject({ label: "/approved", trigger: "approved", kind: "skill" })
+    const state = createComposerInteractionState()
+    const open = transitionComposer(state, { type: "input.changed", value: "/app" }, persisted("/app"))
+    const selected = transitionComposer(open.state, { type: "popover.select", item }, persisted("/app"))
+    expect(selected.state.popover.type).toBe("closed")
+    expect(selected.commands).toEqual([
+      { type: "mention.add", item, range: { start: 0, end: 4 } },
+      { type: "focus.editor" },
+    ])
+  })
+
   test("opens inline commands only when slash is the entire prompt", () => {
     const state = createComposerInteractionState()
     const open = transitionComposer(state, { type: "input.changed", value: "/re" }, persisted())
