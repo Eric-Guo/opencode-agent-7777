@@ -18,3 +18,16 @@ export function attach(hosted: Host) {
   if (host) throw new Error("This document is already bound")
   host = hosted
 }
+
+// The composer clears its draft optimistically. A document must keep the
+// admission receipt (or the restored draft) alive through a departure flush.
+const submissions = new Set<Promise<void>>()
+
+export function trackSubmission(task: Promise<void>) {
+  submissions.add(task)
+  return task.finally(() => submissions.delete(task))
+}
+
+export async function settleSubmissions() {
+  while (submissions.size) await Promise.allSettled(submissions)
+}

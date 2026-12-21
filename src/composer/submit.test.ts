@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test"
 import type { SessionCommandInput, SessionInfo, SessionPromptInput } from "@opencode/client/promise"
+import { settleSubmissions } from "@/runtime/rune/state"
+import { origin } from "@/runtime/rune/operations"
 import { Skill } from "@opencode/schema/skill"
 import { prompt } from "./persistence-singleton"
 import { abortPrompt, submitPrompt } from "./submit"
@@ -40,7 +42,7 @@ browserSuite(import.meta.path, () => {
 
   function client(input: {
     configure?: () => Promise<unknown>
-    send: (value: unknown) => Promise<unknown>
+    send: (value: SessionPromptInput) => Promise<unknown>
     cancel?: OpencodeClient["session"]["inbox"]["cancel"]
     command?: (value: SessionCommandInput) => Promise<unknown>
   }) {
@@ -524,6 +526,147 @@ browserSuite(import.meta.path, () => {
       expect(state.submitting).toBe(false)
       expect(prompt.current()).toBe("next draft")
     })
+
+    for (const agent of ["7777", "cybros-bi"]) {
+      test(`${agent} withdraws a queued submission without interrupting the active prompt`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        setSessionStatus({ type: "busy" })
+        const sent = Promise.withResolvers<SessionPromptInput>()
+        const reply = Promise.withResolvers<void>()
+        const calls: unknown[] = []
+        const api = client({
+          send(input) {
+            sent.resolve(input)
+            return reply.promise
+          },
+        })
+        const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+          calls.push(input)
+          return { status: "withdrawn" }
+        }
+        setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+        const pending = submitPrompt({ delivery: "queue" })
+        const request = await sent.promise
+        abortPrompt()
+        reply.resolve()
+        await pending
+        expect(calls).toEqual([{ sessionID: request.sessionID, inboxID: request.id }])
+        expect(state.sessionStatus.type).toBe("busy")
+      })
+
+      test(`${agent} waits for a rejected admission to restore the draft before leaving`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        const sent = Promise.withResolvers<void>()
+        const reply = Promise.withResolvers<void>()
+        setSessionClient(
+          client({
+            send() {
+              sent.resolve()
+              return reply.promise
+            },
+          }),
+        )
+        const submission = submitPrompt()
+        await sent.promise
+        const leaving = settleSubmissions().then(() => prompt.capture())
+        await Promise.resolve()
+        reply.reject(new Error("Sigma is busy"))
+        await submission
+        expect(await leaving).toMatchObject({ prompt: draft().prompt, attachments: draft().attachments })
+      })
+
+      test(`${agent} retains a queued ID after admission while a peer is visible`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        setSessionStatus({ type: "busy" })
+        const calls: unknown[] = []
+        const api = client({
+          send: async (input) => ({
+            id: input.id,
+            sessionID: input.sessionID,
+            type: "user",
+            delivery: input.delivery,
+            payload: { text: input.text },
+            time: { created: 2 },
+          }),
+        })
+        const stopped = Promise.withResolvers<void>()
+        const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+          calls.push(input)
+          await stopped.promise
+          return { status: "withdrawn" }
+        }
+        setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+        await submitPrompt({ delivery: "queue" })
+        const queued = state.sessionPending[0].id
+        setState("sessionMessages", [{ id: "msg_peer", type: "user", text: "peer", time: { created: 1 } }])
+        abortPrompt()
+        abortPrompt()
+        stopped.resolve()
+        await Promise.resolve()
+        expect(calls).toEqual([{ sessionID: "session", inboxID: queued }])
+      })
+
+      test.each(["withdrawn", "interrupted", "lost receipt", "lost stop", "shared", "unknown", "handoff"] as const)(
+        `${agent} keeps Stop bound to one submission after %s`,
+        async (outcome) => {
+          setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+          setState("session", { ...session(), agent })
+          const sent = Promise.withResolvers<unknown>()
+          const receipt = Promise.withResolvers<void>()
+          const stopped = Promise.withResolvers<void>()
+          const reply = Promise.withResolvers<void>()
+          const calls: unknown[] = []
+          const api = client({
+            send(input) {
+              calls.push("send")
+              sent.resolve(input)
+              return receipt.promise
+            },
+            cancel: async () => {
+              calls.push("cancel")
+              throw new Error("Inbox unavailable")
+            },
+          })
+          api.session.interrupt = async () => {
+            calls.push("broad")
+            return { interrupted: true }
+          }
+          const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+            calls.push(input)
+            stopped.resolve()
+            await reply.promise
+            if (outcome === "lost stop") throw new Error("No receipt")
+            if (outcome === "handoff") return { status: "inactive" }
+            if (outcome === "lost receipt") return { status: "interrupted" }
+            return { status: outcome }
+          }
+          setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+          const submission = submitPrompt()
+          const id = state.sessionMessages[0].id
+          expect(await sent.promise).toMatchObject({ id })
+          abortPrompt()
+          abortPrompt()
+          prompt.set("newer")
+          if (outcome === "lost receipt") receipt.reject(new Error("No receipt"))
+          else receipt.resolve()
+          await stopped.promise
+          if (outcome === "handoff") calls.push("peer started")
+          reply.resolve()
+          await submission
+          expect(calls).toEqual([
+            "send",
+            { sessionID: "session", inboxID: id },
+            ...(outcome === "handoff" ? ["peer started"] : []),
+          ])
+          expect(state.error !== "").toBe(["lost stop", "shared", "unknown", "handoff"].includes(outcome))
+          expect(prompt.current()).toBe("newer")
+          expect(state.submitting).toBe(false)
+        },
+      )
+    }
 
     test("Stop still reaches active work while a follow-up is waiting for admission", async () => {
       const sending = Promise.withResolvers<void>()

@@ -110,7 +110,12 @@ export function createRequestQueue(input: {
       // The event stream is long-lived; never count it against the request budget.
       if (pathname === "/api/event") return base(request)
       // The managed bridge reserves a worker for interruption even when four reads are waiting.
-      if (input.priorityStop && request.method === "POST" && /^\/api\/session\/[\w-]+\/interrupt$/.test(pathname))
+      if (
+        input.priorityStop &&
+        request.method === "POST" &&
+        (/^\/api\/session\/[\w-]+\/interrupt$/.test(pathname) ||
+          /^\/api\/experimental\/session\/[\w-]+\/inbox\/msg_[\w-]+\/stop$/.test(pathname))
+      )
         return base(request)
       const id = queue.nextId
       dispatch({

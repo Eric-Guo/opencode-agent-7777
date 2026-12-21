@@ -13,8 +13,24 @@ test("only named operations in the admitted project cross the port", async () =>
     session: "ses_a",
     query: [["limit", "30"]],
   })
+  const targeted = new Request(origin + "/api/experimental/session/ses_a/inbox/msg_user/stop", { method: "POST" })
+  expect(await operation(targeted, "/project")).toMatchObject({ op: "stopPrompt", session: "ses_a", item: "msg_user" })
+  await expect(call("/api/experimental/session/ses_a/inbox/msg_user/stop")).rejects.toThrow()
   const stop = new Request(origin + "/api/session/ses_a/interrupt?resume=true", { method: "POST" })
   expect(await operation(stop, "/project")).toMatchObject({ op: "stop", session: "ses_a", query: [["resume", "true"]] })
+})
+
+test.each(["7777", "cybros-bi"])("%s restricts slash reads to its admitted scope", async (agent) => {
+  const read = (path: string, method = "GET") => operation(new Request(origin + path, { method }), "/project", agent)
+  const path = `/api/experimental/skill/agent/${agent}`
+  expect(await read(path + "?location[directory]=%2Fproject")).toMatchObject({ op: "skills", query: [] })
+  await expect(read(path + "?directory=%2Fother")).rejects.toThrow()
+  await expect(read(path + "?workspaceID=other")).rejects.toThrow()
+  await expect(read(path, "POST")).rejects.toThrow()
+  await expect(read("/api/experimental/skill/agent/other")).rejects.toThrow()
+  await expect(read("/api/skill")).rejects.toThrow()
+  await expect(read("/api/command")).rejects.toThrow()
+  await expect(read("/api/session/ses_active/command", "POST")).rejects.toThrow()
 })
 
 test("uploads serialize on byte acknowledgements, replies complete independently", async () => {
@@ -49,7 +65,10 @@ test("uploads serialize on byte acknowledgements, replies complete independently
   await expect(upload).rejects.toMatchObject({ name: "AbortError" })
 })
 
-test("Stop passes a held save while queued reads keep their wire order", async () => {
+test.each([
+  { op: "stop", path: "/api/session/ses_a/interrupt?resume=true" },
+  { op: "stopPrompt", path: "/api/experimental/session/ses_a/inbox/msg_one/stop" },
+])("$op passes a held save while queued reads keep their wire order", async ({ op, path }) => {
   const first = Promise.withResolvers<void>()
   const stop = Promise.withResolvers<void>()
   const read = Promise.withResolvers<void>()
@@ -69,10 +88,10 @@ test("Stop passes a held save while queued reads keep their wire order", async (
   const saved = port.request({ op: "save", body })
   await first.promise
   const queued = port.request({ op: "sessions" })
-  const interrupt = port.transport("/project")(origin + "/api/session/ses_a/interrupt?resume=true", { method: "POST" })
+  const interrupt = port.transport("/project")(origin + path, { method: "POST" })
   await stop.promise
   expect(frames.map((f) => f.id)).toEqual([1, 2])
-  expect(JSON.parse(frames[1]!.text)).toMatchObject({ op: "stop", session: "ses_a" })
+  expect(JSON.parse(frames[1]!.text)).toMatchObject({ op, session: "ses_a" })
   port.receive({ id: 2, status: 200, event: false, text: "{}", last: true })
   expect((await interrupt).ok).toBe(true)
 

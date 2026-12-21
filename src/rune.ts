@@ -1,6 +1,6 @@
 import { channel } from "./runtime/rune/channel"
 import { profile } from "./runtime/rune/profile"
-import { attach } from "./runtime/rune/state"
+import { attach, settleSubmissions } from "./runtime/rune/state"
 
 function port() {
   return (window as Window & { opencode?: { postMessage(value: string): void } }).opencode
@@ -30,6 +30,7 @@ async function start() {
     if (frame.kind === "flush") {
       document.body.inert = true
       void ready.then(async (config) => {
+        await settleSubmissions()
         const saved = await config.flush()
         if (!saved) document.body.inert = false
         if (saved) document.getElementById("sigma-save-error")?.remove()

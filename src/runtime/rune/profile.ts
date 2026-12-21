@@ -104,7 +104,7 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
       suggestedQuestions: settings.suggestedQuestions ?? [],
       storageKeys: keys,
     },
-    fetch: transport.transport(input.directory),
+    fetch: transport.transport(input.directory, agent),
     storage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem(key: string, value: string) {

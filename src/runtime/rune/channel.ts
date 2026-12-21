@@ -20,7 +20,8 @@ export function channel(post: (message: string) => void) {
 
   function request(input: { op: string; body?: unknown }, signal?: AbortSignal): Promise<Response> {
     if (closed || signal?.aborted) return Promise.reject(new DOMException("Disposed", "AbortError"))
-    const limit = input.op === "stop" ? 8 : 7
+    const stop = input.op === "stop" || input.op === "stopPrompt"
+    const limit = stop ? 8 : 7
     if (pending.size >= limit)
       return Promise.resolve(Response.json({ message: "Sigma is busy. Try again shortly." }, { status: 429 }))
     const message = JSON.stringify(input)
@@ -107,7 +108,7 @@ export function channel(post: (message: string) => void) {
         }
       }
       const failed = () => task.fail(new Error("Sigma transport unavailable"))
-      if (input.op === "stop" && message.length <= chunkSize) {
+      if (stop && message.length <= chunkSize) {
         void upload().catch(failed)
         return
       }
@@ -122,11 +123,11 @@ export function channel(post: (message: string) => void) {
         if (task.id !== undefined && task.id === frame.id) return task.receive(frame)
       }
     },
-    transport(directory: string): typeof fetch {
+    transport(directory: string, agent?: string): typeof fetch {
       return Object.assign(
         async (resource: RequestInfo | URL, init?: RequestInit) => {
           const req = new Request(resource, init)
-          return request(await operation(req, directory), req.signal)
+          return request(await operation(req, directory, agent), req.signal)
         },
         { preconnect: () => {} },
       )

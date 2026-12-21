@@ -1,6 +1,8 @@
 import { dict as en } from "./en"
 
 export const dict = {
+  "error.stopShared": "多个请求共用本次回复，未停止生成。",
+  "error.stopUnconfirmed": "无法确认本次请求是否已停止。请先检查对话，再决定是否发送。",
   "error.operationTimeout": "操作超时，请重试。",
   "session.quote.add": "引用到后续消息",
   "session.quote.edit": "编辑引用评论",

@@ -1,4 +1,6 @@
 export const dict = {
+  "error.stopShared": "Other prompts share this response. Stop left it running.",
+  "error.stopUnconfirmed": "Stop could not confirm ownership. Check the conversation before sending again.",
   "error.operationTimeout": "The operation timed out. Please try again.",
   "session.quote.add": "Quote in follow-up",
   "session.quote.edit": "Edit quote comment",

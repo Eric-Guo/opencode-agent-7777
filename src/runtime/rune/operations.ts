@@ -46,7 +46,7 @@ const scoped = new Map([
   ["POST/permission/:id/reply", "permit"],
 ])
 
-export async function operation(request: Request, directory: string) {
+export async function operation(request: Request, directory: string, agent?: string) {
   const url = new URL(request.url)
   if (url.origin !== origin || !url.pathname.startsWith("/api/")) throw new Error("Unknown destination")
   const path = url.pathname.slice(5)
@@ -54,11 +54,18 @@ export async function operation(request: Request, directory: string) {
   let op = fixed.get(method + " " + path)
   let session: string | undefined
   let item: string | undefined
+  if (agent && method === "GET" && path === `experimental/skill/agent/${agent}`) op = "skills"
   if (op === "jobs") {
     session = url.searchParams.get("sessionID") ?? undefined
     url.searchParams.delete("sessionID")
   }
   if (!op) {
+    const stop = /^experimental\/session\/([\w-]+)\/inbox\/(msg_[\w-]+)\/stop$/.exec(path)
+    if (method === "POST" && stop) {
+      op = "stopPrompt"
+      session = stop[1]
+      item = stop[2]
+    }
     const child = /^experimental\/job\/([\w-]+)\/cancel$/.exec(path)
     const special = /^experimental\/session\/([\w-]+)\/(export|context\/usage)$/.exec(path)
     const target = /^session\/([\w-]+)(.*)$/.exec(path)
@@ -85,6 +92,7 @@ export async function operation(request: Request, directory: string) {
     if (value !== directory) throw new Error("Outside this project")
     return false
   })
+  if (op === "skills" && query.length) throw new Error("Unsupported catalog query")
   const body: unknown = request.body ? await request.json() : undefined
   return { op, session, item, query, body }
 }

@@ -1,4 +1,7 @@
 import { abort } from "@opencode/util/abort"
+import { trackSubmission } from "@/runtime/rune/state"
+import { origin } from "@/runtime/rune/operations"
+import { translateSync } from "@/runtime/i18n/language"
 import { bounded } from "@/runtime/server/operation"
 import { refreshRecentSessions } from "@/home/sessions/directory-sync-recent-compact"
 import { prompt } from "@/composer/persistence-singleton"
@@ -22,6 +25,11 @@ import { createPromptModelSelection } from "./selection"
 // duplicate sends for that activation; the driver owns only I/O resources.
 type Submission = { stop: AbortController | undefined }
 const submissions = new WeakMap<object, ReturnType<typeof createComposerSubmitState<Submission>>>()
+
+// Keep the admitted identity through the gap between acknowledgement and the
+// first history update. A replacement runtime never inherits a pending request.
+const targets = new WeakMap<object, string>()
+const stopping = new WeakMap<object, string>()
 
 type SubmissionTarget = NonNullable<ReturnType<typeof captureSessionOwnership>>
 
@@ -89,8 +97,9 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     (!pendingChoice || sameChoice(pendingChoice, { model: saved.model, variant: saved.model.variant ?? null }))
   let admission: ReturnType<typeof createPromptAdmission> | undefined
 
-  // An idle session has nothing to interrupt until this particular prompt is admitted.
-  const stop = optimisticBusy && !command ? new AbortController() : undefined
+  // Managed Stop belongs to this write even while a peer is running.
+  // Standalone clients keep the current session interrupt for follow-ups.
+  const stop = !command && (optimisticBusy || server?.url === origin) ? new AbortController() : undefined
   const snapshot = { prompt: submission.prompt, request, model, variant, delivery, command, owner, stop }
   let machine = transitionComposerSubmit(submissions.get(owner) ?? createComposerSubmitState<Submission>(), {
     type: "submit",
@@ -137,6 +146,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
       void refreshRecentSessions().catch(() => {})
     }
     if (attemptPrompt?.replay && observed()) return accepted()
+    if (stop?.signal.aborted) throw stop.signal.reason
 
     const revision = runtime.pendingRevision()
     if (optimisticBusy && !attemptPrompt?.replay) {
@@ -200,16 +210,34 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
           target.client.session.command({ sessionID, name: command, ...request, delivery }, { signal }),
         )
       } else if (attemptPrompt && !observed()) {
+        if (server?.url === origin && stop) targets.set(runtime, attemptPrompt.input.id)
         admitted = await bounded((signal) => postPrompt(target, attemptPrompt.input, signal))
       }
     } catch (error) {
       // A snapshot or a delivery event can confirm admission even when HTTP fails.
-      if (!observed()) throw error
+      if (!observed()) {
+        // A missing receipt is not evidence that the service rejected the write.
+        // Never manufacture a replacement prompt to resolve an uncertain Stop.
+        if (
+          server?.url === origin &&
+          stop?.signal.aborted &&
+          attemptPrompt &&
+          machine.status === "running" &&
+          machine.phase === "sending"
+        ) {
+          runtime.dropEcho(attemptPrompt.input.id)
+          await stopSubmitted(target, attemptPrompt.input.id)
+          dispatch("disposed")
+          return
+        }
+        throw error
+      }
     }
     // Aborting the transport cannot retract a write. Wait for admission, then
     // withdraw only this inbox item and interrupt if delivery won the race.
     if (stop?.signal.aborted && attemptPrompt) {
-      await interrupt(target, attemptPrompt.input.id)
+      if (server?.url === origin) await stopSubmitted(target, attemptPrompt.input.id)
+      else await interrupt(target, attemptPrompt.input.id)
       return accepted()
     }
     // A replay receipt may describe a delivered message outside loaded history.
@@ -236,7 +264,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
         return active ? send(active) : undefined
       })
 
-  return sending
+  const completed = sending
     .catch((error) => {
       const mayHaveBeenSent = machine.status === "running" && machine.phase === "sending"
       dispatch("failed")
@@ -260,16 +288,45 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
       if (machine.status === "running") dispatch("disposed")
       if (current()) setState("submitting", composerSubmitting(machine))
     })
+  return server?.url === origin ? trackSubmission(completed) : completed
 }
 
 export function abortPrompt() {
   const active = captureSessionOwnership()
-  if (!active) return
-  const pending = submissions.get(active.runtime)
+  const owner = active?.runtime ?? currentDraft()
+  if (!owner) return
+  const pending = submissions.get(owner)
   if (pending?.status === "running" && pending.snapshot.stop) return abort(pending.snapshot.stop)
+  if (!active) return
+  if (state.server?.url === origin) {
+    const visible = state.sessionMessages.findLast((message) => message.type === "user" || message.type === "idle")
+    const submitted = targets.get(active.runtime)
+    const queued = state.sessionPending.find((item) => item.id === submitted)
+    const id = queued?.id ?? (visible?.type === "user" ? visible.id : submitted)
+    if (id) return void trackSubmission(stopSubmitted(active, id))
+    setState("error", translateSync("error.stopUnconfirmed"))
+    return
+  }
   void interrupt(active)
 }
 
+async function stopSubmitted(active: SubmissionTarget, inboxID: string) {
+  if (stopping.get(active.runtime) === inboxID) return
+  stopping.set(active.runtime, inboxID)
+  const result = await bounded((signal) =>
+    active.client.experimental.session.stopPrompt({ sessionID: active.sessionID, inboxID }, { signal }),
+  ).catch(() => undefined)
+  if (stopping.get(active.runtime) !== inboxID) return
+  stopping.delete(active.runtime)
+  if (!active.current()) return
+  if (result?.status === "withdrawn") active.runtime.dropEcho(inboxID)
+  if (result?.status === "shared") setState("error", translateSync("error.stopShared"))
+  if (!result || result.status === "unknown" || result.status === "inactive")
+    setState("error", translateSync("error.stopUnconfirmed"))
+  active.runtime.schedule(0)
+}
+
+// Standalone deployments use the existing session operation.
 function interrupt(active: SubmissionTarget, inboxID?: string) {
   const sessionID = active.sessionID
   return bounded(async (signal) => {
