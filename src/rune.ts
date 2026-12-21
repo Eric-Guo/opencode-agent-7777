@@ -62,7 +62,8 @@ async function start() {
     const warning = document.createElement("div")
     warning.id = "sigma-save-error"
     warning.role = "alert"
-    warning.textContent = "Draft could not be saved. Copy your changes before leaving."
+    warning.textContent =
+      "Draft not saved. Copy your changes. If storage is full, remove large attachments or clear an unused draft, then retry."
     document.body.prepend(warning)
   })
   const config = await ready

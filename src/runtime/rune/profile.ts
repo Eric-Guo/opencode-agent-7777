@@ -19,14 +19,33 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
   const keys = settings.storageKeys ?? AGENT_DEFAULT_CONFIG.storageKeys
   const values = new Map(Object.entries(input.entries))
   values.set(keys.sessionDirectory, input.directory)
-  if (input.session && values.get(keys.sessionID) !== input.session) {
-    values.set(keys.sessionID, input.session)
-    values.delete(keys.promptDraft)
+
+  // The legacy slot always belongs to the saved selection (or the fresh composer).
+  // Move the encoded draft intact, including inline files and admission receipts.
+  function slot(id?: string) {
+    return id ? `${keys.promptDraft}:session:${id}` : `${keys.promptDraft}:new`
+  }
+  function move(id?: string, created = false) {
+    const previous = values.get(keys.sessionID)
+    if (previous === id) return false
+    // On first send the fresh composer becomes the new session. Any typing
+    // during creation must follow it, without leaving a second fresh copy.
+    if (!created || previous) {
+      const active = values.get(keys.promptDraft)
+      if (active) values.set(slot(previous), active)
+      const next = values.get(slot(id))
+      values.delete(slot(id))
+      if (next) values.set(keys.promptDraft, next)
+      else values.delete(keys.promptDraft)
+    }
+    if (id) values.set(keys.sessionID, id)
+    else values.delete(keys.sessionID)
+    return true
   }
 
   // Keep only the latest snapshot. A failed older write must not strand an edit
   // that arrived while it was in flight. A failed latest revision waits for retry.
-  let revision = 0
+  let revision = input.session && move(input.session) ? 1 : 0
   let saved = 0
   let writer: Promise<boolean> | undefined
   let denied = false
@@ -58,16 +77,25 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
   }
   function changed() {
     revision++
-    void flush()
+    // Activation synchronously restores the composer, including any fork seed.
+    // Don't publish an intermediate selection before that write.
+    queueMicrotask(flush)
+  }
+  function select(id?: string, created?: boolean) {
+    if (move(id, created)) changed()
+    else if (revision !== saved) queueMicrotask(flush)
   }
   function removed(id: string) {
-    if (values.get(keys.sessionID) !== id) return
-    values.delete(keys.sessionID)
+    if (values.get(keys.sessionID) !== id) {
+      if (values.delete(slot(id))) changed()
+      return
+    }
     values.delete(keys.promptDraft)
-    changed()
+    select()
   }
   return {
     flush,
+    select,
     removed,
     server: {
       url: origin,

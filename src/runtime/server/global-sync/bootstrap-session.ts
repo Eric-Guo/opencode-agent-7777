@@ -1,5 +1,6 @@
 // Single-session bootstrap variant of the main app's global/directory bootstrap boundary.
 import { bounded } from "../operation"
+import { rune } from "@/runtime/rune/state"
 import { createLoadState, transitionLoad, type LoadState } from "../load-machine"
 import { clearReadError, reportReadError } from "../read-errors"
 import { batch } from "solid-js"
@@ -42,9 +43,12 @@ export function activateSession(
   session: NonNullable<typeof state.session>,
   options: { restoreDraft?: boolean; created?: boolean; initialDraft?: PromptDraft } = {},
 ) {
+  const host = rune()
+  if (host) host.select(session.id, options.created)
+  else writeSessionRecord(session, server.storageKeys)
   const draft =
-    options.initialDraft ?? (options.restoreDraft ? readPromptDraft(server.storageKeys?.promptDraft) : undefined)
-  writeSessionRecord(session, server.storageKeys)
+    options.initialDraft ??
+    (!options.created && (host || options.restoreDraft) ? readPromptDraft(server.storageKeys?.promptDraft) : undefined)
   const activeClient = createDirectorySdk(server, sessionDirectory(session)).client
   batch(() => {
     setState("session", undefined)
@@ -111,8 +115,10 @@ export function activateSession(
 }
 
 export function activateDraft(server: ServerInfo, directory: string, options: { restoreDraft?: boolean } = {}) {
-  const saved = options.restoreDraft ? readPromptDraft(server.storageKeys?.promptDraft) : undefined
-  writeSessionDraft(directory, server.storageKeys)
+  const host = rune()
+  if (host) host.select()
+  else writeSessionDraft(directory, server.storageKeys)
+  const saved = host || options.restoreDraft ? readPromptDraft(server.storageKeys?.promptDraft) : undefined
   setSessionDraft(createDirectorySdk(server, directory).client, directory)
   const draft = currentDraft()
   prompt.restore(saved)

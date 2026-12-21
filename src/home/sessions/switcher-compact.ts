@@ -96,13 +96,13 @@ export function sessionRemoved(id: string) {
   const remaining = recent.filter((s) => !removed.has(s.id))
   if (remaining.length !== recent.length) setState("recentSessions", remaining)
   currentRuntime()?.requestAncestry.removed(id)
+  const host = rune()
+  if (host) removed.forEach(host.removed)
   if (!active || !removed.has(active.id)) {
     if (remaining.length !== recent.length || state.recentSessionsLoading) void refreshRecentSessions()
     return
   }
-  const host = rune()
   if (host) {
-    host.removed(active.id)
     void activateDraft(server, directory).catch(() => {})
     return
   }

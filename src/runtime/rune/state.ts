@@ -2,6 +2,7 @@ import type { ServerInfo } from "../server/resolver-compact"
 
 type Host = {
   server: ServerInfo
+  select(id?: string, created?: boolean): void
   removed(id: string): void
   fetch: typeof fetch
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">

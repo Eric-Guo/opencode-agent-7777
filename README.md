@@ -207,7 +207,9 @@ importing the shared entry so each document gets independent stores, drafts and 
 The managed entry reports readiness after Solid mounts in the application root. The host keeps
 the startup deadline active while the entry loads. Single-frame Stop can pass a waiting upload
 without interrupting its byte acknowledgements. Navigation waits for the current draft snapshot,
-with retry and explicit discard if saving fails. Confirmed deletion clears only its selected draft.
+with retry and explicit discard if saving fails. Within each host-bound profile, the selected
+conversation keeps the original draft key. Switching parks its contents by session ID or in
+a separate fresh draft slot. Confirmed deletion clears drafts for the removed sessions only.
 The logical SDK origin never needs network access. Unsupported operations fail locally.
 The Job menu in `src/session/header/rune-jobs.tsx` uses the host-verified child list.
 Electron continues to load `src/entry.tsx` and use its own preload and storage.
