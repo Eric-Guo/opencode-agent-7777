@@ -1,3 +1,4 @@
+import { rune } from "@/runtime/rune/state"
 import { createEffect } from "solid-js"
 import { render } from "solid-js/web"
 import { AppBaseProviders, AppInterface } from "@/app"
@@ -21,6 +22,9 @@ const agentRoot = document.getElementById("oc-agent")
 const options = {
   activateInElectronOnly: import.meta.env.VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY !== "false",
 }
-if (agentRoot instanceof HTMLElement && isAgent7777Enabled(navigator.userAgent, options.activateInElectronOnly)) {
+if (
+  agentRoot instanceof HTMLElement &&
+  (rune() || isAgent7777Enabled(navigator.userAgent, options.activateInElectronOnly))
+) {
   render(() => <Root />, agentRoot)
 }

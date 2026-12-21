@@ -1,3 +1,5 @@
+import { rune } from "@/runtime/rune/state"
+import { RuneJobs } from "./rune-jobs"
 import { Icon } from "@opencode/ui/icon"
 import { createResource, createSignal, Show, type JSX } from "solid-js"
 import { HISTORY_DIALOG_LIMIT } from "@/constants/session"
@@ -76,6 +78,9 @@ export function SessionHeader(props: {
         data-slot="session-header-controls"
         class="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag] mt-5 max-[720px]:mt-0 max-[720px]:max-w-full max-[720px]:flex-wrap"
       >
+        <Show when={rune() && state.session && !state.session.parentID && currentRuntime()} keyed>
+          {(_runtime) => <RuneJobs />}
+        </Show>
         <Show when={cybrosCurrentUser()}>
           {(user) => (
             <div class="inline-flex h-[30px] items-center justify-center px-2 text-xs font-[650] text-v2-text-text-muted select-none">

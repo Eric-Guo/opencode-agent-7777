@@ -1,3 +1,4 @@
+import { rune } from "@/runtime/rune/state"
 import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
 import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
@@ -111,7 +112,7 @@ export function isAgent7777Enabled(userAgent: string, activateInElectronOnly: bo
 export const windowsElectron =
   isElectronUserAgent(navigator.userAgent) && navigator.platform.toLowerCase().startsWith("win")
 
-if (typeof window !== "undefined") await bootstrapDesktopApi(window)
+if (typeof window !== "undefined" && !rune()) await bootstrapDesktopApi(window)
 
 export function awaitDesktopInitialization() {
   return window.api?.awaitInitialization?.()

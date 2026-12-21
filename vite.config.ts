@@ -22,7 +22,17 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: "opencode-7777:rune",
+      apply: (_, env) => env.mode === "rune",
+      config: () => ({ build: { sourcemap: false } }),
+      transformIndexHtml: {
+        order: "pre",
+        handler: (html) => html.replace("/src/entry.tsx", "/src/rune.ts"),
+      },
+    },
+    {
       name: "opencode-7777:theme-preload",
+      apply: (_, env) => env.mode !== "rune",
       transformIndexHtml(html) {
         return html.replace(
           /<script id="oc-theme-preload-script" src="(?:\/|\.\/)oc-theme-preload\.js"><\/script>/,

@@ -200,6 +200,14 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 
 ## Code Layout Parity Review
 
+The managed Rune build uses `bun run build:rune` and emits `dist-rune/`. Only
+`src/rune.ts` attaches the private embed channel. It loads the authorized profile before
+importing the shared entry so each document gets independent stores, drafts and SDK clients.
+`src/runtime/rune/` translates the generated client’s requests to named host operations.
+The logical SDK origin never needs network access. Unsupported operations fail locally.
+The Job menu in `src/session/header/rune-jobs.tsx` uses the host-verified child list.
+Electron continues to load `src/entry.tsx` and use its own preload and storage.
+
 Enabled model managers open **Connect provider** from `providers/models/manage.tsx`.
 The compact `providers/connect/` dialog, form and attempt machines follow the main app's module boundaries.
 The dialog owns its search, account confirmations and browser authorization steps. The composer captures the

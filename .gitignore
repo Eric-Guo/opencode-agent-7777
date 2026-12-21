@@ -8,3 +8,4 @@ dist/
 dist-shared/
 .DS_Store
 component-tests/test-results/
+dist-rune/

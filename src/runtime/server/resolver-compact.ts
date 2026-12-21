@@ -1,3 +1,4 @@
+import { rune } from "@/runtime/rune/state"
 import { awaitDesktopInitialization } from "@/runtime/platform/platform-bridge"
 import { AGENT_DEFAULT_CONFIG, type AgentStorageKeys } from "@/new-session/agent-default-config"
 
@@ -22,6 +23,8 @@ function configuredServerUrl() {
 }
 
 export function resolveServer(): Promise<ServerInfo> {
+  const host = rune()
+  if (host) return Promise.resolve(host.server)
   const desktopInitialization = awaitDesktopInitialization()
   if (desktopInitialization) {
     return desktopInitialization.then((data) => ({

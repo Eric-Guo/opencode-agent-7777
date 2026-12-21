@@ -1,3 +1,4 @@
+import { rune } from "@/runtime/rune/state"
 import type { OpenCodeEvent } from "@opencode/client/promise"
 import type { ServerInfo } from "@/runtime/server/resolver-compact"
 import { createApiForServer, type ServerClientConfig } from "@/runtime/server/api"
@@ -37,7 +38,7 @@ export function createClientForServer({
 }: ServerClientConfig & {
   server: ServerInfo
 }): OpencodeClient {
-  return createApiForServer({ server, ...config, fetch: serverFetch(server, config.fetch) })
+  return createApiForServer({ server, ...config, fetch: serverFetch(server, rune()?.fetch ?? config.fetch) })
 }
 
 export type ServerSdk = {
