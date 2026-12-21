@@ -5,6 +5,7 @@ export type AttachmentPickerLifecycle = {
   signal: AbortSignal
   selected: () => void
   complete: () => void
+  retire?: () => void
 }
 
 // One compact attachment policy for browser input, content detection and desktop picker filters.

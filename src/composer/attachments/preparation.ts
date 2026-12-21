@@ -99,6 +99,7 @@ export function createAttachmentPreparation(input: {
         result: run.result.promise,
         signal: run.controller.signal,
         current,
+        cancel: () => send({ type: "cancelled", attempt }),
         selected: () => send({ type: "selected", attempt }),
         progress: () => send({ type: "progress", attempt }),
         succeed: (added = false) => send({ type: "succeeded", attempt, added }),

@@ -258,6 +258,7 @@ export function createComposerAttachments(
           {
             signal: work.operation.signal,
             selected: work.operation.selected,
+            retire: work.operation.cancel,
             complete: () => work.operation.succeed(true),
           },
         )

@@ -1,3 +1,4 @@
+import { createRunePicker } from "@/runtime/rune/picker"
 import { rune } from "@/runtime/rune/state"
 import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
@@ -21,6 +22,7 @@ type AttachmentPlatform = {
 export function createPlatformAttachments(
   api: DesktopAttachmentAPI | undefined = typeof window === "undefined" ? undefined : window.api,
 ): AttachmentPlatform {
+  if (rune()) return { openAttachmentPickerDialog: createRunePicker() }
   const attachmentPaths = new WeakMap<File, string>()
   const openFilePicker = api?.openFilePicker?.bind(api)
   const readPickedFile = api?.readPickedFile?.bind(api)

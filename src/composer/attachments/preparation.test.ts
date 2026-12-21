@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test"
 import { createComputed, createRoot, createSignal } from "solid-js"
 import { createPromptState } from "@/composer/state"
 import { browserSuite } from "@/runtime/server/runtime.test-fixture"
+import { createRunePicker } from "@/runtime/rune/picker"
 import { installDOM } from "@/test/dom"
 import { createComposerAttachments, type ComposerAttachmentConfig } from "./attachments"
 
@@ -152,6 +153,46 @@ browserSuite(import.meta.path, () => {
     expect(input.draft.attachments().map((item) => item.filename)).toEqual(["one.txt"])
     await input.attachments.addAttachments([file("fresh.txt")])
     expect(input.draft.attachments().map((item) => item.filename)).toEqual(["one.txt", "fresh.txt"])
+  })
+
+  test("Rune binds change, Escape and a missing cancel to individual picker gestures", async () => {
+    // happy-dom has no native picker. Only simulate the DOM return path here.
+    const open = mock(() => {})
+    Object.defineProperty(window.HTMLInputElement.prototype, "showPicker", { value: open, configurable: true })
+    const input = fixture({ picker: createRunePicker() })
+    const pick = () => input.attachments.pick(() => {}, input.done)
+    const panel = () => document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const choose = (element: HTMLInputElement) => {
+      Object.defineProperty(element, "files", { value: [file()] })
+      element.dispatchEvent(new window.Event("change"))
+    }
+    const escaped = pick()
+    panel().dispatchEvent(new window.Event("cancel"))
+    await escaped
+    expect(input.done).toHaveBeenCalledTimes(1)
+    const abandoned = pick()
+    const old = panel()
+    const resumed = pick()
+    expect(open).toHaveBeenCalledTimes(3)
+    expect(old.isConnected).toBe(false)
+    choose(old)
+    await abandoned
+    expect(input.done).toHaveBeenCalledTimes(1)
+    expect(input.draft.attachments()).toHaveLength(0)
+    choose(panel())
+    await resumed
+    const again = pick()
+    choose(panel())
+    await again
+    expect(input.duplicate).toHaveBeenCalledTimes(1)
+    expect(input.draft.attachments()).toHaveLength(1)
+    const pending = pick()
+    const retired = panel()
+    input.draft.reset()
+    await pending
+    choose(retired)
+    expect(input.draft.attachments()).toHaveLength(0)
+    expect(panel()).toBeNull()
   })
 
   test("browser selection retains its opening scope and cancellation restores focus only for the current picker", async () => {
