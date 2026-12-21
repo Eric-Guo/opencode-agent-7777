@@ -26,7 +26,7 @@ function serverFetch(server: ServerInfo, base = globalThis.fetch) {
   const origin = new URL(server.url).origin
   let queue = queues.get(origin)
   if (!queue) {
-    queue = createRequestQueue({ fetch: base })
+    queue = createRequestQueue({ fetch: base, priorityStop: base === rune()?.fetch })
     queues.set(origin, queue)
   }
   return queue.fetch

@@ -1,4 +1,5 @@
 import type { SessionInfo as Session } from "@opencode/client/promise"
+import { rune } from "@/runtime/rune/state"
 import { sameDirectory } from "@opencode/util/path"
 import type { PromptDraft } from "@/composer/schema"
 import { bounded } from "@/runtime/server/operation"
@@ -39,7 +40,14 @@ export function openRecentSession(session: Session, initialDraft?: PromptDraft) 
       if (current()) restartSessionEventStream()
     })
   }
-  return activate(session, initialDraft)
+  // A delayed recent page can still contain an ID retired by another window.
+  // Check it before replacing the current session and its draft.
+  const loading = rune()
+    ? baseClient.session.get({ sessionID: session.id }, { signal: activation?.signal }).then((row) => {
+        if (current()) return activate(row, initialDraft)
+      })
+    : activate(session, initialDraft)
+  return loading
     .catch((error) => {
       if (!current()) return
       if (!isSessionNotFoundError(error, session.id)) {
@@ -47,6 +55,10 @@ export function openRecentSession(session: Session, initialDraft?: PromptDraft) 
         restartSessionEventStream()
         machine = transitionLoad(machine, { type: "failed", attempt, error })
         setState("error", readableError(error))
+        return
+      }
+      if (rune()) {
+        sessionRemoved(session.id)
         return
       }
       return bounded((signal) => recoverDeletedSession(baseClient, session, signal), { signal: activation?.signal })
@@ -86,6 +98,12 @@ export function sessionRemoved(id: string) {
   currentRuntime()?.requestAncestry.removed(id)
   if (!active || !removed.has(active.id)) {
     if (remaining.length !== recent.length || state.recentSessionsLoading) void refreshRecentSessions()
+    return
+  }
+  const host = rune()
+  if (host) {
+    host.removed(active.id)
+    void activateDraft(server, directory).catch(() => {})
     return
   }
   const roots = records.filter((s) => !s.parentID && !s.time.archived).sort(compareSessionTime)

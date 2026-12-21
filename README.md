@@ -204,6 +204,8 @@ The managed Rune build uses `bun run build:rune` and emits `dist-rune/`. Only
 `src/rune.ts` attaches the private embed channel. It loads the authorized profile before
 importing the shared entry so each document gets independent stores, drafts and SDK clients.
 `src/runtime/rune/` translates the generated client’s requests to named host operations.
+The native host reserves capacity for Stop. Navigation waits for the current draft snapshot,
+with retry and explicit discard if saving fails. Confirmed deletion clears only its selected draft.
 The logical SDK origin never needs network access. Unsupported operations fail locally.
 The Job menu in `src/session/header/rune-jobs.tsx` uses the host-verified child list.
 Electron continues to load `src/entry.tsx` and use its own preload and storage.

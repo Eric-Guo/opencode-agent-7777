@@ -24,26 +24,51 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
     values.delete(keys.promptDraft)
   }
 
-  // Each acknowledged snapshot precedes the next. Coalesce keystrokes during a write.
-  let dirty = false
-  let saving = false
-  async function save() {
-    dirty = true
-    if (saving) return
-    saving = true
-    try {
-      while (dirty) {
-        dirty = false
-        const response = await transport.request({ op: "save", body: Object.fromEntries(values) })
-        if (!response.ok) throw new Error("Draft unavailable")
+  // Keep only the latest snapshot. A failed older write must not strand an edit
+  // that arrived while it was in flight. A failed latest revision waits for retry.
+  let revision = 0
+  let saved = 0
+  let writer: Promise<boolean> | undefined
+  let denied = false
+  let failedRevision = 0
+  async function drain() {
+    while (saved !== revision) {
+      const sending = revision
+      const response = await transport.request({ op: "save", body: Object.fromEntries(values) }).catch(() => undefined)
+      if (response?.ok) {
+        saved = sending
+        continue
       }
-    } catch {
+      denied = response?.status === 403 || response?.status === 401
+      if (!denied && sending !== revision) continue
+      failedRevision = sending
       failed()
-    } finally {
-      saving = false
+      return false
     }
+    return true
+  }
+  function flush(): Promise<boolean> {
+    if (denied) return Promise.resolve(false)
+    if (writer) return writer
+    writer = drain().then((ok) => {
+      writer = undefined
+      return (ok ? saved : failedRevision) === revision ? ok : flush()
+    })
+    return writer
+  }
+  function changed() {
+    revision++
+    void flush()
+  }
+  function removed(id: string) {
+    if (values.get(keys.sessionID) !== id) return
+    values.delete(keys.sessionID)
+    values.delete(keys.promptDraft)
+    changed()
   }
   return {
+    flush,
+    removed,
     server: {
       url: origin,
       localAgent: agent,
@@ -57,10 +82,10 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
       setItem(key: string, value: string) {
         if (values.get(key) === value) return
         values.set(key, value)
-        void save()
+        changed()
       },
       removeItem(key: string) {
-        if (values.delete(key)) void save()
+        if (values.delete(key)) changed()
       },
     },
   }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { createRequestQueue, isSetupRequest, isSlowRequest } from "./request-queue"
 
 function setup(input?: {
+  priorityStop?: boolean
   limit?: number
   slowLimit?: number
   stallMs?: number
@@ -12,6 +13,7 @@ function setup(input?: {
   const logs: Array<{ message: string; data: Record<string, unknown> }> = []
   let clock = 0
   const queue = createRequestQueue({
+    priorityStop: input?.priorityStop,
     limit: input?.limit ?? 2,
     slowLimit: input?.slowLimit,
     stallMs: input?.stallMs,
@@ -34,6 +36,17 @@ function setup(input?: {
 }
 
 describe("createRequestQueue", () => {
+  test("a managed Stop bypasses four held reads and dispatches once", async () => {
+    const input = setup({ priorityStop: true, limit: 4 })
+    const reads = Array.from({ length: 4 }, () => input.queue.fetch("http://server/api/session"))
+    const stop = input.queue.fetch("http://server/api/session/ses_one/interrupt", { method: "POST" })
+    expect(input.pending).toHaveLength(5)
+    expect(input.queue.inflight()).toBe(4)
+    input.pending.forEach((item) => item.resolve())
+    await Promise.all([...reads, stop])
+    expect(input.queue.inflight()).toBe(0)
+  })
+
   test("starts a free slot before the caller continues its synchronous work", async () => {
     const input = setup()
     const response = input.queue.fetch("http://server/api/session")

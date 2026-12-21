@@ -42,6 +42,7 @@ export function isSetupRequest(method: string, pathname: string) {
 
 export function createRequestQueue(input: {
   fetch: typeof globalThis.fetch
+  priorityStop?: boolean
   limit?: number
   slowLimit?: number
   stallMs?: number
@@ -108,6 +109,9 @@ export function createRequestQueue(input: {
       if (request.signal.aborted) throw abortReason(request.signal)
       // The event stream is long-lived; never count it against the request budget.
       if (pathname === "/api/event") return base(request)
+      // The managed bridge reserves a worker for interruption even when four reads are waiting.
+      if (input.priorityStop && request.method === "POST" && /^\/api\/session\/[\w-]+\/interrupt$/.test(pathname))
+        return base(request)
       const id = queue.nextId
       dispatch({
         type: "request.arrived",

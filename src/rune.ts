@@ -19,7 +19,31 @@ async function start() {
   if (!embed?.postMessage) throw new Error("No embed")
   const host = channel((value) => embed.postMessage(value))
   const receive = (event: Event) => {
-    if (event instanceof CustomEvent && event.detail) host.receive(event.detail)
+    if (!(event instanceof CustomEvent) || !event.detail) return
+    const frame = event.detail
+    if (frame.kind === "recover") {
+      document.body.inert = false
+      return
+    }
+    if (frame.kind === "flush") {
+      document.body.inert = true
+      void ready.then(async (config) => {
+        const saved = await config.flush()
+        if (!saved) document.body.inert = false
+        if (saved) document.getElementById("sigma-save-error")?.remove()
+        embed.postMessage(JSON.stringify({ kind: "flushed", saved, attempt: frame.attempt }))
+      })
+      return
+    }
+    if (frame.kind === "deleted") {
+      void ready.then(async (config) => {
+        config.removed(frame.session)
+        const { sessionRemoved } = await import("./home/sessions/switcher-compact")
+        sessionRemoved(frame.session)
+      })
+      return
+    }
+    host.receive(frame)
   }
   window.addEventListener("opencode:message", receive)
   window.addEventListener(
@@ -30,19 +54,20 @@ async function start() {
     },
     { once: true },
   )
-  attach(
-    await profile(host, () => {
-      if (document.getElementById("sigma-save-error")) return
-      const warning = document.createElement("div")
-      warning.id = "sigma-save-error"
-      warning.role = "alert"
-      warning.textContent = "Draft could not be saved. Copy your changes before leaving."
-      document.body.prepend(warning)
-    }),
-  )
+  const ready = profile(host, () => {
+    if (document.getElementById("sigma-save-error")) return
+    const warning = document.createElement("div")
+    warning.id = "sigma-save-error"
+    warning.role = "alert"
+    warning.textContent = "Draft could not be saved. Copy your changes before leaving."
+    document.body.prepend(warning)
+  })
+  attach(await ready)
+  embed.postMessage(JSON.stringify({ kind: "started" }))
   await import("./entry")
 }
 
 void start().catch(() => {
+  port()?.postMessage(JSON.stringify({ kind: "failed" }))
   document.body.textContent = "SigmaAgents could not connect. Reopen this tab or continue in Electron."
 })

@@ -69,6 +69,7 @@ function isSettledFormError(error: unknown, formID: string) {
 export async function replyForm(input: SessionFormReplyInput, signal?: AbortSignal): Promise<void | "already-settled"> {
   const active = captureSessionOwnership()
   if (!active) throw new Error(translateSync("error.sessionNotReady"))
+  const scope = draftScope()
   let settled = false
   try {
     await active.client.session.form.reply(input, { signal })
@@ -77,34 +78,30 @@ export async function replyForm(input: SessionFormReplyInput, signal?: AbortSign
     settled = true
   }
   if (!active.current()) return
+  drafts.forget(scope, { sessionID: input.sessionID, id: input.formID })
   settleRequest("form", { sessionID: input.sessionID, id: input.formID })
   setState("form", input.sessionID, (current = []) => current.filter((form) => form.id !== input.formID))
   active.runtime.schedule(120)
   if (settled) return "already-settled"
 }
 
-function respondToQuestion(request: FormInfo, answer?: FormAnswer) {
-  const scope = draftScope()
-  const target = { sessionID: request.sessionID, formID: request.id }
-  respondToRequest("form", request, async (client, signal) => {
-    if (answer === undefined) await client.session.form.cancel(target, { signal })
-    else await client.session.form.reply({ ...target, answer }, { signal })
-    if (!signal.aborted) drafts.forget(scope, request)
-  })
-}
-
 export function replyQuestion(request: FormInfo, answer: FormAnswer) {
-  respondToQuestion(request, answer)
+  respondToForm(request, answer)
 }
 
 export function rejectQuestion(request: FormInfo) {
-  respondToQuestion(request)
+  respondToForm(request)
 }
 
 export function submitElicitationResponse(request: FormWithLocation, answer?: FormAnswer) {
+  respondToForm(request, answer)
+}
+
+function respondToForm(request: FormWithLocation, answer?: FormAnswer) {
   const { sessionID, id: formID } = request
   const directory = sessionID === "global" ? request.location?.directory : undefined
   if (sessionID === "global" && (!directory || !isCurrentDirectory(directory))) return
+  const scope = draftScope(directory)
   respondToRequest("form", request, async (client, signal) => {
     const options = {
       signal,
@@ -116,5 +113,6 @@ export function submitElicitationResponse(request: FormWithLocation, answer?: Fo
     } catch (error) {
       if (!isSettledFormError(error, formID)) throw error
     }
+    if (!signal.aborted) drafts.forget(scope, request)
   })
 }

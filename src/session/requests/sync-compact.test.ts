@@ -8,7 +8,14 @@ import {
 } from "@opencode/client/promise"
 import { reconcile } from "solid-js/store"
 import { setSessionClient, setState, state } from "@/runtime/server/session-store-compact"
-import { handleFormEvent, refreshForms, replyQuestion, rejectQuestion } from "./form-sync-compact"
+import {
+  handleFormEvent,
+  openQuestionDraft,
+  refreshForms,
+  replyQuestion,
+  rejectQuestion,
+  submitElicitationResponse,
+} from "./form-sync-compact"
 import { handlePermissionEvent, refreshPermissions, decidePermission } from "./permission-sync-compact"
 
 const session = () => ({ id: "parent", location: { directory: "/repo" } }) as SessionInfo
@@ -43,6 +50,7 @@ afterEach(() => {
   jest.useRealTimers()
   setSessionClient(undefined)
   setState("session", undefined)
+  setState("server", undefined)
   setState("permission", reconcile({}))
   setState("form", reconcile({}))
   setState("permissionResponding", undefined)
@@ -318,4 +326,47 @@ for (const action of cases) {
       await Bun.sleep(0)
     })
   })
+}
+
+for (const sessionID of ["child", "global"]) {
+  for (const action of ["answer", "dismiss"]) {
+    test.each([
+      [404, "FormNotFoundError", "request", true],
+      [409, "FormAlreadySettledError", "request", true],
+      [409, "FormAlreadySettledError", "other", false],
+      [403, "Forbidden", "request", false],
+      [503, "Unavailable", "request", false],
+    ] as const)(`%i %s for %s during ${sessionID} ${action}`, async (status, tag, id, settled) => {
+      const request = { ...question(), sessionID, location: { directory: "/repo" } }
+      const other = { ...request, id: "next" }
+      const baseUrl = "https://sigma.invalid"
+      const calls: string[] = []
+      setState("server", { url: baseUrl, localAgent: "7777" })
+      setSessionClient(
+        OpenCode.make({
+          baseUrl,
+          fetch: Object.assign(
+            async (resource: RequestInfo | URL, init?: RequestInit) => {
+              calls.push(new Request(resource, init).method)
+              return Response.json({ _tag: tag, id, message: "Form closed" }, { status })
+            },
+            { preconnect() {} },
+          ),
+        }),
+        session(),
+      )
+      setState("form", reconcile({ [sessionID]: [request, other] }))
+      openQuestionDraft(request)!.save({ tab: 1, answers: [] })
+      openQuestionDraft(other)!.save({ tab: 2, answers: [] })
+      const answer = action === "answer" ? { choice: "yes" } : undefined
+      if (sessionID === "global") submitElicitationResponse(request, answer)
+      else if (answer) replyQuestion(request, answer)
+      else rejectQuestion(request)
+      await Bun.sleep(0)
+      expect(calls).toEqual([answer ? "POST" : "DELETE"])
+      expect(state.form[sessionID]?.map((item) => item.id)).toEqual(settled ? ["next"] : ["request", "next"])
+      expect(openQuestionDraft(request)?.initial?.tab).toBe(settled ? undefined : 1)
+      expect(openQuestionDraft(other)?.initial?.tab).toBe(2)
+    })
+  }
 }

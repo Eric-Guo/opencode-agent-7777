@@ -1,3 +1,4 @@
+import { rune } from "@/runtime/rune/state"
 import { translateSync } from "@/runtime/i18n/language"
 import type { SessionRecord } from "@/runtime/persistence/storage-compact"
 import type { OpencodeClient } from "@/runtime/server/directory-client-compact"
@@ -17,6 +18,7 @@ export async function restoreSession(
   } catch (error) {
     // Activating a draft clears the saved ID. Only the server can confirm it is gone.
     if (!isSessionNotFoundError(error, record.id)) throw error
+    rune()?.removed(record.id)
   }
 }
 

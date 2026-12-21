@@ -18,6 +18,8 @@ import {
   setState,
   state,
 } from "@/runtime/server/session-store-compact"
+import { rune } from "@/runtime/rune/state"
+import { isSessionNotFoundError } from "./errors"
 import { bounded } from "./operation"
 import { createLoadState, transitionLoad } from "./load-machine"
 import { clearReadError, reportReadError } from "./read-errors"
@@ -87,6 +89,13 @@ export function restartSessionEventStream() {
     retry: restartSessionEventStream,
     greeting() {
       if (!runtime) return
+      // A disconnect may have hidden a peer's deletion. Only the exact typed
+      // missing response may retire the selection after a new greeting.
+      if (rune()) {
+        void client.session.get({ sessionID: runtime.id }, { signal: runtime.signal }).catch((error) => {
+          if (runtime === currentRuntime() && isSessionNotFoundError(error, runtime.id)) sessionRemoved(runtime.id)
+        })
+      }
       runtime.shells()?.refresh()
       scheduleMessageRefresh(0)
       refreshPendingRequests()

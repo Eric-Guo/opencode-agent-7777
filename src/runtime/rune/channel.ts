@@ -18,7 +18,8 @@ export function channel(post: (message: string) => void) {
 
   function request(input: { op: string; body?: unknown }, signal?: AbortSignal): Promise<Response> {
     if (closed || signal?.aborted) return Promise.reject(new DOMException("Disposed", "AbortError"))
-    if (pending.size >= 8) return Promise.reject(new Error("Too many pending requests"))
+    const limit = input.op === "stop" ? 8 : 7
+    if (pending.size >= limit) return Promise.resolve(Response.json({ error: "Sigma is busy" }, { status: 429 }))
     const id = ++serial
     const message = JSON.stringify(input)
     if (encoder.encode(message).length > 32 << 20) return Promise.reject(new Error("Payload exceeds 32 MiB"))
@@ -43,6 +44,8 @@ export function channel(post: (message: string) => void) {
         },
         receive(frame) {
           if (frame.ack !== undefined) return task.ack?.(frame.ack)
+          // A rejected late chunk must not concatenate an error with a partial result.
+          if (frame.status >= 400) data = ""
           data += frame.text
           if (!frame.last) return
           if (frame.event) {
