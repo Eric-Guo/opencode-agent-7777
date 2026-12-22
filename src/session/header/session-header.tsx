@@ -62,7 +62,7 @@ export function SessionHeader(props: {
   const targetLocale = () => nextLocale(language.locale())
   const [recorderStatusSummary, setRecorderStatusSummary] = createSignal(language.t("recorder.status.fetch"))
   const [cybrosCurrentUser] = createResource(
-    () => ({ ssoJwtSecretKey: state.server?.ssoJwtSecretKey }),
+    () => !rune() && { ssoJwtSecretKey: state.server?.ssoJwtSecretKey },
     ({ ssoJwtSecretKey }) => fetchCybrosCurrentUser(ssoJwtSecretKey),
   )
 
@@ -75,10 +75,12 @@ export function SessionHeader(props: {
     >
       <div class="min-w-0 max-[720px]:w-full">
         <h1 class="m-0 min-w-0">
-          <CompactProjectSelector />
+          <Show when={!rune()} fallback={<span data-slot="meeting-title">PLM Meeting</span>}>
+            <CompactProjectSelector />
+          </Show>
         </h1>
         <p class="m-0 mt-1 text-xs leading-[1.2] text-v2-text-text-faint">
-          {props.status} · {recorderStatusSummary()}
+          {props.status} · {rune() ? language.t("meeting.electron") : recorderStatusSummary()}
         </p>
       </div>
       <div
@@ -162,7 +164,9 @@ export function SessionHeader(props: {
         >
           {language.locale().toUpperCase()}
         </button>
-        <RecorderControl onStatusSummaryChange={setRecorderStatusSummary} />
+        <Show when={!rune()}>
+          <RecorderControl onStatusSummaryChange={setRecorderStatusSummary} />
+        </Show>
       </div>
     </header>
   )

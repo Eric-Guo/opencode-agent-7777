@@ -68,7 +68,7 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
     status: () => state.sessionStatus,
   })
   const region = createActiveSessionRegion(timeline.visibleMessages)
-  const files = SHOW_FILE_TREE_PANEL ? createSessionFiles() : undefined
+  const files = SHOW_FILE_TREE_PANEL && !rune() ? createSessionFiles() : undefined
   const layout = useSessionLayout({
     userDialogCount: timeline.userDialogCount,
   })

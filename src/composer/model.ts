@@ -74,7 +74,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     const active = location()
     return active && createDirectorySdk(active.server, active.directory)
   }
-  const files = createFileSearch(directorySdk)
+  const files = host ? undefined : createFileSearch(directorySdk)
   const searchSource = createMemo(() => ({ location: location(), data: currentData() }))
   createEffect(() => {
     const active = location()
@@ -85,7 +85,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     }
     void catalog.load(data, active.directory)
   })
-  onCleanup(files.clear)
+  if (files) onCleanup(files.clear)
   const slashCommands = createClientSlashCommands({
     commands: createMemo(() => {
       const actions = adapter.commands?.() ?? []
@@ -171,7 +171,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     searchContextFiles: async (query, signal) => {
       const active = location()
-      if (!active) return []
+      if (!active || !files) return []
       const paths = await files.searchFilesAndDirectories(query, signal)
       signal?.throwIfAborted()
       if (files.state.status === "failed") throw new Error("File search failed")
@@ -188,10 +188,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       scope: adapter.state.scope,
       dropTarget: () => document.getElementById("oc-agent") ?? undefined,
       directory: () => currentDirectory() ?? "",
-      destination: () => {
-        const active = directorySdk()
-        return active ? createAttachmentDestination(active) : undefined
-      },
+      destination: host
+        ? undefined
+        : () => {
+            const active = directorySdk()
+            return active ? createAttachmentDestination(active) : undefined
+          },
       isDialogActive: () => adapter.disabled() || !!dialog.active,
       warn: () => adapter.onAttachmentError(language.t("prompt.unsupportedFiles")),
       duplicate: () => adapter.onAttachmentError(language.t("prompt.attachmentDuplicate")),

@@ -215,6 +215,11 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 
 ## Code Layout Parity Review
 
+The managed Meeting entry requires the host’s PLM Meeting identity, directory,
+welcome and storage keys. Use Electron for project selection, project files,
+recording, audio uploads, transcription and minutes actions. These controllers
+stay unmounted in Rune. Inline text and image attachments keep their draft receipts.
+
 The managed Rune build uses `bun run build:rune` and emits `dist-rune/`. Only
 `src/rune.ts` attaches the private embed channel. It loads the authorized profile before
 importing the shared entry so each document gets independent stores, drafts and SDK clients.
