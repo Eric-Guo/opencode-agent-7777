@@ -18,7 +18,10 @@ export function createRunePicker() {
     input.multiple = !!options.multiple
     // Avoid asking the macOS panel to expand overlapping wildcard and MIME
     // filters. The composer still validates every chosen file.
-    input.accept = [...ACCEPTED_FILE_EXTENSIONS, "jpeg"].map((ext) => "." + ext).join(",")
+    input.accept = [...ACCEPTED_FILE_EXTENSIONS, "jpeg"]
+      .filter((ext) => !["mp3", "m4a", "wav"].includes(ext))
+      .map((ext) => "." + ext)
+      .join(",")
     const choice = Promise.withResolvers<File[]>()
     const close = (files: File[]) => {
       if (retire !== supersede) return

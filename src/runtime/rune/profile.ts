@@ -1,4 +1,5 @@
 import { AGENT_DEFAULT_CONFIG, type AgentDefaultConfig } from "@/new-session/agent-default-config"
+import { DEFAULT_SESSION_DIRECTORY_NAME } from "@/constants/session"
 import type { channel } from "./channel"
 import { origin } from "./operations"
 
@@ -15,8 +16,18 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
   const input: Bootstrap = await response.json()
   const settings = input.settings
   const agent = settings.localAgent
-  if (!input.directory || !["7777", "cybros-bi"].includes(agent)) throw new Error("Missing Sigma destination")
-  const keys = settings.storageKeys ?? AGENT_DEFAULT_CONFIG.storageKeys
+  const keys = settings.storageKeys
+  const expected = AGENT_DEFAULT_CONFIG.storageKeys
+  if (
+    agent !== "plm-meeting" ||
+    !input.directory.startsWith("/") ||
+    !input.directory.endsWith("/" + DEFAULT_SESSION_DIRECTORY_NAME) ||
+    keys?.sessionID !== expected.sessionID ||
+    keys.sessionDirectory !== expected.sessionDirectory ||
+    keys.promptDraft !== expected.promptDraft ||
+    !settings.welcomeText?.trim()
+  )
+    throw new Error("Missing Meeting destination")
   const values = new Map(Object.entries(input.entries))
   values.set(keys.sessionDirectory, input.directory)
 
@@ -101,7 +112,7 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
     server: {
       url: origin,
       localAgent: agent,
-      welcomeText: settings.welcomeText ?? (agent === "7777" ? AGENT_DEFAULT_CONFIG.welcomeText : "Cybros BI"),
+      welcomeText: settings.welcomeText,
       suggestedQuestions: settings.suggestedQuestions ?? [],
       storageKeys: keys,
     },

@@ -1,6 +1,7 @@
 import { dict as en } from "./en"
 
 export const dict = {
+  "meeting.electron": "请在 Electron 中使用录音、转写、会议纪要、导出和项目文件功能。",
   "error.stopRecover": "未确认停止。请检查对话，清空编辑器后可恢复原草稿。",
   "error.restorePrompt": "恢复草稿",
   "error.stopReviewed": "已查看",

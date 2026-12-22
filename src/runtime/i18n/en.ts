@@ -1,4 +1,5 @@
 export const dict = {
+  "meeting.electron": "Use Electron for recording, transcription, minutes, exports and project files.",
   "error.stopRecover": "Stop unconfirmed. Check the conversation, then empty the editor to recover the original draft.",
   "error.restorePrompt": "Restore draft",
   "error.stopReviewed": "Reviewed",
