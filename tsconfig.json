@@ -20,6 +20,15 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "server", "src/**/*.json", "scripts/build-shared*.ts", "scripts/native-smoke.ts", "vite.config.ts", "package.json"],
-  "exclude": ["dist", "node_modules/.ts-dist"]
+  "include": [
+    "src",
+    "server",
+    "src/**/*.json",
+    "scripts/build-shared*.ts",
+    "scripts/native-smoke.ts",
+    "scripts/build-rune.ts",
+    "vite.config.ts",
+    "package.json"
+  ],
+  "exclude": ["src/rune.ts", "src/session/header/rune-jobs.tsx", "dist", "node_modules/.ts-dist"]
 }

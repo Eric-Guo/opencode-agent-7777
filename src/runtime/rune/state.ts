@@ -1,7 +1,7 @@
-import type { ServerInfo } from "../server/resolver-compact"
+import type { profile } from "./profile"
 
 type Host = {
-  server: ServerInfo
+  server: Awaited<ReturnType<typeof profile>>["server"]
   select(id?: string, created?: boolean): void
   removed(id: string): void
   fetch: typeof fetch
