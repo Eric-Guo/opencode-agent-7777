@@ -29,11 +29,25 @@ describe("prompt admission identity", () => {
 
   test("a model from a cold catalog is only restored for the matching retry", () => {
     const cold = { ...payload, metadata: { agent: payload.metadata.agent } }
-    expect(createPromptAdmission(server, cold, saved, true).input).toEqual(first.input)
-    const next = createPromptAdmission(server, { ...cold, text: "new" }, saved, true)
+    expect(createPromptAdmission(server, cold, saved, { catalogUnavailable: true }).input).toEqual(first.input)
+    const next = createPromptAdmission(server, { ...cold, text: "new" }, saved, { catalogUnavailable: true })
     expect(next.input.metadata).toEqual(cold.metadata)
     expect(next.replay).toBe(false)
     expect(createPromptAdmission(server, cold, saved).replay).toBe(false)
+  })
+
+  test("idle Send recognizes only the original queued request", () => {
+    const idle = { ...payload, delivery: "steer" as const }
+    const options = { idleSend: true }
+    expect(createPromptAdmission(server, idle, saved, options).input).toEqual(first.input)
+    expect(createPromptAdmission("http://localhost:4097", idle, saved, options).replay).toBe(false)
+    expect(createPromptAdmission(server, { ...idle, sessionID: "ses_other" }, saved, options).replay).toBe(false)
+    expect(
+      createPromptAdmission(server, { ...idle, metadata: { ...idle.metadata, agent: "cybros-bi" } }, saved, options)
+        .replay,
+    ).toBe(false)
+    expect(createPromptAdmission(server, { ...idle, files: [] }, saved, options).replay).toBe(false)
+    expect(createPromptAdmission(server, { ...idle, text: "edited" }, saved, options).replay).toBe(false)
   })
 
   test.each<[string, Partial<Parameters<typeof createPromptAdmission>[1]>]>([

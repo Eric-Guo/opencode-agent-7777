@@ -184,6 +184,14 @@ export function createSessionData(input: {
       deliveredPrompt: cache.deliveredPrompt,
       echo: cache.echo,
       dropEcho: cache.dropEcho,
+      recordReplay(item: SessionInboxInfo) {
+        pending.recordReplay(item, ++revision)
+      },
+      replaying: pending.replaying,
+      withdrawPending(id: string) {
+        revision++
+        batch(() => cache.pendingChanged(pending.withdraw(id, revision), revision))
+      },
       updatePending(update: (items: SessionInboxInfo[]) => SessionInboxInfo[]) {
         const before = pending.list()
         const next = update(before)

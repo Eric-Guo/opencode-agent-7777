@@ -687,6 +687,101 @@ browserSuite(import.meta.path, () => {
         },
       )
 
+      test(`${agent} targets a queued replay while the inbox refresh is held`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        const sent = Promise.withResolvers<SessionPromptInput>()
+        const failed = Promise.withResolvers<never>()
+        const inbox = Promise.withResolvers<[]>()
+        const requests: string[] = []
+        const stops: string[] = []
+        const api = client({
+          async send(input) {
+            requests.push(input.id!)
+            if (requests.length === 1) {
+              sent.resolve(input)
+              return failed.promise
+            }
+            return {
+              id: input.id,
+              sessionID: input.sessionID,
+              type: "user",
+              delivery: input.delivery,
+              payload: { text: input.text },
+              time: { created: 2 },
+            }
+          },
+        })
+        const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+          stops.push(input.inboxID)
+          if (stops.length === 1) throw new Error("offline")
+          return { status: input.inboxID === "msg_a" ? "interrupted" : "withdrawn" }
+        }
+        Object.assign(api.session.inbox, { list: () => inbox.promise })
+        setSessionClient(
+          Object.assign(api, {
+            experimental: { session: { stopPrompt } },
+            message: { list: async () => ({ data: [], cursor: {} }) },
+          }),
+        )
+        const runtime = currentRuntime()!
+        runtime.setStatus({ type: "busy" })
+        runtime.echo({ id: "msg_a", type: "user", text: "streaming", time: { created: 1 } })
+        const first = submitPrompt({ delivery: "queue" })
+        const b = (await sent.promise).id!
+        abortPrompt()
+        failed.reject(new Error("before admission"))
+        await first
+        const refresh = runtime.refreshMessages()
+        await submitPrompt({ delivery: "queue" })
+        expect(requests).toEqual([b, b])
+        expect(state.sessionPending).toEqual([])
+        abortPrompt()
+        abortPrompt()
+        await settleSubmissions()
+        expect(stops).toEqual([b, b])
+        runtime.apply({
+          id: "enqueued-b",
+          created: 2,
+          durable: { aggregateID: "session", seq: 1, version: 1 },
+          type: "session.inbox.enqueued",
+          data: {
+            sessionID: "session",
+            inboxID: b,
+            item: { type: "user", delivery: "queue", payload: { text: "B" } },
+          },
+        })
+        expect(state.sessionPending).toEqual([])
+        abortPrompt()
+        await settleSubmissions()
+        expect(stops).toEqual([b, b, "msg_a"])
+        inbox.resolve([])
+        await refresh
+      })
+
+      test(`${agent} reconciles an unchanged queued draft when idle Send selects steer`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        const requests: SessionPromptInput[] = []
+        const api = client({
+          async send(input) {
+            requests.push(input)
+            if (requests.length === 1) throw new Error("lost receipt")
+          },
+        })
+        setSessionClient(api)
+        setSessionStatus({ type: "busy" })
+        await submitPrompt({ delivery: "queue" })
+        const saved = prompt.store[0].retry!
+        setSessionClient(api)
+        prompt.restore({ ...draft(), retry: saved })
+        await submitPrompt({ delivery: "steer" })
+        expect(requests).toHaveLength(2)
+        expect(requests[1]).toMatchObject({ id: saved.id, delivery: "queue", files: requests[0].files })
+        expect(state.sessionMessages).toEqual([])
+        expect(state.sessionPending).toEqual([])
+      })
+
       test(`${agent} retains a queued ID after admission while a peer is visible`, async () => {
         setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
         setState("session", { ...session(), agent })

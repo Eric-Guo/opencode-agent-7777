@@ -81,7 +81,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     return
   const historyPrompt = clonePrompt(prompt.store[0].prompt)
   const previousRevert = state.session?.revert
-  const delivery = options?.delivery ?? "steer"
+  const requested = options?.delivery ?? "steer"
   const selection = createPromptModelSelection()
   const selected = selection.current()
   const selectedModel = selected ? { providerID: selected.providerID, modelID: selected.modelID } : undefined
@@ -101,7 +101,7 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
   // Managed Stop belongs to this write even while a peer is running.
   // Standalone clients keep the current session interrupt for follow-ups.
   const stop = !command && (optimisticBusy || server?.url === origin) ? new AbortController() : undefined
-  const snapshot = { prompt: submission.prompt, request, model, variant, delivery, command, owner, stop }
+  const snapshot = { prompt: submission.prompt, request, model, variant, delivery: requested, command, owner, stop }
   let machine = transitionComposerSubmit(submissions.get(owner) ?? createComposerSubmitState<Submission>(), {
     type: "submit",
     creating: !active,
@@ -130,13 +130,14 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
           {
             sessionID,
             ...request,
-            delivery,
+            delivery: requested,
             metadata: { ...request.metadata, agent: target.localAgent, ...(model ? { model } : {}) },
           },
           saved,
-          catalogUnavailable,
+          { catalogUnavailable, idleSend: server?.url === origin && optimisticBusy },
         )
     admission = attemptPrompt
+    const delivery = attemptPrompt?.input.delivery ?? requested
     const outgoingModel = attemptPrompt?.input.metadata.model ?? model
     const observed = () => attemptPrompt && runtime.admitted(attemptPrompt.input.id)
     const accepted = () => {
@@ -250,17 +251,16 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
       else await interrupt(target, attemptPrompt.input.id)
       return accepted()
     }
-    // A replay receipt may describe a delivered message outside loaded history.
-    // The scheduled inbox read establishes whether a replay is still pending.
     // A peer changing C advances the shared revision without acknowledging B.
-    const unchanged = runtime.pendingRevision() === revision
-    if (
-      admitted &&
-      !attemptPrompt?.replay &&
-      target.current() &&
-      (unchanged || (server?.url === origin && admitted.id === attemptPrompt?.input.id && !observed()))
-    ) {
-      runtime.updatePending((items) => [...items.filter((item) => item.id !== admitted.id), admitted])
+    if (admitted && target.current()) {
+      const own = server?.url === origin && admitted.id === attemptPrompt?.input.id && !observed()
+      if (attemptPrompt?.replay) {
+        // A replay can describe delivered work outside loaded history. Keep
+        // Stop on its ID without projecting a row before the inbox catches up.
+        if (own && admitted.delivery === "queue") runtime.recordReplay(admitted)
+      } else if (own || runtime.pendingRevision() === revision) {
+        runtime.updatePending((items) => [...items.filter((item) => item.id !== admitted.id), admitted])
+      }
     }
     accepted()
   }
@@ -318,8 +318,9 @@ export function abortPrompt() {
   if (state.server?.url === origin) {
     const visible = state.sessionMessages.findLast((message) => message.type === "user" || message.type === "idle")
     const submitted = targets.get(active.runtime)
-    const queued = state.sessionPending.find((item) => item.id === submitted)
-    const id = queued?.id ?? (visible?.type === "user" ? visible.id : submitted)
+    const queued =
+      submitted && (active.runtime.replaying(submitted) || state.sessionPending.some((item) => item.id === submitted))
+    const id = queued || visible?.type !== "user" ? submitted : visible.id
     if (id) return void trackSubmission(stopSubmitted(active, id))
     setState("error", translateSync("error.stopUnconfirmed"))
     return
@@ -346,7 +347,7 @@ async function stopSubmitted(active: SubmissionTarget, inboxID: string) {
   if (!active.current()) return status
   if (status === "withdrawn") {
     active.runtime.dropEcho(inboxID)
-    active.runtime.updatePending((items) => items.filter((item) => item.id !== inboxID))
+    active.runtime.withdrawPending(inboxID)
   }
   if (result?.status === "shared") setState("error", translateSync("error.stopShared"))
   if (!result || result.status === "unknown" || result.status === "inactive")

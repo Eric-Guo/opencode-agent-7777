@@ -2,7 +2,7 @@ import type { OpenCodeEvent, SessionInboxInfo } from "@opencode/client/promise"
 import { batch } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 
-type Receipt = { item: SessionInboxInfo; removed: boolean; revision: number }
+type Receipt = { item: SessionInboxInfo; status: "pending" | "replay" | "removed"; revision: number }
 export type PendingChanges = { retained: Set<string>; removed: string[] }
 
 // An HTTP receipt overrides the shared inbox until an event for its ID or a later snapshot acknowledges it.
@@ -14,16 +14,27 @@ export function createSessionPending(shared: () => SessionInboxInfo[]) {
   function get(id: string) {
     const receipt = local.receipts[id]
     if (!receipt) return shared().findLast((item) => item.id === id)
-    if (!receipt.removed) return receipt.item
+    if (receipt.status === "pending") return receipt.item
   }
   return {
     revision: () => local.revision,
     get,
+    recordReplay(item: SessionInboxInfo, revision: number) {
+      setLocal("receipts", item.id, { item, status: "replay", revision })
+    },
+    replaying(id: string) {
+      return local.receipts[id]?.status === "replay"
+    },
+    withdraw(id: string, revision: number) {
+      // Include hidden replays so an older enqueue cannot undo a confirmed withdrawal.
+      const item = local.receipts[id]?.item ?? get(id)
+      return this.replace(item ? [item] : [], [], revision)
+    },
     list() {
       const items = new Map(shared().map((item) => [item.id, item]))
       for (const [id, receipt] of Object.entries(local.receipts)) {
-        if (!receipt) continue
-        if (receipt.removed) items.delete(id)
+        if (!receipt || receipt.status === "replay") continue
+        if (receipt.status === "removed") items.delete(id)
         else items.set(id, receipt.item)
       }
       return [...items.values()]
@@ -34,13 +45,13 @@ export function createSessionPending(shared: () => SessionInboxInfo[]) {
       const removed: string[] = []
       for (const item of next) {
         retained.add(item.id)
-        setLocal("receipts", item.id, { item: structuredClone(unwrap(item)), removed: false, revision })
+        setLocal("receipts", item.id, { item: structuredClone(unwrap(item)), status: "pending", revision })
       }
       for (const item of before) {
         if (retained.has(item.id)) continue
         removed.push(item.id)
         // DELETE is idempotent. A later delivery event can still need the HTTP-only payload.
-        setLocal("receipts", item.id, { item: structuredClone(unwrap(item)), removed: true, revision })
+        setLocal("receipts", item.id, { item: structuredClone(unwrap(item)), status: "removed", revision })
       }
       return { retained, removed }
     },
@@ -61,18 +72,18 @@ export function createSessionPending(shared: () => SessionInboxInfo[]) {
       if (
         event.type === "session.inbox.enqueued" &&
         receipt?.item.time.created === event.created &&
-        (receipt.removed || receipt.item.delivery !== event.data.item.delivery)
+        (receipt.status === "removed" || receipt.item.delivery !== event.data.item.delivery)
       )
         return { superseded: true }
       const delivered = event.type === "session.inbox.delivered" && id ? (receipt?.item ?? get(id)) : undefined
-      if (event.type === "session.inbox.delivery.changed" && receipt?.removed) return { refresh: true }
+      if (event.type === "session.inbox.delivery.changed" && receipt?.status === "removed") return { refresh: true }
       setLocal("receipts", id, undefined)
       if (event.type === "session.inbox.delivery.changed" && !shared().some((item) => item.id === id)) {
         // The shared reducer cannot promote an item that only the HTTP response has supplied.
         if (id && receipt)
           setLocal("receipts", id, {
             item: { ...structuredClone(unwrap(receipt.item)), delivery: event.data.delivery },
-            removed: false,
+            status: "pending",
             revision,
           })
         return { refresh: true }

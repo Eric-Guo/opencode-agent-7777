@@ -43,6 +43,9 @@ export type SessionRuntime = {
   deliveredPrompt: (messageID: string) => SessionMessageUser | undefined
   echo: (message: SessionMessageInfo) => void
   dropEcho: (messageID: string) => void
+  recordReplay: (item: SessionInboxInfo) => void
+  replaying: (id: string) => boolean
+  withdrawPending: (id: string) => void
   updatePending: (update: (items: SessionInboxInfo[]) => SessionInboxInfo[]) => void
   apply: (event: OpenCodeEvent) => boolean
 }
