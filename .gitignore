@@ -10,3 +10,6 @@ dist-shared/
 component-tests/test-results/
 
 .local/
+
+dist-rune/
+.rune-*/

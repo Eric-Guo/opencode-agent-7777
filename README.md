@@ -104,6 +104,17 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+The browser and Electron use the Nexus bridge and `src/entry.tsx`. Managed Rune documents
+use `src/rune.ts` and the host's named OpenCode operations for 7777 and Cybros BI.
+The host does not expose Nexus workspace or management routes. Keep those clients separate.
+
+Run `bun run build:rune` to produce `dist-rune/` and `bun run test:rune` to check the managed
+composer, requests and host transport. Both commands need Git, tar and the main commit pinned in
+`scripts/build-rune.ts` in local history. Update that pin when rebasing onto a new main.
+The script stages the matching OpenCode application in a temporary directory, applies this
+checkout's Rune modules and shared attachment and request handling, then typechecks the result.
+No sibling 7777 checkout is required.
+
 Use **Find in conversation** or press Cmd+F or Ctrl+F while the header or transcript has focus.
 Each nested transcript searches its own rendered prompts and replies. Enter and Shift+Enter move between
 matches. Escape closes search. Context usage counts loaded prompts and replies, excluding queued inputs.

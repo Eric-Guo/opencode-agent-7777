@@ -31,6 +31,7 @@ function nexusPlugin(): Plugin {
 
   return {
     name: "nexus-bridge",
+    apply: (_, env) => env.mode !== "rune",
     configResolved(config) {
       env = loadEnv(config.mode, config.envDir, ["NEXUS_MEMBER_TOKEN", "NEXUS_URL", "OPENCODE_SERVICE_FILE"])
     },
@@ -58,10 +59,14 @@ export default defineConfig({
     {
       name: "opencode-7777:rune",
       apply: (_, env) => env.mode === "rune",
-      config: () => ({ build: { sourcemap: false } }),
+      config() {
+        const source = process.env.RUNE_SOURCE
+        if (!source) throw new Error("Use bun run build:rune to stage the managed application")
+        return { build: { sourcemap: false }, resolve: { alias: { "@": source } } }
+      },
       transformIndexHtml: {
         order: "pre",
-        handler: (html) => html.replace("/src/entry.tsx", "/src/rune.ts"),
+        handler: (html) => html.replace("/src/entry.tsx", "@/rune.ts"),
       },
     },
     {
