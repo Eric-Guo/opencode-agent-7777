@@ -138,6 +138,48 @@ test("cancelling an unsent request does not cancel a Stop that passed it", async
   await expect(save).rejects.toMatchObject({ name: "AbortError" })
 })
 
+test("catalog reads wait for capacity and leave a slot for Stop", async () => {
+  const sent: number[] = []
+  const firstBatch = Promise.withResolvers<void>()
+  const nextBatch = Promise.withResolvers<void>()
+  const port = channel((value) => {
+    sent.push(JSON.parse(value).id)
+    if (sent.length === 6) firstBatch.resolve()
+    if (sent.length === 9) nextBatch.resolve()
+  })
+  const calls = Array.from({ length: 8 }, () => port.request({ op: "models" }))
+  await firstBatch.promise
+  const stop = port.request({ op: "stop" })
+  expect(sent).toEqual([1, 2, 3, 4, 5, 6, 7])
+  const reply = (id: number) => port.receive({ id, status: 200, event: false, text: "{}", last: true })
+  for (const id of [7, 1, 2]) reply(id)
+  await nextBatch.promise
+  for (const id of [3, 4, 5, 6, 8, 9]) reply(id)
+  expect((await Promise.all([...calls, stop])).every((response) => response.ok)).toBe(true)
+  port.close()
+})
+
+test("only a bridge capacity rejection is replayed", async () => {
+  const first = Promise.withResolvers<void>()
+  const replay = Promise.withResolvers<void>()
+  const parts: { id: number; text: string }[] = []
+  const port = channel((value) => {
+    parts.push(JSON.parse(value))
+    if (parts.length === 1) first.resolve()
+    if (parts.length === 2) replay.resolve()
+  })
+  const result = port.request({ op: "models" })
+  await first.promise
+  port.receive({ id: 1, status: 429, busy: true, event: false, text: "{}", last: true })
+  await replay.promise
+  expect(parts[1]).toMatchObject({ id: 2, text: parts[0]!.text })
+  port.receive({ id: 2, status: 429, event: false, text: '{"message":"Rate limited"}', last: true })
+  const response = await result
+  expect(response.status).toBe(429)
+  expect(await response.json()).toEqual({ message: "Rate limited" })
+  port.close()
+})
+
 test("a burst behind the 128th event keeps its order and disposal rejects late writes", async () => {
   const sent = Promise.withResolvers<void>()
   const port = channel(() => sent.resolve())
