@@ -75,12 +75,10 @@ export function SessionHeader(props: {
     >
       <div class="min-w-0 max-[720px]:w-full">
         <h1 class="m-0 min-w-0">
-          <Show when={!rune()} fallback={<span data-slot="meeting-title">PLM Meeting</span>}>
-            <CompactProjectSelector />
-          </Show>
+          <CompactProjectSelector />
         </h1>
         <p class="m-0 mt-1 text-xs leading-[1.2] text-v2-text-text-faint">
-          {props.status} · {rune() ? language.t("meeting.electron") : recorderStatusSummary()}
+          {props.status} · {recorderStatusSummary()}
         </p>
       </div>
       <div
@@ -164,9 +162,7 @@ export function SessionHeader(props: {
         >
           {language.locale().toUpperCase()}
         </button>
-        <Show when={!rune()}>
-          <RecorderControl onStatusSummaryChange={setRecorderStatusSummary} />
-        </Show>
+        <RecorderControl onStatusSummaryChange={setRecorderStatusSummary} />
       </div>
     </header>
   )

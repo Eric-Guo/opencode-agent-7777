@@ -33,6 +33,28 @@ test.each(["7777", "cybros-bi"])("%s restricts slash reads to its admitted scope
   await expect(read("/api/session/ses_active/command", "POST")).rejects.toThrow()
 })
 
+test("only the Meeting renderer maps project and workspace file operations", async () => {
+  const url = origin + "/api/fs/read/reports/minutes%20draft.html?location[directory]=%2Fmeeting"
+  for (const agent of ["7777", "cybros-bi"]) {
+    await expect(operation(new Request(url), "/meeting", agent)).rejects.toThrow()
+    await expect(operation(new Request(origin + "/api/project"), "/meeting", agent)).rejects.toThrow()
+  }
+  expect(await operation(new Request(url), "/meeting", "plm-meeting")).toMatchObject({
+    op: "meetingReadFile",
+    item: "reports/minutes draft.html",
+    query: [],
+  })
+  await expect(operation(new Request(url), "/other", "plm-meeting")).rejects.toThrow("Outside this project")
+  const select = new Request(origin + "/api/project/project-a", {
+    method: "PATCH",
+    body: JSON.stringify({ myTodo: { project_id: 1, work_package_id: 2, project_name: "Meeting" } }),
+  })
+  expect(await operation(select, "/meeting", "plm-meeting")).toMatchObject({
+    op: "meetingSelectProject",
+    item: "project-a",
+  })
+})
+
 test("uploads serialize on byte acknowledgements, replies complete independently", async () => {
   const calls = new Map<number, string>()
   const received = Promise.withResolvers<void>()

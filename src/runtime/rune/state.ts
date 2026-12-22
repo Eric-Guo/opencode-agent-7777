@@ -5,6 +5,8 @@ type Host = {
   select(id?: string, created?: boolean): void
   removed(id: string): void
   fetch: typeof fetch
+  meetingRequest(op: string, item?: string, session?: string): Promise<Response>
+  uploadAudio(file: File, signal: AbortSignal): Promise<string>
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">
 }
 

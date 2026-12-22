@@ -5,6 +5,7 @@ import { createEffect, createMemo, untrack, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import { FETCH_MESSAGE_LIMIT } from "@/constants/session"
 import { useLanguage } from "@/runtime/i18n/language"
+import { rune, trackSubmission } from "@/runtime/rune/state"
 import { createServerSdk } from "@/runtime/server/client-compact"
 import { createSession } from "@/runtime/server/global-sync/session-load-current"
 import { bounded } from "@/runtime/server/operation"
@@ -13,24 +14,25 @@ import { currentDirectory, currentDraft, currentRuntime, state, setState } from 
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { readableError } from "@/shell/errors/readable"
 
-export type RecorderRecordingClient = {
+type SavedRecording = { recordingID: string; path: string }
+export type RecorderRecordingClient<Audio = Uint8Array> = {
   start(): Promise<AudioStatus>
-  stop(input: { readonly recordingID: string }): Promise<Uint8Array>
+  stop(input: { readonly recordingID: string }): Promise<Audio>
   release(input: { readonly recordingID: string }): Promise<void>
   status(): Promise<AudioStatus>
 }
 
 type RecorderAction = "start" | "stop" | "status"
 
-export type RecorderDestination = {
-  save(audio: Uint8Array, filename: string): Promise<string>
-  transcribe(audio: Uint8Array): Promise<unknown>
+export type RecorderDestination<Audio = Uint8Array> = {
+  save(audio: Audio, filename: string): Promise<string>
+  transcribe(audio: Audio): Promise<unknown>
 }
 
-export function createRecorderController(
-  client: Accessor<RecorderRecordingClient | undefined>,
+export function createRecorderController<Audio>(
+  client: Accessor<RecorderRecordingClient<Audio> | undefined>,
   onError: (error: unknown) => void,
-  destination: Accessor<RecorderDestination>,
+  destination: Accessor<RecorderDestination<Audio>>,
 ) {
   const [recorder, setRecorder] = createStore<{
     status: AudioStatus | undefined
@@ -45,11 +47,11 @@ export function createRecorderController(
   })
   let retained:
     | {
-        audio: Uint8Array
+        audio: Audio
         filename: string
         recordingID: string
-        recording: RecorderRecordingClient
-        target: RecorderDestination
+        recording: RecorderRecordingClient<Audio>
+        target: RecorderDestination<Audio>
       }
     | undefined
 
@@ -146,12 +148,28 @@ export function createRecorderController(
 
 export function RecorderControl(props: { onStatusSummaryChange?: (summary: string) => void }) {
   const language = useLanguage()
+  const host = rune()
+  async function meeting<T>(op: string, item?: string, session?: string): Promise<T> {
+    if (!host) throw new Error(language.t("error.sessionNotReady"))
+    const response = await host.meetingRequest(op, item, session)
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}))
+      throw new Error(error.message ?? language.t("error.requestFailed"))
+    }
+    return response.status === 204 ? (undefined as T) : response.json()
+  }
   const recordingClient = createMemo(() => {
+    if (host) return {
+      start: () => meeting<AudioStatus>("meetingRecordingStart"),
+      status: () => meeting<AudioStatus>("meetingRecordingStatus"),
+      stop: (input: { recordingID: string }) => meeting<SavedRecording>("meetingRecordingStop", input.recordingID),
+      release: (input: { recordingID: string }) => meeting<void>("meetingRecordingRelease", input.recordingID),
+    }
     const server = state.server
     if (!server) return
     return createServerSdk(server).client.audio.recording
   })
-  const recorder = createRecorderController(
+  const recorder = createRecorderController<Uint8Array | SavedRecording>(
     recordingClient,
     (error) => setState("error", readableError(error)),
     () => {
@@ -163,6 +181,7 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
       if (!client || !directory || !server) throw new Error(language.t("error.sessionNotReady"))
       return {
         async save(audio, filename) {
+          if (!(audio instanceof Uint8Array)) return audio.path
           const result = await client.file.write({ location: { directory }, path: filename, payload: audio })
           return result.data.path
         },
@@ -175,7 +194,8 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
               if (draft && currentDraft() === draft) activateCreatedSession(server, session)
               return session.id
             }))
-          await client.audio.transcriptions({ sessionID, payload: audio })
+          if (audio instanceof Uint8Array) await client.audio.transcriptions({ sessionID, payload: audio })
+          else await meeting("meetingRecordingTranscribe", audio.recordingID, sessionID)
           if (state.session?.id === sessionID) await currentRuntime()?.refreshMessages(FETCH_MESSAGE_LIMIT)
         },
       }
@@ -211,7 +231,10 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
     <div title={statusSummary()}>
       <SegmentedControl
         value={selected()}
-        onChange={(action) => void recorder.onChange(action)}
+        onChange={(action) => {
+          const request = recorder.onChange(action)
+          if (host && action === "stop") void trackSubmission(request)
+        }}
         disabled={!!recorder.state.pending}
         class="segmented-control-v2--fit-content"
         aria-label={language.t("recorder.label")}

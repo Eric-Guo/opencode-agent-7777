@@ -54,6 +54,21 @@ export async function operation(request: Request, directory: string, agent?: str
   let op = fixed.get(method + " " + path)
   let session: string | undefined
   let item: string | undefined
+  if (agent === "plm-meeting") {
+    if (method === "GET" && path === "project") op = "meetingProject"
+    if (method === "GET" && path === "server/my-todo/projects") op = "meetingProjects"
+    if (method === "GET" && path === "fs/list") op = "meetingListFiles"
+    if (method === "GET" && path === "fs/find") op = "meetingFindFiles"
+    if (method === "GET" && path.startsWith("fs/read/")) {
+      op = "meetingReadFile"
+      item = decodeURIComponent(path.slice("fs/read/".length))
+    }
+    const project = /^project\/([\w-]+)$/.exec(path)
+    if (method === "PATCH" && project) {
+      op = "meetingSelectProject"
+      item = project[1]
+    }
+  }
   if (agent && method === "GET" && path === `experimental/skill/agent/${agent}`) op = "skills"
   if (op === "jobs") {
     session = url.searchParams.get("sessionID") ?? undefined

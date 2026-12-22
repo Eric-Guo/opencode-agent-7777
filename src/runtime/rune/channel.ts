@@ -33,7 +33,7 @@ export function channel(post: (message: string) => void) {
     }
   }
 
-  function request(input: { op: string; body?: unknown }, signal?: AbortSignal): Promise<Response> {
+  function request(input: { op: string; body?: unknown; item?: string; session?: string }, signal?: AbortSignal): Promise<Response> {
     if (closed || signal?.aborted) return Promise.reject(new DOMException("Disposed", "AbortError"))
     const stop = input.op === "stop" || input.op === "stopPrompt"
     const capacity = stop ? 8 : ["send", "bootstrap", "save"].includes(input.op) ? 7 : 6
@@ -174,7 +174,12 @@ export function channel(post: (message: string) => void) {
       return Object.assign(
         async (resource: RequestInfo | URL, init?: RequestInit) => {
           const req = new Request(resource, init)
-          return request(await operation(req, directory, agent), req.signal)
+          const call = await operation(req, directory, agent)
+          const response = await request(call, req.signal)
+          if (call.op !== "meetingReadFile" || !response.ok) return response
+          const { base64 } = await response.json()
+          const bytes = Uint8Array.fromBase64(base64)
+          return new Response(bytes, { status: response.status, headers: { "content-type": "application/octet-stream" } })
         },
         { preconnect: () => {} },
       )
