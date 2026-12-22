@@ -117,6 +117,18 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
       storageKeys: keys,
     },
     fetch: transport.transport(input.directory, agent),
+    meetingRequest(op: string, item?: string, session?: string) {
+      return transport.request({ op, item, session })
+    },
+    async uploadAudio(file: File, signal: AbortSignal) {
+      if (file.size > 24 * 1024 * 1024 - 1024) throw new Error("Audio attachment exceeds the Rune upload limit")
+      const extension = file.name.split(".").at(-1)?.toLowerCase()
+      const base64 = new Uint8Array(await file.arrayBuffer()).toBase64()
+      const response = await transport.request({ op: "meetingUploadAudio", body: { extension, base64 } }, signal)
+      if (!response.ok) throw new Error("Could not save audio in the Meeting workspace")
+      const { path } = await response.json()
+      return path as string
+    },
     storage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem(key: string, value: string) {

@@ -14,7 +14,6 @@ import { createSessionRevert } from "@/session/revert"
 import { createSessionComposerController, type SessionComposerController } from "./controller"
 import { SessionComposerRegion } from "./session-composer-region"
 import { createTimelineActions } from "./timeline-actions"
-import { rune } from "@/runtime/rune/state"
 import { MeetingActions } from "./meeting-actions"
 import { SessionQueuePanel } from "./queue-panel"
 import { SessionTodoPill } from "./todo-pill"
@@ -137,9 +136,7 @@ export function ActiveSessionComposerRegion(props: {
               return <SessionTodoPill plan={current()} onRetire={returnFocus} />
             }}
           </Show>
-          <Show when={!rune()}>
-            <MeetingActions model={props.model} />
-          </Show>
+          <MeetingActions model={props.model} />
           <SessionQueuePanel queue={props.model.queue} />
           <Composer model={props.model.composer} suggestionBoundary={props.suggestionBoundary} />
         </>

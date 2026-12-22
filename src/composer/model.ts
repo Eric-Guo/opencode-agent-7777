@@ -74,7 +74,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     const active = location()
     return active && createDirectorySdk(active.server, active.directory)
   }
-  const files = host ? undefined : createFileSearch(directorySdk)
+  const files = createFileSearch(directorySdk)
   const searchSource = createMemo(() => ({ location: location(), data: currentData() }))
   createEffect(() => {
     const active = location()
@@ -189,7 +189,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       dropTarget: () => document.getElementById("oc-agent") ?? undefined,
       directory: () => currentDirectory() ?? "",
       destination: host
-        ? undefined
+        ? () => ({ upload: host.uploadAudio })
         : () => {
             const active = directorySdk()
             return active ? createAttachmentDestination(active) : undefined

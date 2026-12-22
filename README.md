@@ -216,9 +216,10 @@ The production/private 7777 agent prompt is not included verbatim. A sanitized r
 ## Code Layout Parity Review
 
 The managed Meeting entry requires the host’s PLM Meeting identity, directory,
-welcome and storage keys. Use Electron for project selection, project files,
-recording, audio uploads, transcription and minutes actions. These controllers
-stay unmounted in Rune. Inline text and image attachments keep their draft receipts.
+welcome and storage keys. The project selector and file pane use the admitted Meeting
+workspace. Recording continues in the managed service when the tab is hidden. Stopping
+saves the MP3 in that workspace before requesting transcription. Inline text and image
+attachments keep their draft receipts.
 
 The managed Rune build uses `bun run build:rune` and emits `dist-rune/`. Only
 `src/rune.ts` attaches the private embed channel. It loads the authorized profile before
