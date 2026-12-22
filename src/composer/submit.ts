@@ -141,8 +141,12 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     const outgoingModel = attemptPrompt?.input.metadata.model ?? model
     const observed = () => attemptPrompt && runtime.admitted(attemptPrompt.input.id)
     const accepted = () => {
-      if (attemptPrompt?.replay && server?.url === origin && !stop?.signal.aborted)
-        clearStop(sessionID, attemptPrompt.input.id)
+      if (attemptPrompt?.replay && server?.url === origin && !stop?.signal.aborted) {
+        const id = attemptPrompt.input.id
+        // A reopened queue can confirm this retry without another POST. History alone cannot claim Stop.
+        if (delivery === "queue" && runtime.pendingStatus(id) === "queued") targets.set(runtime, id)
+        clearStop(sessionID, id)
+      }
       dispatch("accepted")
       composerHistory.add(historyPrompt, "normal", command ? undefined : submission.prompt.cards)
       if (!target.current()) return

@@ -759,6 +759,55 @@ browserSuite(import.meta.path, () => {
         await refresh
       })
 
+      test(`${agent} targets an explicitly retried queue item already loaded on reopen`, async () => {
+        setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+        setState("session", { ...session(), agent })
+        const sends: string[] = []
+        const stops: string[] = []
+        const api = client({
+          async send(input) {
+            sends.push(input.id!)
+            throw new Error("lost receipt")
+          },
+        })
+        setSessionClient(api)
+        setSessionStatus({ type: "busy" })
+        await submitPrompt({ delivery: "queue" })
+        const retry = prompt.store[0].retry!
+        const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+          stops.push(input.inboxID)
+          return { status: input.inboxID === retry.id ? "withdrawn" : "interrupted" }
+        }
+        api.session.inbox.list = async () =>
+          [retry.id, "msg_c"].map((id) => ({
+            id,
+            sessionID: "session",
+            type: "user",
+            delivery: "queue",
+            payload: { text: id === retry.id ? "explain this" : "C" },
+            time: { created: 2 },
+          }))
+        api.message = {
+          list: async () => ({ data: [{ id: "msg_a", type: "user", text: "A", time: { created: 1 } }], cursor: {} }),
+        }
+        setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+        setSessionStatus({ type: "busy" })
+        prompt.restore({ ...draft(), retry })
+        await currentRuntime()!.refreshMessages()
+        expect(state.sessionPending.map((item) => item.id)).toEqual([retry.id, "msg_c"])
+        expect(stops).toEqual([])
+        await submitPrompt({ delivery: "queue" })
+        expect(sends).toEqual([retry.id])
+        abortPrompt()
+        abortPrompt()
+        await settleSubmissions()
+        expect(stops).toEqual([retry.id])
+        expect(state.sessionPending.map((item) => item.id)).toEqual(["msg_c"])
+        abortPrompt()
+        await settleSubmissions()
+        expect(stops).toEqual([retry.id, "msg_a"])
+      })
+
       test(`${agent} reconciles an unchanged queued draft when idle Send selects steer`, async () => {
         setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
         setState("session", { ...session(), agent })
