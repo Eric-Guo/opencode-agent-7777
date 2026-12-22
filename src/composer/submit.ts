@@ -1,5 +1,6 @@
 import { abort } from "@opencode/util/abort"
-import { trackSubmission } from "@/runtime/rune/state"
+import { clearStop, saveStop } from "./stop-recovery"
+import { trackSubmission, unresolvedStop } from "@/runtime/rune/state"
 import { origin } from "@/runtime/rune/operations"
 import { translateSync } from "@/runtime/i18n/language"
 import { bounded } from "@/runtime/server/operation"
@@ -139,6 +140,8 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     const outgoingModel = attemptPrompt?.input.metadata.model ?? model
     const observed = () => attemptPrompt && runtime.admitted(attemptPrompt.input.id)
     const accepted = () => {
+      if (attemptPrompt?.replay && server?.url === origin && !stop?.signal.aborted)
+        clearStop(sessionID, attemptPrompt.input.id)
       dispatch("accepted")
       composerHistory.add(historyPrompt, "normal", command ? undefined : submission.prompt.cards)
       if (!target.current()) return
@@ -226,9 +229,16 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
           machine.phase === "sending"
         ) {
           runtime.dropEcho(attemptPrompt.input.id)
-          await stopSubmitted(target, attemptPrompt.input.id)
-          dispatch("disposed")
-          return
+          const id = attemptPrompt.input.id
+          const result = await stopSubmitted(target, id)
+          if (result === "interrupted" || result === "withdrawn" || result === "shared") return accepted()
+          if (!observed()) {
+            if (!target.current() || !submission.restore()) {
+              saveStop(sessionID, id, { ...submission.prompt, retry: attemptPrompt.retry(error) })
+            }
+            throw new Error(translateSync("error.stopUnconfirmed"))
+          }
+          return accepted()
         }
         throw error
       }
@@ -242,7 +252,14 @@ export function submitPrompt(options?: { delivery?: ComposerDelivery; command?: 
     }
     // A replay receipt may describe a delivered message outside loaded history.
     // The scheduled inbox read establishes whether a replay is still pending.
-    if (admitted && !attemptPrompt?.replay && target.current() && runtime.pendingRevision() === revision) {
+    // A peer changing C advances the shared revision without acknowledging B.
+    const unchanged = runtime.pendingRevision() === revision
+    if (
+      admitted &&
+      !attemptPrompt?.replay &&
+      target.current() &&
+      (unchanged || (server?.url === origin && admitted.id === attemptPrompt?.input.id && !observed()))
+    ) {
       runtime.updatePending((items) => [...items.filter((item) => item.id !== admitted.id), admitted])
     }
     accepted()
@@ -318,12 +335,24 @@ async function stopSubmitted(active: SubmissionTarget, inboxID: string) {
   ).catch(() => undefined)
   if (stopping.get(active.runtime) !== inboxID) return
   stopping.delete(active.runtime)
-  if (!active.current()) return
-  if (result?.status === "withdrawn") active.runtime.dropEcho(inboxID)
+  const status = result?.status
+  if (!status || status === "unknown" || status === "inactive" || status === "shared") {
+    saveStop(active.sessionID, inboxID)
+    unresolvedStop()
+  } else {
+    clearStop(active.sessionID, inboxID)
+    if (targets.get(active.runtime) === inboxID) targets.delete(active.runtime)
+  }
+  if (!active.current()) return status
+  if (status === "withdrawn") {
+    active.runtime.dropEcho(inboxID)
+    active.runtime.updatePending((items) => items.filter((item) => item.id !== inboxID))
+  }
   if (result?.status === "shared") setState("error", translateSync("error.stopShared"))
   if (!result || result.status === "unknown" || result.status === "inactive")
     setState("error", translateSync("error.stopUnconfirmed"))
   active.runtime.schedule(0)
+  return status
 }
 
 // Standalone deployments use the existing session operation.

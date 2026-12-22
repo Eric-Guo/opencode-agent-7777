@@ -21,13 +21,20 @@ export function attach(hosted: Host) {
 
 // The composer clears its draft optimistically. A document must keep the
 // admission receipt (or the restored draft) alive through a departure flush.
-const submissions = new Set<Promise<void>>()
+const submissions = new Set<Promise<unknown>>()
 
-export function trackSubmission(task: Promise<void>) {
+export function trackSubmission<T>(task: Promise<T>) {
   submissions.add(task)
   return task.finally(() => submissions.delete(task))
 }
 
+let unresolved = 0
+export function unresolvedStop() {
+  unresolved++
+}
+
 export async function settleSubmissions() {
+  const before = unresolved
   while (submissions.size) await Promise.allSettled(submissions)
+  return before === unresolved
 }

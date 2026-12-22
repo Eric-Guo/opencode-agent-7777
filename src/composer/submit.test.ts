@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test"
 import type { SessionCommandInput, SessionInfo, SessionPromptInput } from "@opencode/client/promise"
 import { settleSubmissions } from "@/runtime/rune/state"
-import { origin } from "@/runtime/rune/operations"
+import { operation, origin } from "@/runtime/rune/operations"
 import { Skill } from "@opencode/schema/skill"
 import { prompt } from "./persistence-singleton"
 import { abortPrompt, submitPrompt } from "./submit"
@@ -576,6 +576,116 @@ browserSuite(import.meta.path, () => {
         await submission
         expect(await leaving).toMatchObject({ prompt: draft().prompt, attachments: draft().attachments })
       })
+
+      test.each(["HTTP", "event"])(
+        `${agent} keeps B selected across an unrelated C receipt, %s first`,
+        async (first) => {
+          setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+          setState("session", { ...session(), agent })
+          setSessionStatus({ type: "busy" })
+          const calls: string[] = []
+          const sent = Promise.withResolvers<SessionPromptInput>()
+          const reply = Promise.withResolvers<unknown>()
+          const api = client({
+            send(input) {
+              sent.resolve(input)
+              return reply.promise
+            },
+          })
+          const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+            const request = new Request(
+              origin + "/api/experimental/session/" + input.sessionID + "/inbox/" + input.inboxID + "/stop",
+              { method: "POST" },
+            )
+            const frame = await operation(request, "/repo", agent)
+            expect(frame).toMatchObject({ op: "stopPrompt", session: b.sessionID, item: input.inboxID })
+            calls.push(frame.item!)
+            return { status: "withdrawn" }
+          }
+          setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+          const pending = submitPrompt({ delivery: "queue" })
+          const b = await sent.promise
+          if (!b.id) throw new Error("Missing prompt ID")
+          const item = {
+            sessionID: b.sessionID,
+            type: "user",
+            delivery: "queue",
+            payload: { text: "C" },
+            time: { created: 2 },
+          } as const
+          currentRuntime()!.apply({
+            id: "enqueued-c",
+            created: 2,
+            durable: { aggregateID: b.sessionID, seq: 1, version: 1 },
+            type: "session.inbox.enqueued",
+            data: {
+              sessionID: b.sessionID,
+              inboxID: "msg_c",
+              item: { type: "user", delivery: "queue", payload: item.payload },
+            },
+          })
+          if (first === "event")
+            currentRuntime()!.apply({
+              id: "enqueued-b",
+              created: 2,
+              durable: { aggregateID: b.sessionID, seq: 2, version: 1 },
+              type: "session.inbox.enqueued",
+              data: {
+                sessionID: b.sessionID,
+                inboxID: b.id,
+                item: { type: "user", delivery: "queue", payload: { text: "B" } },
+              },
+            })
+          reply.resolve({ ...item, id: b.id, payload: { text: b.text } })
+          await pending
+          currentRuntime()!.echo({ id: "msg_a", type: "user", text: "A", time: { created: 1 } })
+          abortPrompt()
+          abortPrompt()
+          await settleSubmissions()
+          expect(calls).toEqual([b.id])
+          abortPrompt()
+          await settleSubmissions()
+          expect(calls).toEqual([b.id, "msg_a"])
+        },
+      )
+
+      test.each(["unknown", "offline", "depart"] as const)(
+        `${agent} retains unresolved submission %s through departure`,
+        async (mode) => {
+          setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
+          setState("session", { ...session(), agent })
+          const sent = Promise.withResolvers<SessionPromptInput>()
+          const reply = Promise.withResolvers<unknown>()
+          const api = client({
+            send(input) {
+              sent.resolve(input)
+              return reply.promise
+            },
+          })
+          const calls: string[] = []
+          const stopPrompt: OpencodeClient["experimental"]["session"]["stopPrompt"] = async (input) => {
+            calls.push(input.inboxID)
+            if (mode !== "unknown") throw new Error("unavailable")
+            return { status: "unknown" }
+          }
+          setSessionClient(Object.assign(api, { experimental: { session: { stopPrompt } } }))
+          const pending = submitPrompt()
+          const b = await sent.promise
+          if (!b.id) throw new Error("Missing prompt ID")
+          abortPrompt()
+          const leaving = settleSubmissions()
+          if (mode === "depart") reply.resolve(undefined)
+          else reply.reject(new Error("rejected"))
+          await pending
+          await leaving
+          expect(calls).toEqual([b.id])
+          if (mode === "depart") expect(await leaving).toBe(false)
+          else {
+            expect(prompt.capture()).toMatchObject({ prompt: draft().prompt, attachments: draft().attachments })
+            expect(String(prompt.store[0].retry?.id)).toBe(b.id)
+          }
+        },
+      )
 
       test(`${agent} retains a queued ID after admission while a peer is visible`, async () => {
         setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })

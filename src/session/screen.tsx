@@ -11,6 +11,11 @@ import { useSettings } from "@/settings/model"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { disposeSessionSync, initializeSessionSync } from "@/runtime/server/sync-session-compact"
 import { currentDraft, currentLocalAgent, currentRuntime, state } from "@/runtime/server/session-store-compact"
+import { Button } from "@opencode/ui/button"
+import { prompt } from "@/composer/persistence-singleton"
+import { clearStop, stopRecords } from "@/composer/stop-recovery"
+import { rune } from "@/runtime/rune/state"
+import { useLanguage } from "@/runtime/i18n/language"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { useSessionTranscripts } from "@/shell/routes/session-transcript"
 import { RuntimeMessageTimeline, SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
@@ -43,6 +48,14 @@ export function SessionPage() {
 
 function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
   const settings = useSettings()
+  const language = useLanguage()
+  const occupied = () => !!(prompt.current() || prompt.attachments().length || prompt.capture().cards?.length)
+  const recovery = createMemo(() => {
+    const session = state.session?.id
+    if (!rune() || !session) return
+    const record = stopRecords(session)[0]
+    if (record) return { session, ...record }
+  })
   const dialog = useDialog()
   const timeline = createCompactTimelineModel({
     sessionID: () => state.session?.id ?? "",
@@ -181,6 +194,27 @@ function SessionScreen(props: { onNavigateToSession: (id: string) => void }) {
         </Show>
       </main>
 
+      <Show when={recovery()} keyed>
+        {(record) => (
+          <div role="alert" class="mx-[22px] flex items-center gap-2 text-[13px]">
+            <span>{language.t(record.draft ? "error.stopRecover" : "error.stopUnconfirmed")}</span>
+            <Button
+              size="small"
+              disabled={!!record.draft && occupied()}
+              onClick={() => {
+                if (record.session !== state.session?.id) return
+                if (record.draft) {
+                  if (occupied()) return
+                  prompt.restore(record.draft)
+                }
+                clearStop(record.session, record.id)
+              }}
+            >
+              {language.t(record.draft ? "error.restorePrompt" : "error.stopReviewed")}
+            </Button>
+          </div>
+        )}
+      </Show>
       <Show when={state.error}>{(error) => <ErrorBanner error={error()} retry={readRetry()} />}</Show>
 
       <ActiveSessionComposerRegion model={region.active} suggestionBoundary={interaction.scroller} />

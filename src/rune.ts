@@ -30,8 +30,9 @@ async function start() {
     if (frame.kind === "flush") {
       document.body.inert = true
       void ready.then(async (config) => {
-        await settleSubmissions()
-        const saved = await config.flush()
+        const settled = await settleSubmissions()
+        // Persist recovery even when departure must pause for explicit review.
+        const saved = (await config.flush()) && settled
         if (!saved) document.body.inert = false
         if (saved) document.getElementById("sigma-save-error")?.remove()
         embed.postMessage(JSON.stringify({ kind: "flushed", saved, attempt: frame.attempt }))

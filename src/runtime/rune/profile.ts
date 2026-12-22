@@ -86,8 +86,9 @@ export async function profile(transport: ReturnType<typeof channel>, failed: () 
     else if (revision !== saved) queueMicrotask(flush)
   }
   function removed(id: string) {
+    const recovered = values.delete("sigma.stop:" + id)
     if (values.get(keys.sessionID) !== id) {
-      if (values.delete(slot(id))) changed()
+      if (values.delete(slot(id)) || recovered) changed()
       return
     }
     values.delete(keys.promptDraft)
