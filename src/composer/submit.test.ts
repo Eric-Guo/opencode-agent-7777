@@ -527,7 +527,7 @@ browserSuite(import.meta.path, () => {
       expect(prompt.current()).toBe("next draft")
     })
 
-    for (const agent of ["7777", "cybros-bi"]) {
+    for (const agent of ["7777", "cybros-bi", "plm-meeting"]) {
       test(`${agent} withdraws a queued submission without interrupting the active prompt`, async () => {
         setState("server", { url: origin, localAgent: agent, suggestedQuestions: [], welcomeText: "" })
         setState("session", { ...session(), agent })
