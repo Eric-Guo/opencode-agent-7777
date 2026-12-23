@@ -4,7 +4,7 @@ import { join } from "node:path"
 
 // Rune's named operations use the OpenCode session API. Stage its matching application
 // from this repository's main ancestor so a Nexus build never needs a sibling checkout.
-const base = "4b976203baf74c9f9bc0172ddab89510127ab0bb"
+const base = "31e3d419ca9abc25c75fea904a6fc311ae2f22c8"
 const stage = mkdtempSync(join(import.meta.dir, "../.rune-"))
 try {
   await $`git archive ${base} src tsconfig.json bunfig.toml | tar -x -C ${stage}`
@@ -29,6 +29,7 @@ try {
     const tests = [
       "src/runtime/rune",
       "src/composer/submit.test.ts",
+      "src/composer/retry.test.ts",
       "src/composer/catalog-compact.test.ts",
       "src/composer/attachments/preparation.test.ts",
       "src/composer/suggestions/machine.test.ts",
