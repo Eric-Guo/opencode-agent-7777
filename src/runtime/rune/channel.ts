@@ -35,21 +35,23 @@ export function channel(post: (message: string) => void) {
 
   function request(input: { op: string; body?: unknown; item?: string; session?: string }, signal?: AbortSignal): Promise<Response> {
     if (closed || signal?.aborted) return Promise.reject(new DOMException("Disposed", "AbortError"))
-    const stop = input.op === "stop" || input.op === "stopPrompt"
+    const stop = input.op === "stop" || input.op === "stopPrompt" || input.op === "meetingRecordingStop"
     const capacity = stop ? 8 : ["send", "bootstrap", "save"].includes(input.op) ? 7 : 6
     const message = JSON.stringify(input)
     const bytes = encoder.encode(message).length
     const limit = 32 << 20
     if (bytes > limit) return Promise.reject(new Error("Payload exceeds 32 MiB"))
     const queuedBytes = [...pending].reduce((total, task) => total + (active.has(task) ? 0 : task.bytes), bytes)
-    if (pending.size >= (stop ? 32 : 31) || (!stop && queuedBytes > limit))
+    if (pending.size >= (stop ? 32 : 30) || (!stop && queuedBytes > limit))
       return Promise.resolve(Response.json({ message: "Sigma is busy. Try again shortly." }, { status: 429 }))
     return new Promise((resolve, reject) => {
       let data = ""
       let events: ReadableStreamDefaultController<Uint8Array> | undefined
       let retries = 0
       let retryTimer: ReturnType<typeof setTimeout> | undefined
-      const timer = setTimeout(() => task.fail(new Error("Sigma host timed out")), 55000)
+      // The transcription provider has a five-minute deadline. Never replay a timed-out call.
+      const timeout = input.op === "meetingRecordingTranscribe" ? 320_000 : 55_000
+      const timer = setTimeout(() => task.fail(new Error("Sigma host timed out")), timeout)
       const abort = () => task.fail(new DOMException("Disposed", "AbortError"))
       function done() {
         pending.delete(task)

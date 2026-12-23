@@ -959,6 +959,11 @@ the first saved recording creates a session and retains the unsent composer cont
 Failed saves retain the audio for another Stop attempt and block Start until it is saved. After
 a successful save, Stop is disabled even if transcription fails; drag the saved MP3 from the
 file tree into the composer to transcribe it manually. The saved path appears in the recorder status.
+Rune saves `record_<recording ID>.mp3` directly in the Meeting workspace. Recording Stop
+shares the reserved interrupt capacity. Only the first successful save initiates automatic
+transcription. Rune checks the returned message in the selected conversation. If the
+outcome is uncertain, check that conversation before manually retrying from Files.
+Status can retry release of a saved recording without transcribing again.
 The server's `audio.recording.release` endpoint frees the retained MP3 only after the write succeeds;
 this requires a server build containing that endpoint. Cleanup failure leaves the saved file intact
 and does not prevent transcription.

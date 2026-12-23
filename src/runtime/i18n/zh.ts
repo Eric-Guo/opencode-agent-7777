@@ -342,10 +342,12 @@ export const dict = {
   "recorder.label": "录音器",
   "recorder.start": "开始",
   "recorder.recording": "录音中",
+  "recorder.stopping": "正在停止…",
   "recorder.stop": "停止",
   "recorder.status": "状态",
   "recorder.status.fetch": "获取录音器状态",
   "recorder.status.summary": "状态：{{state}} · 时长：{{duration}} 秒 · {{progress}}",
+  "recorder.review": "请先检查对话中是否已有完整转写。若无，请从文件栏拖入 {{path}} 并手动请求转写。",
   "recorder.status.saved": "{{summary}} · 已保存至 {{path}}",
 
   "prompt.placeholder": "询问 {{agent}}",

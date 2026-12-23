@@ -14,7 +14,7 @@ import { currentDirectory, currentDraft, currentRuntime, state, setState } from 
 import { captureSessionOwnership } from "@/session/session-ownership"
 import { readableError } from "@/shell/errors/readable"
 
-type SavedRecording = { recordingID: string; path: string }
+type SavedRecording = { recordingID: string; path: string; created: boolean }
 export type RecorderRecordingClient<Audio = Uint8Array> = {
   start(): Promise<AudioStatus>
   stop(input: { readonly recordingID: string }): Promise<Audio>
@@ -55,9 +55,11 @@ export function createRecorderController<Audio>(
       }
     | undefined
 
+  let saving: { id: string; target: RecorderDestination<Audio> } | undefined
   const canStop = () =>
-    recorder.unsaved || (!!recorder.status?.recordingID && recorder.status.recordingID !== recorder.saved?.recordingID)
-  const canStart = () => !recorder.unsaved && !recorder.status?.active
+    recorder.unsaved ||
+    (!!recorder.status?.recordingID && recorder.status.state !== "failed" && recorder.status.recordingID !== recorder.saved?.recordingID)
+  const canStart = () => !canStop() && !recorder.status?.active
 
   const requestStatus = async (action: Exclude<RecorderAction, "stop">) => {
     if (recorder.pending) return
@@ -67,10 +69,19 @@ export function createRecorderController<Audio>(
 
     setRecorder("pending", action)
     try {
+      if (action === "status" && recorder.saved && recorder.saved.recordingID === recorder.status?.recordingID) {
+        // The saved file is authoritative. Retry cleanup only, never transcription.
+        await recording.release({ recordingID: recorder.saved.recordingID }).catch(onError)
+      }
       const result = await recording[action]()
       setRecorder("status", { ...result })
       if (action === "start") setRecorder("saved", undefined)
+      if (saving && saving.id !== result.recordingID) saving = undefined
     } catch (error) {
+      if (action === "start") {
+        const result = await recording.status().catch(() => undefined)
+        if (result) setRecorder("status", { ...result })
+      }
       onError(error)
     } finally {
       setRecorder("pending", undefined)
@@ -87,7 +98,7 @@ export function createRecorderController<Audio>(
       if (!retained) {
         // Capture the destination before stopping; switching sessions while saving
         // must not send the recording to a different workspace or conversation.
-        const target = destination()
+        const target = saving?.target ?? destination()
         let status = recorder.status
         if (!status?.recordingID) {
           status = await recording.status()
@@ -95,7 +106,9 @@ export function createRecorderController<Audio>(
         }
         if (!status.recordingID || !canStop()) return
         const filename = `record_${status.startedAt ?? Date.now()}.mp3`
+        saving = { id: status.recordingID, target }
         const audio = await recording.stop({ recordingID: status.recordingID })
+        saving = undefined
         retained = { audio, filename, recordingID: status.recordingID, recording, target }
         setRecorder("unsaved", true)
         setRecorder("status", { ...status, active: false, state: "completed" })
@@ -125,6 +138,14 @@ export function createRecorderController<Audio>(
       }
       await target.transcribe(audio)
     } catch (error) {
+      // A peer may already have stopped, or the host may have stopped but failed to save.
+      if (saving) {
+        const result = await recording.status().catch(() => undefined)
+        if (result) {
+          setRecorder("status", { ...result })
+          if (result.recordingID !== saving.id) saving = undefined
+        }
+      }
       onError(error)
     } finally {
       setRecorder("pending", undefined)
@@ -186,6 +207,10 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
           return result.data.path
         },
         async transcribe(audio) {
+          // Another window or an earlier Stop has already published this file.
+          if (!(audio instanceof Uint8Array) && !audio.created) {
+            throw new Error(language.t("recorder.review", { path: audio.path }))
+          }
           // Stop and persist the audio before making a draft depend on session creation.
           const sessionID =
             active?.sessionID ??
@@ -195,7 +220,29 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
               return session.id
             }))
           if (audio instanceof Uint8Array) await client.audio.transcriptions({ sessionID, payload: audio })
-          else await meeting("meetingRecordingTranscribe", audio.recordingID, sessionID)
+          if (!(audio instanceof Uint8Array)) {
+            const reply = await meeting<{ messageID: string }>("meetingRecordingTranscribe", audio.recordingID, sessionID)
+              .catch(() => undefined)
+            const history = await client.message.list({ sessionID, order: "desc", limit: FETCH_MESSAGE_LIMIT })
+              .catch(() => undefined)
+            const found = history?.data.some(
+              (message) =>
+                message.id === reply?.messageID &&
+                message.type === "assistant" &&
+                message.time.completed &&
+                message.content.some(
+                  (part) =>
+                    part.type === "tool" &&
+                    part.name === "audio_transcriptions" &&
+                    part.state.status === "completed" &&
+                    part.state.content.some((item) => item.type === "text" && item.text.trim()),
+                ),
+            )
+            if (!found) {
+              if (state.session?.id === sessionID) await currentRuntime()?.refreshMessages(FETCH_MESSAGE_LIMIT)
+              throw new Error(language.t("recorder.review", { path: audio.path }))
+            }
+          }
           if (state.session?.id === sessionID) await currentRuntime()?.refreshMessages(FETCH_MESSAGE_LIMIT)
         },
       }
@@ -211,9 +258,11 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
   })
 
   const recording = () => recorder.state.status?.active === true
+  const stopping = () => recording() && recorder.state.pending === "stop"
   const selected = () => (recording() ? "start" : null)
   const statusSummary = () => {
     const status = recorder.state.status
+    if (stopping()) return language.t("recorder.stopping")
     if (!status) return language.t("recorder.status.fetch")
     const summary = language.t("recorder.status.summary", {
       state: status.state,
@@ -247,7 +296,7 @@ export function RecorderControl(props: { onStatusSummaryChange?: (summary: strin
               style={recording() ? { color: "var(--v2-state-fg-danger)" } : undefined}
             />
             <span class="max-[960px]:hidden">
-              {recording() ? language.t("recorder.recording") : language.t("recorder.start")}
+              {stopping() ? language.t("recorder.stopping") : recording() ? language.t("recorder.recording") : language.t("recorder.start")}
             </span>
           </span>
         </SegmentedControlItem>

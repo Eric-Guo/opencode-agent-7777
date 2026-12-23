@@ -346,10 +346,12 @@ export const dict = {
   "recorder.label": "Recorder",
   "recorder.start": "Start",
   "recorder.recording": "Recording",
+  "recorder.stopping": "Stopping…",
   "recorder.stop": "Stop",
   "recorder.status": "Status",
   "recorder.status.fetch": "Get recorder status",
   "recorder.status.summary": "State: {{state}} · Duration: {{duration}}s · {{progress}}",
+  "recorder.review": "Check the conversation for a completed transcript before retrying. If missing, drag {{path}} from Files into the composer and request transcription.",
   "recorder.status.saved": "{{summary}} · Saved to {{path}}",
 
   "prompt.placeholder": "Ask {{agent}}",
