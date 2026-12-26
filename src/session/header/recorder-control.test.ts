@@ -95,7 +95,7 @@ test("saves before transcription and disables repeated stops", async () => {
   expect(calls).toEqual([
     "start",
     "stop:recording-1",
-    "save:record_1.mp3:1,2,3",
+    "save:record_1_recording-1.mp3:1,2,3",
     "release:recording-1",
     "status",
     "transcribe:1,2,3",
@@ -104,7 +104,7 @@ test("saves before transcription and disables repeated stops", async () => {
   expect(controller.canStop()).toBe(false)
   expect(controller.canStart()).toBe(true)
   expect(controller.state.unsaved).toBe(false)
-  expect(controller.state.saved).toEqual({ recordingID: "recording-1", path: "/workspace/record_1.mp3" })
+  expect(controller.state.saved).toEqual({ recordingID: "recording-1", path: "/workspace/record_1_recording-1.mp3" })
   expect(stopped.every((audio) => audio instanceof Uint8Array)).toBe(true)
   expect(controller.state.status).toEqual(completed)
 })
@@ -222,7 +222,7 @@ test("waits for disk success, then disables Stop during a slow or failed transcr
   await f.controller.onChange("stop")
   expect(f.calls).toEqual(["start", "stop"])
 
-  disk.resolve("/workspace/record_1.mp3")
+  disk.resolve("/workspace/record_1_recording-1.mp3")
   await enteredTranscription.promise
   expect(f.controller.state.unsaved).toBe(false)
   expect(f.controller.canStop()).toBe(false)
@@ -232,7 +232,7 @@ test("waits for disk success, then disables Stop during a slow or failed transcr
   await stopping
   await f.controller.onChange("stop")
   expect(f.errors).toEqual([failure])
-  expect(f.controller.state.saved?.path).toBe("/workspace/record_1.mp3")
+  expect(f.controller.state.saved?.path).toBe("/workspace/record_1_recording-1.mp3")
   expect(f.controller.state.pending).toBeUndefined()
   expect(f.calls).toEqual(["start", "stop", "status"])
   await f.controller.onChange("start")
@@ -274,8 +274,8 @@ test("failed writes retain bytes and their destination for retry, without stoppi
   await f.controller.onChange("start")
   await f.controller.onChange("stop")
   expect(writes).toEqual([
-    { audio: [1, 2, 3], filename: "record_1.mp3" },
-    { audio: [1, 2, 3], filename: "record_1.mp3" },
+    { audio: [1, 2, 3], filename: "record_1_recording-1.mp3" },
+    { audio: [1, 2, 3], filename: "record_1_recording-1.mp3" },
   ])
   expect(f.calls).toEqual(["start", "stop", "status"])
   expect(transcribed).toEqual([[1, 2, 3]])
@@ -287,7 +287,7 @@ test("a status refresh failure after stop cannot prevent saving or transcription
   const f = fixture(() => ({
     save: async () => {
       calls.push("save")
-      return "/workspace/record_1.mp3"
+      return "/workspace/record_1_recording-1.mp3"
     },
     transcribe: async () => {
       calls.push("transcribe")
@@ -312,7 +312,7 @@ test("captures the session before stopping and does not mutate backend status ob
   const calls: string[] = []
   target.save = async () => {
     calls.push("original save")
-    return "/workspace/record_1.mp3"
+    return "/workspace/record_1_recording-1.mp3"
   }
   target.transcribe = async () => {
     calls.push("original transcribe")
@@ -342,7 +342,7 @@ test("does not release unsaved audio and continues transcription after a release
     async save() {
       calls.push("save")
       if (!writable) throw new Error("disk full")
-      return "/workspace/record_1.mp3"
+      return "/workspace/record_1_recording-1.mp3"
     },
     async transcribe() {
       calls.push("transcribe")
@@ -369,7 +369,7 @@ test("a refreshed empty status cannot strand a failed save", async () => {
     ...destination(),
     save: async () => {
       if (++writes === 1) throw new Error("disk full")
-      return "/workspace/record_1.mp3"
+      return "/workspace/record_1_recording-1.mp3"
     },
   }))
   await f.controller.onChange("start")
@@ -380,6 +380,6 @@ test("a refreshed empty status cannot strand a failed save", async () => {
   await f.controller.onChange("stop")
   expect(writes).toBe(2)
   expect(f.controller.state.unsaved).toBe(false)
-  expect(f.controller.state.saved?.path).toBe("/workspace/record_1.mp3")
+  expect(f.controller.state.saved?.path).toBe("/workspace/record_1_recording-1.mp3")
   expect(f.calls.filter((call) => call === "stop")).toHaveLength(1)
 })
