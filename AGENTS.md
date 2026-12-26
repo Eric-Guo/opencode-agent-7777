@@ -2,8 +2,8 @@
 
 ## Project Structure & Module Organization
 
-7777 is an independent SolidJS/Vite repository under `<repo-root>/packages/7777`. Use `packages/app` and
-`packages/desktop` as references only. Builds, tests and runtime code must work without their source files.
+7777 is an independent SolidJS/Vite repository under `<repo-root>/packages/7777`. Use `packages/thape-web/app` and
+`packages/desktop-electron` as references only. Builds, tests and runtime code must work without their source files.
 Keep assets in `public/`. Vite maps `@` to `src/`. The entry points are `index.html` and `src/entry.tsx`,
 with global styles in `src/index.css` and ambient types in `src/env.d.ts`.
 
@@ -18,7 +18,7 @@ declarations to `node_modules/.ts-dist/`. Do not commit `dist/`, `dist-shared/`,
 - Keep compact components, adapters, fixtures, stories and tests here. For example, the permission and question
   prompts in `src/session/requests/` own their behavior and reuse the shared `DockPrompt` shell, controls and styles.
   Only move components upstream or add shared components or exports when the user explicitly requests that scope.
-- Consult `<repo-root>/packages/app/AGENTS.md` when aligning with the main app. When moving, splitting or adding
+- Consult `<repo-root>/packages/thape-web/app/AGENTS.md` when aligning with the main app. When moving, splitting or adding
   a feature that also exists there, follow its filename and module boundary. For a deliberate difference or a
   7777-only feature, update the [README parity review](README.md#code-layout-parity-review) in the same change.
 - Use the [parity guide](docs/code_parity.md) to locate shared and local responsibilities. Keep it focused on
