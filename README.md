@@ -10,7 +10,7 @@ SolidJS/Vite renderer, including the recorder control and transcription flow.
 - `bun run build:shared` builds both branches into `dist-shared/` with common dependencies and named HTML entries.
 - The desktop extension packages its HTML under `sigma-agents/` and merges `assets/` with the desktop renderer's assets. Tabs load `sigma-agents/plm-meeting.html` and `sigma-agents/7777.html`.
 - `ELECTRON_PLM_MEETING_RENDERER_URL` selects the meeting development server independently of `ELECTRON_7777_RENDERER_URL`.
-- The `plm-meeting` entry in `<repo-root>/packages/desktop/resources/thape-config/sigmaagents.jsonc` supplies the agent
+- The `plm-meeting` entry in `<repo-root>/resources/thape-config/sigmaagents.jsonc` supplies the agent
   identity, welcome content, and independent session/draft storage keys. Its server profile is `agents/plm-meeting.md`
   in that configuration directory.
 
@@ -958,14 +958,14 @@ File-tab persistence follows the main app's `shell/state/layout.tsx` boundary wi
 It restores tab order and selection per server, workspace directory, and the desktop tab's configured session
 storage namespace. Sessions in the same workspace share tabs. Temporary-preview status stays in memory; after a
 reload, restored tabs are retained. The compact layout uses the local storage adapter without a router or imports
-from `packages/app`.
+from `packages/thape-web/app`.
 
 PLM project selection follows the main app's `my-todo/{project-selector,select-project-dialog}` boundaries.
 The selector receives its server and project through props. The local `project-selector-compact.tsx` adapter connects
 the single active session to `runtime/server/sync-project-compact.ts`, which owns project reads, saved updates,
 and `project.updated` events. Changing server or project disposes the previous scope; sessions in the same project
 reuse it. Failed reads expose Retry, and late reads or saves cannot overwrite a newer project update or close a
-replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/app`.
+replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/thape-web/app`.
 
 After a successful transcription, `session/composer/meeting-actions.tsx` offers **Generate minutes**
 in the current session. Meeting shortcuts use the normal composer submission path. When there is
