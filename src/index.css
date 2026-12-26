@@ -5,7 +5,7 @@
 @import "./tailwind-sources.css";
 
 @source "./";
-@source "../../gui-plugins/src/context/context-usage.tsx";
+@source "../../thape-web/gui-plugins/src/context/context-usage.tsx";
 
 @font-face {
   font-family: "Inter";
