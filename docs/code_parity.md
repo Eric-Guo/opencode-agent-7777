@@ -17,7 +17,7 @@ The renderer currently uses these public OpenCode packages.
 | `@opencode/util` | Paths, session references, titles, IDs, encoding and cancellation |
 | `@opencode/gui-plugins` | Context usage ring |
 | `@opencode/gui-plugins/microsoft-office/preview` | Office preview engines and bundled Word/PowerPoint Latin/CJK fonts |
-| `@opencode/thape` | Desktop bootstrap and renderer types |
+| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types |
 
 ## Shared and local boundaries
 

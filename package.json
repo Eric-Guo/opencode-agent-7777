@@ -23,7 +23,7 @@
     "@opencode/plugin": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/session-ui": "workspace:*",
-    "@opencode/thape": "workspace:*",
+    "@opencode/desktop-bridge": "workspace:*",
     "@opencode/ui": "workspace:*",
     "@opencode/util": "workspace:*",
     "@pierre/trees": "1.0.0-beta.6",
