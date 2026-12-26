@@ -88,7 +88,7 @@ export function createRecorderController<Audio>(
     }
   }
 
-  const stop = async () => {
+  const stop = async (clicked?: RecorderDestination<Audio>) => {
     if (recorder.pending) return
     const recording = retained?.recording ?? client()
     if (!recording) return
@@ -98,7 +98,7 @@ export function createRecorderController<Audio>(
       if (!retained) {
         // Capture the destination before stopping; switching sessions while saving
         // must not send the recording to a different workspace or conversation.
-        const target = saving?.target ?? destination()
+        const selected = saving?.target ?? clicked ?? destination()
         let status = recorder.status
         if (!status?.recordingID) {
           status = await recording.status()
@@ -107,10 +107,10 @@ export function createRecorderController<Audio>(
         if (!status.recordingID || !canStop()) return
         // A recovered capture can share its timestamp with another unreleased recording.
         const filename = `record_${status.startedAt ?? Date.now()}_${encodeURIComponent(status.recordingID)}.mp3`
-        saving = { id: status.recordingID, target }
+        saving = { id: status.recordingID, target: selected }
         const audio = await recording.stop({ recordingID: status.recordingID })
         saving = undefined
-        retained = { audio, filename, recordingID: status.recordingID, recording, target }
+        retained = { audio, filename, recordingID: status.recordingID, recording, target: selected }
         setRecorder("unsaved", true)
         setRecorder("status", { ...status, active: false, state: "completed" })
       }
@@ -155,7 +155,21 @@ export function createRecorderController<Audio>(
 
   const onChange = (action: string | null) => {
     if (action === "start" || action === "status") return requestStatus(action)
-    if (action === "stop") return stop()
+    if (action === "stop") {
+      if (recorder.pending) return Promise.resolve()
+      const id = retained?.recordingID ?? recorder.status?.recordingID
+      if (!id || !navigator.locks) return stop()
+      // Stop reads are intentionally repeatable until the save succeeds. Only
+      // one window may publish a capture. Closing its document releases the lock.
+      try {
+        const target = retained?.target ?? saving?.target ?? destination()
+        return navigator.locks.request("plm-meeting:" + id, { ifAvailable: true }, async (lock) => {
+          if (lock && (retained?.recordingID ?? recorder.status?.recordingID) === id) await stop(target)
+        }).catch(onError)
+      } catch (error) {
+        onError(error)
+      }
+    }
     return Promise.resolve()
   }
 
