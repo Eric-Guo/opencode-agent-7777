@@ -105,7 +105,8 @@ export function createRecorderController<Audio>(
           setRecorder("status", { ...status })
         }
         if (!status.recordingID || !canStop()) return
-        const filename = `record_${status.startedAt ?? Date.now()}.mp3`
+        // A recovered capture can share its timestamp with another unreleased recording.
+        const filename = `record_${status.startedAt ?? Date.now()}_${encodeURIComponent(status.recordingID)}.mp3`
         saving = { id: status.recordingID, target }
         const audio = await recording.stop({ recordingID: status.recordingID })
         saving = undefined
