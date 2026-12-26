@@ -32,11 +32,11 @@ test("standalone Tailwind scans compact and shared component sources", async () 
     ],
     build: { write: false, cssMinify: false, rollupOptions: { input: join(root, "src/index.css") } },
   })
-  for (const source of ["src", "../ui/src", "../session-ui/src", "../gui-plugins/src"]) {
+  for (const source of ["src", "../ui/src", "../thape-web/session-ui/src", "../thape-web/gui-plugins/src"]) {
     const prefix = normalizePath(resolve(root, source)) + "/"
     expect(files.some((file) => file.startsWith(prefix) && file.endsWith(".tsx"))).toBe(true)
   }
-  for (const host of ["app", "desktop", "lab"]) {
+  for (const host of ["thape-web/app", "desktop-electron", "thape-web/lab"]) {
     const prefix = normalizePath(resolve(root, "..", host)) + "/"
     expect(files.filter((file) => file.startsWith(prefix))).toEqual([])
   }
@@ -61,16 +61,16 @@ async function fixture(builder: string, conflict = false) {
       join(root, "src/tailwind-sources.css"),
       Bun.file(new URL("../src/tailwind-sources.css", import.meta.url)),
     ),
-    Bun.write(join(directory, "app/src/host.html"), '<div class="w-[811px]"></div>'),
-    Bun.write(join(directory, "app/index.html"), '<div class="w-[817px]"></div>'),
-    Bun.write(join(directory, "desktop/src/renderer/host.html"), '<div class="w-[812px]"></div>'),
-    Bun.write(join(directory, "lab/host.html"), '<div class="w-[813px]"></div>'),
-    Bun.write(join(directory, "session-ui/card.html"), '<div class="w-[814px]"></div>'),
+    Bun.write(join(directory, "thape-web/app/src/host.html"), '<div class="w-[811px]"></div>'),
+    Bun.write(join(directory, "thape-web/app/index.html"), '<div class="w-[817px]"></div>'),
+    Bun.write(join(directory, "desktop-electron/src/renderer/host.html"), '<div class="w-[812px]"></div>'),
+    Bun.write(join(directory, "thape-web/lab/host.html"), '<div class="w-[813px]"></div>'),
+    Bun.write(join(directory, "thape-web/session-ui/card.html"), '<div class="w-[814px]"></div>'),
     Bun.write(
       join(directory, "theme.css"),
       [
         '@import "tailwindcss/utilities.css" source(none);',
-        ...["session-ui", "app/src", "app/index.html", "desktop/src/renderer", "lab"].map(
+        ...["thape-web/session-ui", "thape-web/app/src", "thape-web/app/index.html", "desktop-electron/src/renderer", "thape-web/lab"].map(
           (path) => `@source "./${path}";`,
         ),
       ].join("\n"),
