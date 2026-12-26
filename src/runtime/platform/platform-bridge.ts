@@ -1,6 +1,6 @@
-import { bootstrapDesktopApi } from "@opencode/thape/desktop-bootstrap"
+import { bootstrapDesktopApi } from "@opencode/desktop-bridge/desktop-bootstrap"
 import { ACCEPTED_FILE_EXTENSIONS, type AttachmentPickerLifecycle } from "./file-picker"
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPI } from "@opencode/desktop-bridge/desktop-renderer"
 
 type DesktopAttachmentAPI = Pick<
   DesktopAPI,
