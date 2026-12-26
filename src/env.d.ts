@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { DesktopAPI } from "@opencode/thape/desktop-renderer"
+import type { DesktopAPI } from "@opencode/desktop-bridge/desktop-renderer"
 
 interface ImportMetaEnv {
   readonly VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY?: string

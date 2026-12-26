@@ -313,7 +313,7 @@ File URL encoding uses `@opencode/util/path`; URL composition and directory sear
 Recent sessions, session actions, and directory-scoped refreshes use the same package's `sameDirectory` helper.
 For example, a session saved under `C:\Work\Agent` appears when the active directory is `c:/work/agent/`.
 Requests and stored settings keep their original path spelling.
-The embedding host's payload schemas and MessagePort client come from `@opencode/thape/desktop-renderer`.
+The embedding host's payload schemas and MessagePort client come from `@opencode/desktop-bridge/desktop-renderer`.
 The platform bridge listens for the port before importing the client. File picker and clipboard replies produce native
 `ArrayBuffer` values from structured-clone bytes or legacy base64.
 `shell/routes/session-ui-provider.tsx` follows the main app's session UI provider boundary and supplies the shared

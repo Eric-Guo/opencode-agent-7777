@@ -16,7 +16,7 @@ The renderer currently uses these public OpenCode packages.
 | `@opencode/ui` | Controls, dialogs, navigation, scrolling, motion, translations and theme |
 | `@opencode/util` | Paths, session references, titles, IDs, encoding and cancellation |
 | `@opencode/gui-plugins` | Context usage ring |
-| `@opencode/thape` | Desktop bootstrap and renderer types |
+| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types |
 
 ## Shared and local boundaries
 
