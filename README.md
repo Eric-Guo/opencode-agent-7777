@@ -10,7 +10,7 @@ SolidJS/Vite renderer, including the recorder control and transcription flow.
 - `bun run build:shared` builds both branches into `dist-shared/` with common dependencies and named HTML entries.
 - The desktop extension packages its HTML under `sigma-agents/` and merges `assets/` with the desktop renderer's assets. Tabs load `sigma-agents/plm-meeting.html` and `sigma-agents/7777.html`.
 - `ELECTRON_PLM_MEETING_RENDERER_URL` selects the meeting development server independently of `ELECTRON_7777_RENDERER_URL`.
-- The `plm-meeting` entry in `<repo-root>/packages/desktop/resources/thape-config/sigmaagents.jsonc` supplies the agent
+- The `plm-meeting` entry in `<repo-root>/resources/thape-config/sigmaagents.jsonc` supplies the agent
   identity, welcome content, and independent session/draft storage keys. Its server profile is `agents/plm-meeting.md`
   in that configuration directory.
 
@@ -23,14 +23,14 @@ Install Git and the Bun version specified by the OpenCode root `package.json`. S
 checked out at `<repo-root>`, including its `.gitmodules`. The agent repository's configured remote must contain both
 `main` and `plm-meeting`; publish the renderer changes on both branches before setting up another machine.
 The distribution must also include the updated desktop-tab extension, both entries in
-`packages/desktop/resources/thape-config/sigmaagents.jsonc`, and the `agents/plm-meeting.md` server profile.
+`resources/thape-config/sigmaagents.jsonc`, and the `agents/plm-meeting.md` server profile.
 Uncommitted changes on an existing machine are not transferred by these commands.
 
 Initialize the distribution's existing submodules. Their repository URLs come from `.gitmodules`:
 
 ```bash
 cd "<repo-root>"
-git submodule update --init --recursive -- packages/7777 packages/desktop-tab packages/desktop/resources/thape-config
+git submodule update --init --recursive -- packages/7777 packages/desktop-tab packages/desktop-electron packages/desktop-bridge packages/thape-web resources/thape-config
 ```
 
 Use `packages/7777` as the primary worktree on `main`, then add a linked worktree for the published `plm-meeting`
@@ -52,7 +52,7 @@ The resulting layout is:
   7777/          # main; owns the 7777 renderer source and build
   plm-meeting/   # plm-meeting; owns the meeting renderer, including recording controls
   desktop-tab/  # desktop extension that loads both agents
-  desktop/      # original desktop host and its separate renderer
+  desktop-electron/  # original desktop host and its separate renderer
 ```
 
 Both agent worktrees share Git objects and remotes, while their branches and working files remain independent.
@@ -79,7 +79,7 @@ Agent identity and session/draft keys still come from `sigmaagents.jsonc`. Run `
 `packages/plm-meeting` to rebuild only this common distribution; deploy the entire directory so both HTML pages
 can load their shared chunks. The original desktop renderer remains a separate build.
 
-With `OPENCODE_DESKTOP_EXTENSION` exported to the desktop-tab checkout, `bun run build` from `packages/desktop`
+With `OPENCODE_DESKTOP_EXTENSION` exported to the desktop-tab checkout, `bun run build` from `packages/desktop-electron`
 also rebuilds this shared distribution automatically. No separate renderer build is needed before packaging.
 Follow [Adding another Sigma agent](../desktop-tab/README.md#adding-another-sigma-agent) when extending the shared
 renderer list or reusing an existing UI for another configured agent.
@@ -332,7 +332,7 @@ the same exclusions to the sibling entry, including when that checkout uses an o
 The review-source assessment uses parent `3064ac5302`, including the GUI extension split. Matching local filenames are
 not shared imports: see the parity table for actual public exports and the remaining compact responsibilities.
 7777 is an independent Git repository. Refactors use this checkout's behavior and public shared-package exports;
-they do not rely on `packages/app` source.
+they do not rely on `packages/thape-web/app` source.
 File URL encoding uses `@opencode/util/path`; URL composition and directory search remain local.
 Recent sessions, session actions, and directory-scoped refreshes use the same package's `sameDirectory` helper.
 For example, a session saved under `C:\Work\Agent` appears when the active directory is `c:/work/agent/`.
@@ -591,7 +591,7 @@ the active session's directory. Branch and committed comparisons share the base-
 or Enter. Both start at the common ancestor with that base; branch review includes uncommitted changes, while committed
 review ends at `HEAD` and excludes them. `review/parts.tsx` owns the title, description, and empty states, keeping mode
 presentation out of the rendering/lifecycle panel. `review/{machine,model,panel,parts}` follows
-the review plugin's boundaries in `packages/gui-plugins`; the compact-only `review/trigger-compact.tsx` supplies its
+the review plugin's boundaries in `packages/thape-web/gui-plugins`; the compact-only `review/trigger-compact.tsx` supplies its
 header action. `shell/commands/session-dialog-compact.tsx` gives Review and Context their fixed-size shell,
 loading state and error boundary. Each opening captures its runtime and focus destination. Escape returns
 focus to the header trigger, closing a command-opened Context restores the composer caret, and adding a review
@@ -741,7 +741,7 @@ retires earlier attempts and may notify again for the first pending request. Rep
 stale delivery. Integration coverage stays in `session/requests/permission-sync-compact.test.ts`.
 
 See [Code Layout Parity Review](docs/code_parity.md) for the module-boundary comparison with
-`<repo-root>/packages/app` and the intentional compact-app differences.
+`<repo-root>/packages/thape-web/app` and the intentional compact-app differences.
 
 Persistence follows the main app's `runtime/persistence/storage.ts` and `runtime/server/persistence.ts`
 boundaries with package-local implementations. The compact storage adapter is synchronous; drafts, history,
@@ -933,14 +933,14 @@ File-tab persistence follows the main app's `shell/state/layout.tsx` boundary wi
 It restores tab order and selection per server, workspace directory, and the desktop tab's configured session
 storage namespace. Sessions in the same workspace share tabs. Temporary-preview status stays in memory; after a
 reload, restored tabs are retained. The compact layout uses the local storage adapter without a router or imports
-from `packages/app`.
+from `packages/thape-web/app`.
 
 PLM project selection follows the main app's `my-todo/{project-selector,select-project-dialog}` boundaries.
 The selector receives its server and project through props. The local `project-selector-compact.tsx` adapter connects
 the single active session to `runtime/server/sync-project-compact.ts`, which owns project reads, saved updates,
 and `project.updated` events. Changing server or project disposes the previous scope; sessions in the same project
 reuse it. Failed reads expose Retry, and late reads or saves cannot overwrite a newer project update or close a
-replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/app`.
+replacement dialog. These modules use `@opencode/client` and package-local code; they do not import `packages/thape-web/app`.
 
 After a successful transcription, `session/composer/meeting-actions.tsx` offers **Generate minutes**
 in the current session. Meeting shortcuts use the normal composer submission path. When there is
