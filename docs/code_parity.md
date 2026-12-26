@@ -2,7 +2,7 @@
 
 ## Repository boundaries
 
-7777 is an independent Git repository. Use `packages/app` and `packages/desktop` as design references only.
+7777 is an independent Git repository. Use `packages/thape-web/app` and `packages/desktop-electron` as design references only.
 See [component ownership and reuse](../AGENTS.md#ui-component-ownership-and-reuse) for the rules on adding
 or moving code and the [README parity review](../README.md#code-layout-parity-review) for detailed contracts.
 
