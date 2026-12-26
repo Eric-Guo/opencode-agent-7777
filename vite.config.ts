@@ -48,7 +48,7 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    entries: ["index.html", "component-tests/*.html", "../{ui,session-ui}/src/**/*.worker.ts"],
+    entries: ["index.html", "component-tests/*.html", "../{ui,thape-web/session-ui}/src/**/*.worker.ts"],
     include: ["@xterm/xterm"],
   },
   worker: {
