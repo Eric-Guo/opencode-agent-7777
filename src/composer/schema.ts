@@ -106,6 +106,7 @@ export const PromptDraft = Persistence.struct({
   retry: Persistence.optional(ComposerRetry),
 })
 export type PromptDraft = typeof PromptDraft.Type
+export const samePromptDraft = Schema.toEquivalence(PromptDraft)
 
 export const ImageAttachmentPart = Persistence.struct({
   type: Schema.Literal("image"),

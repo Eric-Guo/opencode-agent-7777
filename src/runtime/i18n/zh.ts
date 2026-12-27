@@ -75,6 +75,8 @@ export const dict = {
   "session.status.retry": "重试 {{attempt}}",
   "session.status.ready": "就绪",
   "session.new": "新会话",
+  "session.command.replace": "此操作将替换当前草稿，包括其中的附件和评论。",
+  "session.command.unavailable": "当前会话无法使用 {{command}}。",
   "session.options": "{{name}}的选项",
   "session.copy": "复制",
   "session.copy.id": "会话 ID",

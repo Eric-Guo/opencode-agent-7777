@@ -1,5 +1,7 @@
 import type { Accessor } from "solid-js"
 import type { ModelSelectorState } from "@/providers/models/selection"
+import type { Language } from "@/runtime/i18n/language"
+import type { ClientSlashCommand } from "./client-slash-command"
 
 type ModelCommand = "model.cycle" | "model.cycle.reverse" | "model.variant.cycle"
 type CommandKeyEvent = Pick<
@@ -14,6 +16,28 @@ export function composerModelCommand(event: CommandKeyEvent, isMac: boolean): Mo
   }
   const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
   if (mod && event.shiftKey && event.key.toLowerCase() === "d") return "model.variant.cycle"
+}
+
+export function modelSlashCommand(
+  choose: Accessor<VoidFunction | undefined>,
+  scope: Accessor<unknown>,
+  t: Language["t"],
+): ClientSlashCommand {
+  return {
+    id: "model",
+    trigger: "model",
+    title: t("dialog.model.select.title"),
+    whenServerMissing: true,
+    unavailable: () => (choose() ? undefined : t("session.command.unavailable", { command: "/model" })),
+    onSelect() {
+      const owner = scope()
+      const open = choose()
+      // Let the command menu restore the editor before the popover takes focus.
+      requestAnimationFrame(() => {
+        if (owner === scope() && open === choose()) open?.()
+      })
+    },
+  }
 }
 
 // The embedded composer owns these shortcuts; no document listener or host command provider is needed.

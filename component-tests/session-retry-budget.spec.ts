@@ -179,3 +179,28 @@ test("an immediate retry after reload uses the failed prompt's model while the c
     release.resolve()
   }
 })
+
+test("the model command opens the existing picker without disturbing the draft", async ({ page }) => {
+  const { errors } = await setupSession(page, undefined, [], {
+    beforeOpen: () => mockModelCatalog(page, { directory: "C:\\Work\\Agent" }),
+  })
+  const input = page.getByRole("textbox", { name: "Message", exact: true })
+  const search = page.getByRole("combobox", { name: "Search models" })
+  await input.fill("Keep this draft")
+  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("menuitem", { name: /Commands/ }).click()
+  await page.getByRole("option", { name: /^\/model\b/ }).click()
+  await expect(search).toBeFocused()
+  await search.press("Escape")
+  await expect(input).toBeFocused()
+  await expect(input).toHaveText("Keep this draft")
+  await input.fill("/model")
+  await page.getByRole("button", { name: "Send", exact: true }).click()
+  await expect(search).toBeFocused()
+  await search.fill("Alternate")
+  await search.press("Enter")
+  await expect(page.getByRole("button", { name: "Model", exact: true })).toContainText("Alternate")
+  await expect(input).toBeFocused()
+  await expect(input).toHaveText("")
+  expect(errors).toEqual([])
+})

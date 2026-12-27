@@ -21,7 +21,7 @@ import { createFileSearch } from "@/workspaces/files/model"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
 import { createComposerCatalog } from "./catalog-compact"
 import { createClientSlashCommands } from "./client-slash-command"
-import { useComposerCommands } from "./commands"
+import { modelSlashCommand, useComposerCommands } from "./commands"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
 import { composerHistory } from "./history/store"
 import { sessionQueryID } from "./session-match"
@@ -89,17 +89,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const slashCommands = createClientSlashCommands({
     commands: createMemo(() => {
       const actions = adapter.commands?.() ?? []
-      const open = host && chooseModel()
-      if (!open) return actions
-      return [
-        { id: "model", trigger: "model", title: language.t("dialog.model.select.title"), onSelect: open },
-        ...actions,
-      ]
+      const model = modelSlashCommand(
+        () => (dialog.active ? undefined : chooseModel()),
+        adapter.state.scope,
+        language.t,
+      )
+      if (host) return chooseModel() ? [model, ...actions] : actions
+      return [...actions, model]
     }),
     catalog: catalog.state,
     draft: adapter.state,
-    beforeSelect: () => {
-      controller.resetHistory()
+    beforeSelect: (command) => {
+      // Restoring a different draft resets recall on its own. Cancellation must retain it.
+      if (!command.replacesDraft) controller.resetHistory()
       controller.restoreFocus()
     },
     onError: adapter.onAttachmentError,

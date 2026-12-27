@@ -64,6 +64,7 @@ export function createActiveSessionRegion(visibleMessages: () => SessionMessageI
   })
   const active: SessionComposerController = createSessionComposerController({
     openFork: () => fork()?.openPicker,
+    revert,
     visibleMessages,
     controls: () => ({
       agent: currentLocalAgent(),

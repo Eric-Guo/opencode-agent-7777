@@ -4,7 +4,7 @@ import { createMemo } from "solid-js"
 import type { LoadStatus } from "@/runtime/server/global-sync/types"
 import { useLanguage, type TranslationKey, type TranslationParams } from "@/runtime/i18n/language"
 import { state } from "@/runtime/server/session-store-compact"
-import { createNewSessionController } from "@/new-session/controller-compact"
+import { useSessionCommands } from "@/session/commands/use-session-commands"
 
 export const SESSION_ROUTE_FRAME_CLASS =
   "relative isolate grid h-full w-full min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto_auto] bg-v2-background-bg-deep text-v2-text-text-base"
@@ -37,7 +37,7 @@ export function compactSessionStatusText(
 
 export function useSessionLayout(input: { userDialogCount: () => number }) {
   const language = useLanguage()
-  const newSession = createNewSessionController()
+  const { newSession } = useSessionCommands()
   const header = createMemo(() => ({
     status: compactSessionStatusText(language.t, {
       status: state.status,

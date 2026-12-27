@@ -1,10 +1,9 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import type { SessionUserActions } from "@opencode/session-ui/actions"
-import { Schema } from "effect"
 import { createMemo, createSignal, onCleanup } from "solid-js"
 import { prompt } from "@/composer/persistence-singleton"
 import { extractPromptFromMessage } from "@/composer/prompt"
-import { PromptDraft } from "@/composer/schema"
+import { samePromptDraft } from "@/composer/schema"
 import { refreshRecentSessions } from "@/home/sessions/directory-sync-recent-compact"
 import { openRecentSession } from "@/home/sessions/switcher-compact"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -13,8 +12,6 @@ import { currentRuntime, setState, state } from "@/runtime/server/session-store-
 import { readableError } from "@/shell/errors/readable"
 import { useForkConfirmation, useForkDialog } from "./commands/fork-dialog"
 import { createForkState, FORK_TIMEOUT_MS, transitionFork, type ForkEvent } from "./fork-machine"
-
-const sameDraft = Schema.toEquivalence(PromptDraft)
 
 export function createSessionFork(input: {
   preparingAttachments: () => boolean
@@ -72,7 +69,7 @@ export function createSessionFork(input: {
         const created = dispatch({
           type: "created",
           attempt,
-          confirm: !sameDraft(approved, prompt.capture()) || input.preparingAttachments(),
+          confirm: !samePromptDraft(approved, prompt.capture()) || input.preparingAttachments(),
         })
         if (created.status === "confirming-open") {
           // The write already succeeded. Cancelling here keeps the source draft and leaves the fork discoverable.

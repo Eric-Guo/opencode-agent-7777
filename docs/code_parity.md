@@ -8,15 +8,15 @@ or moving code and the [README parity review](../README.md#code-layout-parity-re
 
 The renderer currently uses these public OpenCode packages.
 
-| Package | Shared responsibility |
-| --- | --- |
-| `@opencode/client` | Server APIs, data stores, catalogs, events and context usage |
-| `@opencode/schema` | Session messages, skills and token totals |
-| `@opencode/session-ui` | Timeline, Markdown, prompt shell, cards, message picker rows, review and context views |
-| `@opencode/ui` | Controls, dialogs, navigation, scrolling, motion, translations and theme |
-| `@opencode/util` | Paths, session references, titles, IDs, encoding and cancellation |
-| `@opencode/gui-plugins` | Context usage ring |
-| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types |
+| Package                    | Shared responsibility                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `@opencode/client`         | Server APIs, data stores, catalogs, events and context usage                           |
+| `@opencode/schema`         | Session messages, skills and token totals                                              |
+| `@opencode/session-ui`     | Timeline, Markdown, prompt shell, cards, message picker rows, review and context views |
+| `@opencode/ui`             | Controls, dialogs, navigation, scrolling, motion, translations and theme               |
+| `@opencode/util`           | Paths, session references, titles, IDs, encoding and cancellation                      |
+| `@opencode/gui-plugins`    | Context usage ring                                                                     |
+| `@opencode/desktop-bridge` | Desktop bootstrap and renderer types                                                   |
 
 ## Shared and local boundaries
 
@@ -63,6 +63,7 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
   prompt recall and focus. The persisted draft owns the mode. `suggestion-popover.tsx` uses shared menu scrolling
   and previews history entries without replacing the draft.
 - `composer/client-slash-command.ts` resolves server precedence and availability for suggestions and submission.
+  `composer/commands.tsx` routes **/model** to the mounted model picker with its existing visibility rules.
   `composer/card-comment-machine.ts` scopes an edit to one draft and card key. `editor/card-comment.tsx`
   uses the shared popover and line comment editor for optional quote notes and required file comments.
 - `composer/editor/mention-search.ts` runs independent file and session searches. A bare **@** uses recent sessions.
@@ -89,6 +90,9 @@ See [Composer History and Follow-ups](../README.md#composer-history-and-follow-u
 - `session/revert.ts` and `session/fork.ts` share prompt reconstruction. The cache retains reverted messages for
   Redo. Fork protects intervening draft edits. Jump, prompt shortcuts, Fork, review and compaction eligibility use
   `session/session-domain.ts` to select delivered prompts within the visible window.
+- `session/commands/session-commands.ts` connects **/new**, **/undo** and **/redo** to the header's controllers.
+  `draft-confirmation.tsx` supplies the scoped replacement dialog for those commands and Fork. The commands
+  recheck the session, draft and action availability after confirmation.
 - `session/commands/compact.ts` guards manual compaction while Redo is available and tracks admission through
   `machine.ts`. The shared client owns the inbox receipt and uses the session's server model. `runtime/server/data.ts`
   bounds the request to the active session. An uncertain response triggers a refresh without a second write.
@@ -198,6 +202,8 @@ BENCH_RUNS=3 bun run bench:runtime
 
 The [benchmark](../scripts/runtime-benchmark.ts) accepts `BENCH_VERIFY_HISTORY`, `BENCH_VERIFY_RUNTIME`,
 `BENCH_VERIFY_CONTEXT`, `BENCH_VERIFY_REVIEW` and `BENCH_VERIFY_UI`. Set the relevant flags to `true`.
+Run `BENCH_VERIFY_CONTEXT` and `BENCH_VERIFY_UI` separately. The context check completes the assistant step
+that the scrolling check needs to keep streaming.
 Keep local evidence in ignored `node_modules/.cache/`.
 
 For the complete earlier review and verification results, including provider dialog focus checks, run

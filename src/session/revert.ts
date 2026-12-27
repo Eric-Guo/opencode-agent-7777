@@ -1,4 +1,4 @@
-import { batch, createComputed, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
+import { batch, createComputed, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { abort } from "@opencode/util/abort"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { prompt } from "@/composer/persistence-singleton"
@@ -80,8 +80,8 @@ export function createSessionRevert(input: { disabled?: Accessor<boolean> } = {}
     const reverted = state.session?.revert?.messageID
     return reverted ? messages().findIndex((message) => message.id === reverted) : messages().length
   }
-  const canUndo = () => !disabled() && boundary() > 0
-  const canRedo = () => !disabled() && !!state.session?.revert && boundary() >= 0
+  const canUndo = createMemo(() => !disabled() && boundary() > 0)
+  const canRedo = createMemo(() => !disabled() && !!state.session?.revert && boundary() >= 0)
 
   const change = async (message?: SessionMessageUser) => {
     if (disabled()) return

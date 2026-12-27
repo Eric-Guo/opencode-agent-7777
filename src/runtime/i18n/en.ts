@@ -76,6 +76,8 @@ export const dict = {
   "session.status.retry": "Retry {{attempt}}",
   "session.status.ready": "Ready",
   "session.new": "New session",
+  "session.command.replace": "This action will replace your current draft, including any attachments and comments.",
+  "session.command.unavailable": "{{command}} is unavailable in the current session.",
   "session.options": "Options for {{name}}",
   "session.copy": "Copy",
   "session.copy.id": "Session ID",

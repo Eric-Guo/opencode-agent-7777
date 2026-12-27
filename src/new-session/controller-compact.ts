@@ -5,7 +5,7 @@ import { activateDraft } from "@/runtime/server/global-sync/bootstrap-session"
 import { translateSync } from "@/runtime/i18n/language"
 import { currentDirectory, setState, state } from "@/runtime/server/session-store-compact"
 
-// Controller for the header action; 7777 has no standalone new-session page.
+// The header and /new share a controller. 7777 has no standalone new-session page.
 export function startNewSession() {
   const server = state.server
   const directory = currentDirectory()

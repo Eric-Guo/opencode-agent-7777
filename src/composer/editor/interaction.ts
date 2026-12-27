@@ -599,11 +599,19 @@ export function createComposerEditor(input: {
       input.onEditor?.(element)
     },
     restoreFocus,
+    restoreFocusIfLost() {
+      const owned = captureFocusOwner()
+      const current = () => owned() && document.activeElement === document.body && !input.attachments?.isDialogActive()
+      if (current()) scheduleFocus(() => draft.state.cursor ?? promptLength(draft.state.prompt), current)
+    },
     appendSuggestion(text: string) {
       const current = promptText(draft.state.prompt)
       if (current !== text && !current.endsWith("\n\n" + text)) {
         const addition = current ? "\n\n" + text : text
-        draft.setPrompt(insertPromptText(draft.state.prompt, current.length, addition), current.length + addition.length)
+        draft.setPrompt(
+          insertPromptText(draft.state.prompt, current.length, addition),
+          current.length + addition.length,
+        )
       }
       dispatch({ type: "popover.close" })
       restoreFocus()

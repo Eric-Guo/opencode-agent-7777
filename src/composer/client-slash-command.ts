@@ -13,7 +13,9 @@ export type ClientSlashCommand = {
   whenServerMissing?: boolean
   /** Hide unavailable commands, but keep a typed invocation out of the prompt transport. */
   unavailable?: Accessor<string | undefined>
-  onSelect: () => void
+  /** Keep the draft intact until the action confirms and performs the replacement. */
+  replacesDraft?: boolean
+  onSelect: (source: "inline" | "menu") => void
 }
 
 export function parseSlashCommand(text: string) {
@@ -29,7 +31,7 @@ export function createClientSlashCommands(input: {
   commands: Accessor<ClientSlashCommand[]>
   catalog: CommandCatalog
   draft: PromptState
-  beforeSelect: () => void
+  beforeSelect: (command: ClientSlashCommand) => void
   onError: (message: string) => void
   t: Language["t"]
 }) {
@@ -42,9 +44,9 @@ export function createClientSlashCommands(input: {
     const reason = command.unavailable?.()
     if (reason) return input.onError(reason)
     // An inline trigger replaces the editor's text. The separate command menu owns no draft content.
-    if (source === "inline") input.draft.set("")
-    input.beforeSelect()
-    command.onSelect()
+    if (source === "inline" && !command.replacesDraft) input.draft.set("")
+    input.beforeSelect(command)
+    command.onSelect(source)
   }
 
   return {

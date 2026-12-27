@@ -237,6 +237,10 @@ keyboard navigation, Fork, the review range and manual compaction eligibility. Q
 the reconstruction check in `composer/prompt.ts` for cards saved with a queued prompt.
 
 `composer/client-slash-command.ts` resolves local and server commands for both suggestions and typed input.
+`session/composer/controller.ts` supplies the session actions to the editor. The header and
+`session/commands/session-commands.ts` share one New session controller and one Undo/Redo controller.
+`composer/commands.tsx` opens the mounted model picker after the editor regains focus.
+The compact command set works without a host command provider.
 `session/commands/compact.ts` asks the public client to compact the active session using its server model.
 The client owns the inbox entry and receipt. The local command tracks one attempt per activation, checks the
 inbox and messages after an uncertain response and never resends automatically.
@@ -620,7 +624,9 @@ display labels for Fork. Both commands filter those rows in memory and share the
 review range. Jump scrolls the transcript to the selected prompt.
 
 `session/{fork-machine,fork}.ts` gives the timeline and the composer’s `/fork` picker one operation per session
-activation. The local `session/commands/fork-dialog.tsx` confirms draft replacement. The write has a 30-second
+activation. `session/commands/fork-dialog.tsx` supplies its labels to the shared local
+`draft-confirmation.tsx` dialog. Fork and the session commands use `samePromptDraft` from
+`composer/schema.ts` to detect edits while waiting. The write has a 30-second
 deadline. The normal session-switch path seeds the new draft before history hydration, so Retry preserves edits.
 
 Transport scheduling follows the main app's `runtime/server/{request-queue-machine,request-queue}.ts` boundary.
@@ -972,11 +978,10 @@ Existing limits, path deduplication, empty-query handling and composer cleanup r
 `workspaces/files/model.test.ts`. It searches files and directories without file tabs or a workspace provider.
 File, skill, agent and session mentions persist in drafts and accepted-prompt history. Prompt and command
 requests use offsets in the outgoing text.
-Agent suggestions exclude hidden and primary-only agents. Local session actions enter through the composer adapter;
-the broader app command provider remains unavailable.
+Agent suggestions exclude hidden and primary-only agents.
 
 `composer/suggestions/catalog-compact.ts` owns the compact catalog-to-suggestion conversion. It gives local and
-server slash commands one row builder, retains local-trigger precedence, and constructs skill, agent, session and file
+server slash commands one row builder, deduplicates resolved triggers, and constructs skill, agent, session and file
 mentions without importing the runtime store. The main app keeps these projections in `composer/model.ts`;
 7777 deliberately separates them so its model only wires location resources, editor actions and submission.
 Catalog order, labels, agent filtering and original-directory file URLs remain unchanged. The local projection
@@ -1249,6 +1254,12 @@ Cancel keeps those edits in the source session. The created fork is available in
 
 ## Undo and Redo
 
+From a root session, type `/undo` or `/redo` or choose the action from **Add → Commands**.
+The commands follow the header's availability rules. A menu action with an existing draft asks before
+replacing it. The same confirmation protects attachments, quotes, and file comments with an inline command.
+Cancel keeps the draft. A failed history request leaves the draft available for retry.
+After Undo or Redo the composer regains focus unless you moved to another control.
+
 Use **Undo** in the header to rewind the latest user turn and restore its prompt and attachments to the composer.
 File, agent, skill and session mentions stay structured through editing, reload and resubmission. A restored
 session mention may show its original ID token when the prompt has no saved title. Historical
@@ -1276,6 +1287,13 @@ Use **Arrow Up/Down** to choose a result, **Tab** or **Enter** to insert it, and
 The **+** menu also offers Commands and Context. Selected skills and agents stay attached when editing, reloading,
 or recalling an accepted prompt. Sending a recognized `/command` invokes the server command with the remaining text
 as arguments; unrecognized command text is sent as an ordinary prompt.
+
+Use **/new** in a root session to open a fresh draft. The server creates the session on first send.
+Like **/undo** and **/redo**, **/new** asks before replacing unsent content.
+Use **/model** to open the composer's model picker when enabled. Choose it from **Add → Commands** to
+keep your draft text. Escape returns to the composer. The same model visibility and management settings apply.
+These four local commands take no arguments. If the directory defines a command with the same name,
+the server command takes precedence and accepts its usual arguments.
 
 Use **/export** to download the current session as a `.json` file. Select the suggestion, or type `/export` and
 press **Send**. The export includes the full saved transcript, including messages outside the visible nine-dialog
