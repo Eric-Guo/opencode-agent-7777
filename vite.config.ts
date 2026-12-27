@@ -1,4 +1,4 @@
-import { discover } from "@opencode/client/service"
+import { standaloneConfig } from "./server/standalone"
 import { middleware } from "./server/middleware"
 import tailwindcss from "@tailwindcss/vite"
 import { readFileSync } from "node:fs"
@@ -12,21 +12,7 @@ const loopback = { host: "localhost", port: 4779, strictPort: true, cors: false 
 function nexusPlugin(): Plugin {
   let env: Record<string, string> = {}
   const serve = (server: { middlewares: Connect.Server }) => {
-    server.middlewares.use(
-      middleware(() => ({
-        token: env.NEXUS_MEMBER_TOKEN,
-        native: env.NEXUS_URL
-          ? {
-              origin: new URL(env.NEXUS_URL).origin,
-              connection: async () => {
-                const service = await discover({ file: env.OPENCODE_SERVICE_FILE })
-                if (!service?.auth) throw new Error("Start the paired OpenCode service.")
-                return { url: service.url, password: service.auth.password }
-              },
-            }
-          : undefined,
-      })),
-    )
+    server.middlewares.use(middleware(() => standaloneConfig(env)))
   }
 
   return {

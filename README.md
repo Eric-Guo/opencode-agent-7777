@@ -50,24 +50,42 @@ Manage a conversation's schedules or workspace memory using a command object. Fo
 
 ## Standalone browser development
 
-Run `bun install` from the monorepo root. The bridge and service share the packaged Nexus SDK from `packages/nexus-runtime/vendor`. Vite needs both the Nexus origin and an authenticated OpenCode service. Set these values in this package’s ignored `.env.local` before starting Vite.
+Run `bun install` from the monorepo root. The bridge and service share the packaged Nexus SDK from
+`packages/nexus-runtime/vendor`. Vite needs the Nexus origin and an authenticated OpenCode service.
+Choose the service that owns your paired agent.
+
+**Desktop on macOS or Windows** — Leave Desktop running and signed in. Add the following to this
+package’s ignored `.env.local`, replacing `<desktop-profile>` with the absolute path to the active profile.
 
 ```dotenv
 NEXUS_URL=http://localhost:3000
-OPENCODE_SERVICE_FILE=<state-home>/opencode/service-local.json
+OPENCODE_SERVICE_FILE="<desktop-profile>/managed/config/opencode/service-eric_dev.json"
 VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY=false
 ```
 
-Use the exact origin of your Nexus instance. **Configure the Nexus origin in the host** means Vite did
-not load `NEXUS_URL`. The bridge checks this before contacting Nexus. For a source checkout, run
-`bun run dev service start` from `<repo-root>/packages/cli` and replace `<state-home>` with the absolute
-XDG state directory (normally `$HOME/.local/state`). The source CLI registers `service-local.json`.
-Without `OPENCODE_SERVICE_FILE`, discovery uses `service.json`. Desktop uses its own private relay.
-Its passwordless registration cannot authenticate the standalone bridge.
+The profile is under `~/Library/Application Support/ai.opencode.desktop` on macOS or
+`%APPDATA%\ai.opencode.desktop` on Windows. If that folder contains `accounts`, append `accounts/active`.
+Use the expanded absolute path. Vite reads the port and client API password from `managed/config/`
+and connects over loopback. Leave the password in Desktop’s config. The registration under
+`managed/state/` contains no password.
 
-Run `bun run dev` in this package and visit [the local chat](http://localhost:4779/). In **Settings & account**,
-pair the service if needed, sign in and refresh the connection. If the service lacks a Human member credential,
-set `NEXUS_MEMBER_TOKEN` in the same ignored file. Keep credentials out of `VITE_*` variables and Git.
+**Source CLI** — Run `bun run dev service start` from `<repo-root>/packages/cli`. In the example above,
+set `OPENCODE_SERVICE_FILE` to `<state-home>/opencode/service-local.json` using the absolute XDG state
+directory (normally `$HOME/.local/state`). Omitting the variable selects `service.json`.
+
+### Sign in and enable chat
+
+1. Set `NEXUS_URL` to your paired Nexus origin. Run `bun run dev` in this package and open
+   [the local chat](http://localhost:4779/).
+2. In **Settings & account**, pair the agent if needed, sign in and select **Refresh connection**.
+   **Ready** confirms agent pairing. Browser sign-in grants access to account settings.
+3. If chat requests a Human member token, open **Settings → Tokens** on the Nexus server
+   ([local token settings](http://localhost:3000/settings/tokens)). Choose **New token → Member**,
+   complete verification and copy the secret when it appears. Nexus shows it only once.
+4. Set `NEXUS_MEMBER_TOKEN` in `.env.local` or export it in the shell that starts Vite. If you added
+   the export to `~/.profile`, load it with `. ~/.profile` in that shell and restart Vite. Select
+   **Refresh connection**. Keep credentials out of `VITE_*` variables and Git.
+
 For a production preview, use `bun run build` and `bun run serve`.
 
 The UI and managed service must use a matching API revision. A ready connection from an older
@@ -627,9 +645,11 @@ for their views. Text fields and JSON editors use public OpenCode field and inpu
 The Nexus Providers page in `src/management/providers.tsx` opens credential, definition and model management in a
 detail view inside the Providers tab.
 Extension panel entries appear in its navigation, and conversation header utilities appear under **Conversation preferences**.
-Management pages and extension lifecycle are owned by `src/management`; their
-service bridge boundaries live in `server/management.ts`, `server/setup.ts` and
-`server/terminal.ts`. These Nexus-specific surfaces stay in this package instead of
+The `src/management` modules own management pages and the extension lifecycle.
+Their service bridge boundaries live in `server/management.ts`, `server/setup.ts` and
+`server/terminal.ts`. For standalone Vite, `server/standalone.ts` selects the service and
+`server/desktop-config.ts` validates Desktop’s loopback connection settings.
+These Nexus-specific surfaces stay in this package instead of
 promoting adapters to the main app. Shared controls, session rendering and theme
 primitives continue to come from the existing public UI packages. The terminal
 panel parses program status through xterm in `src/management/terminal-program-status.ts`.
