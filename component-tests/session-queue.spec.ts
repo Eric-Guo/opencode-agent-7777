@@ -527,6 +527,7 @@ test("a failed reorder restores the queue and permits another gesture without st
   await handle.focus()
   queue.rejectNext()
   await page.keyboard.press("Space")
+  await expect(handle).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("ArrowDown")
   await expect(page.getByText("Position 3 of 3", { exact: true })).toHaveCount(1)
   await page.keyboard.press("Space")
@@ -538,6 +539,7 @@ test("a failed reorder restores the queue and permits another gesture without st
   const held = queue.holdNext()
   try {
     await page.keyboard.press("Enter")
+    await expect(handle).toHaveAttribute("aria-pressed", "true")
     await page.keyboard.press("ArrowDown")
     await expect(page.getByText("Position 3 of 3", { exact: true })).toHaveCount(1)
     await page.keyboard.press("Enter")
