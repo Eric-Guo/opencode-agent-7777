@@ -187,7 +187,7 @@ test("the model command opens the existing picker without disturbing the draft",
   const input = page.getByRole("textbox", { name: "Message", exact: true })
   const search = page.getByRole("combobox", { name: "Search models" })
   await input.fill("Keep this draft")
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
   await page.getByRole("option", { name: /^\/model\b/ }).click()
   await expect(search).toBeFocused()

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { setupSession } from "./session.fixture"
+import { dropFiles, setupSession } from "./session.fixture"
 
 test.use({ userAgent: "7777 fixture Electron/44", locale: "en-US" })
 
@@ -8,7 +8,7 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Message", exac
 const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true })
 
 async function openCommands(page: Page) {
-  await page.getByRole("button", { name: "Add images and files" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.getByRole("menuitem", { name: /Commands/ }).click()
 }
 
@@ -85,7 +85,7 @@ test("New session checks for attachments before retiring the active session and 
   })
   const input = editor(page)
   await input.fill("/new")
-  await page.locator('input[type="file"]').setInputFiles({
+  await dropFiles(page, {
     name: "keep.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("keep"),
