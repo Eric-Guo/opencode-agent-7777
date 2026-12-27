@@ -504,6 +504,28 @@ test("a card-only retry reuses its ticket after reload and preserves newer draft
   }
 })
 
+test("Undo restores matching mention and card metadata, falling back to the delivered text after an edit", async () => {
+  const id = "018f1234-5678-7000-8000-000000000001"
+  const { controller: chat } = fixture(async () => empty())
+  try {
+    await chat.connect()
+    chat.history.add(
+      [{ type: "session", id, content: "@Notes", start: 0, end: 6 }],
+      "normal",
+      [{ type: "quote", text: "Original", comment: "Check this" }],
+    )
+    chat.restorePrompt("@session:" + id + "\n\n> Original\nCheck this")
+    expect(chat.draft[0].prompt).toEqual([{ type: "session", id, content: "@Notes", start: 0, end: 6 }])
+    expect(chat.history.capture?.()).toEqual([{ type: "quote", text: "Original", comment: "Check this" }])
+    chat.restorePrompt("@session:" + id + "\n\n> Changed")
+    expect(chat.s.draft).toBe("@session:" + id + "\n\n> Changed")
+    expect(chat.draft[0].prompt[0]).toMatchObject({ type: "session", id })
+    expect(chat.s.cards).toEqual([])
+  } finally {
+    chat.close()
+  }
+})
+
 test("a prepared mention retries by UUID and acceptance keeps a newer same-title draft", async () => {
   const first = "018f1234-5678-7000-8000-000000000001"
   const second = "018f1234-5678-7000-8000-000000000002"

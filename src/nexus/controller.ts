@@ -4,7 +4,7 @@ import { storageGet, storageRemove, storageSet } from "../runtime/persistence/st
 import type { TurnPage } from "@cybros/agent"
 import { readCards, textWithCards } from "../composer/comment-note"
 import { createComposerHistory } from "../composer/history/store"
-import { nexusPromptText } from "../composer/prompt"
+import { draftFromPrompt, nexusPromptText, promptFromQueuedText } from "../composer/prompt"
 import { clonePrompt } from "../composer/prompt-parts"
 import { createPromptState } from "../composer/state"
 import type { ComposerHistory } from "../composer/types"
@@ -385,7 +385,7 @@ export function createChatController(
 
     // Metadata edits and missed realtime events still recover from authoritative HTTP reads.
     poll = setInterval(() => void refresh(), 3000)
-    void refresh()
+    return refresh()
   }
 
   function loadChoices(c: Connection, refresh = false) {
@@ -486,15 +486,16 @@ export function createChatController(
   function select(id: string) {
     if (s.sending) return
     persist()
-    openSelection(id)
+    return openSelection(id)
   }
   function openSelection(id: string) {
     set("error", "")
     restore(id)
 
     if (!id && s.connection) loadChoices(s.connection)
-    follow(id)
+    const ready = follow(id)
     persist()
+    return ready
   }
   async function manageSession(
     target: ConversationTarget,
@@ -529,6 +530,21 @@ export function createChatController(
   function edit(text: string) {
     if ((s.sending && !s.submitting) || s.draft === text) return
     draft.set(text)
+    draftChanged()
+  }
+  function hasParkedDraft(id: string) {
+    const entry = savedDraft(id)
+    return !!(entry.text || entry.cards?.length || entry.attempt)
+  }
+  // Nexus stores the rendered text. Recover structured mentions and cards only from an exact local match.
+  function restorePrompt(text: string) {
+    const match = text
+      ? savedHistory?.entries("normal").find((entry) =>
+          textWithCards(nexusPromptText(entry.prompt), readCards(entry.metadata)) === text,
+        )
+      : undefined
+    draft.restore(draftFromPrompt(match?.prompt ?? promptFromQueuedText(text)))
+    set("cards", readCards(match?.metadata).map((card) => ({ ...card, key: uuid() })))
     draftChanged()
   }
   function addCard(card: PromptCard) {
@@ -811,6 +827,8 @@ export function createChatController(
     },
     select,
     edit,
+    hasParkedDraft,
+    restorePrompt,
     hasDraft,
     addCard,
     updateCardComment,

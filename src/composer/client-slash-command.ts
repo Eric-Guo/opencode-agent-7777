@@ -2,12 +2,13 @@ import type { Accessor } from "solid-js"
 import type { Language } from "@/runtime/i18n/language"
 import type { ComposerSuggestion } from "./types"
 
-type ClientSlashCommand = {
+export type ClientSlashCommand = {
   trigger: string
   title: string
   description: string
   unavailable: Accessor<string | undefined>
-  onSelect: () => void
+  replacesDraft?: boolean
+  onSelect: (source: "inline" | "menu") => void
 }
 
 // Nexus has no server command catalog. Unrecognized slash text is ordinary conversation input.
@@ -22,9 +23,9 @@ export function createClientSlashCommands(input: {
   const run = (command: ClientSlashCommand, source: "inline" | "menu") => {
     const reason = command.unavailable()
     if (reason) return input.onError(reason)
-    if (source === "inline") input.clearText()
+    if (source === "inline" && !command.replacesDraft) input.clearText()
     input.restoreFocus()
-    command.onSelect()
+    command.onSelect(source)
   }
   return {
     unavailable: (name: string) => find(name)?.unavailable(),

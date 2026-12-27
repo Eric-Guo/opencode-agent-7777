@@ -41,13 +41,41 @@ function ModeControls(p: { chat: ChatController }) {
   )
 }
 
-export function SendControls(p: { chat: ChatController; onSteer: () => void; connectProvider: () => void }) {
+export function SendControls(p: {
+  chat: ChatController
+  onSteer: () => void
+  connectProvider: () => void
+  bindModel: (choose?: VoidFunction) => void
+  restoreFocus: (trigger?: HTMLElement | null) => void
+}) {
   const c = p.chat,
     s = c.s,
     lang = useLanguage(),
     settings = useSettings()
   const choices = () => s.choices
-  const [open, setOpen] = createSignal(false)
+  const [open, setOpen] = createSignal<"button" | "command">()
+  let model: HTMLSelectElement | undefined
+  let trigger: HTMLButtonElement | undefined
+  const disabled = () => !c.writable() || s.sending || s.prepared
+  const choose = () => {
+    if (disabled()) return
+    setOpen("command")
+    requestAnimationFrame(() => {
+      if (open() === "command") model?.focus({ preventScroll: true })
+    })
+  }
+  createEffect(() => p.bindModel(disabled() ? undefined : choose))
+  onCleanup(() => p.bindModel())
+  const toggle = (shown: boolean) => {
+    const command = open() === "command"
+    setOpen(shown ? "button" : undefined)
+    if (!shown && command) {
+      const owner = c.selectionSignal()
+      requestAnimationFrame(() => {
+        if (!owner.aborted && !open()) p.restoreFocus(trigger)
+      })
+    }
+  }
   createEffect(
     on(open, (shown) => {
       if (!shown) return
@@ -82,15 +110,16 @@ export function SendControls(p: { chat: ChatController; onSteer: () => void; con
   return (
     <div class="chat-row">
       <Popover
-        open={open()}
-        onOpenChange={setOpen}
+        open={!!open()}
+        onOpenChange={toggle}
         placement="top-start"
         title={lang.t("chat.tools")}
         triggerAs="button"
         triggerProps={{
+          ref: (element) => (trigger = element),
           type: "button",
           "aria-label": lang.t("chat.tools"),
-          disabled: !c.writable() || s.sending || s.prepared,
+          disabled: disabled(),
           class: "chat-settings-trigger",
         }}
         trigger={
@@ -105,7 +134,7 @@ export function SendControls(p: { chat: ChatController; onSteer: () => void; con
         <div class="chat-inspect chat-controls">
           <label>
             {lang.t("chat.model")}
-            <select value={s.model} onChange={(e) => c.configure({ model: e.currentTarget.value })}>
+            <select ref={model} value={s.model} onChange={(e) => c.configure({ model: e.currentTarget.value })}>
               <option value="">{lang.t("chat.automatic")}</option>
               <Show when={s.model && !choices()?.models.includes(s.model)}>
                 <option value={s.model} selected disabled>
@@ -125,7 +154,7 @@ export function SendControls(p: { chat: ChatController; onSteer: () => void; con
             <Button
               type="button"
               onClick={() => {
-                setOpen(false)
+                setOpen(undefined)
                 p.connectProvider()
               }}
             >

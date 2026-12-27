@@ -47,7 +47,7 @@ export function createSessionFork(
     )
   }
 
-  async function fork(messageID: string) {
+  async function fork(messageID: string, select: (id: string) => void) {
     const target = owner()
     const row = candidates().find(({ message }) => message.id === messageID)
     if (!target || !row || !available()) return
@@ -74,7 +74,7 @@ export function createSessionFork(
           ),
         { signal: selection, timeoutMs: 30_000 },
       )
-      if (owner() === target && !selection.aborted && !chat.s.sending) chat.select(result.id)
+      if (owner() === target && !selection.aborted && !chat.s.sending) select(result.id)
     } catch (error) {
       const uncertain = !(error instanceof RequestError) || error.status >= 500
       const active = operation()
@@ -91,10 +91,11 @@ export function createSessionFork(
   const pick = useForkDialog(
     owner,
     () => candidates().map(({ message }) => message),
-    (id) => void fork(id),
+    (id) => void fork(id, chat.select),
   )
   return {
     available,
+    fork,
     open() {
       if (available()) pick()
     },

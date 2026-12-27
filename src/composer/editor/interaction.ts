@@ -618,6 +618,11 @@ export function createComposerEditor(input: {
       input.onEditor?.(element)
     },
     restoreFocus,
+    restoreFocusIfLost(trigger?: Element | null) {
+      const owned = captureFocusOwner()
+      const current = () => owned() && (document.activeElement === document.body || document.activeElement === trigger)
+      if (current()) scheduleFocus(() => draft.state.cursor ?? promptLength(draft.state.prompt), current)
+    },
     appendSuggestion(text: string) {
       const prompt = draft.state.prompt
       const current = promptText(prompt)

@@ -62,6 +62,10 @@ construction. Checked options and custom text remain independent, and matching v
 `question-state.ts` runs request-local focus and reply effects, while `question-keys.ts` maps compact keyboard shortcuts.
 Composer conversation suggestions use `composer/suggestions/catalog-compact.ts` for ranking and labels.
 `composer/client-slash-command.ts` resolves the session screen’s local commands for suggestions, Send and Send now.
+`session/commands/session-commands.ts` binds them to the Nexus selection and the mounted Run settings picker.
+`draft-confirmation.tsx` scopes replacement to the current draft. `session/revert.ts` uses the existing
+`session/fork.ts` request and a selection-scoped return path because Nexus has no staged revert API.
+`component-tests/session-commands.spec.ts` covers confirmation, focus, draft recovery and fork failures.
 `session/commands/compact.ts` follows the Nexus turn returned by the bridge. Streamed summaries supersede older
 snapshots through the same turn revision check as replies. Attachment IDs reuse public
 `@opencode/util/uuid`, including insecure-origin handling, instead of a duplicate compact helper.

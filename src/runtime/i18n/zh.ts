@@ -191,6 +191,9 @@ export const dict = {
   "session.status.retry": "重试 {{attempt}}",
   "session.status.ready": "就绪",
   "session.new": "新会话",
+  "session.command.replace": "此操作将替换当前草稿，包括其中的附件和评论。",
+  "session.command.unavailable": "当前会话无法使用 {{command}}。",
+  "session.undo.parked": "请先处理新会话中的草稿，再撤销第一条消息。",
   "command.session.import": "导入会话",
   "session.import.pending": "正在导入会话…",
   "session.import.success": "会话已导入",
@@ -422,9 +425,9 @@ export const dict = {
 
   "command.category.model": "模型",
   "command.session.undo": "撤销",
-  "command.session.undo.description": "撤销上一条消息",
+  "command.session.undo.description": "在新会话中恢复上一条消息",
   "command.session.redo": "重做",
-  "command.session.redo.description": "重做上一条已撤销的消息",
+  "command.session.redo.description": "返回撤销前的会话",
 
   "model.aria": "模型",
   "model.cycle.hint": "最近使用的模型：F2（下一个），Shift+F2（上一个）",

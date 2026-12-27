@@ -193,6 +193,9 @@ export const dict = {
   "session.status.retry": "Retry {{attempt}}",
   "session.status.ready": "Ready",
   "session.new": "New session",
+  "session.command.replace": "This action will replace your current draft, including any attachments and comments.",
+  "session.command.unavailable": "{{command}} is unavailable in the current session.",
+  "session.undo.parked": "Finish your new-session draft before undoing the first prompt.",
   "command.session.import": "Import session",
   "session.import.pending": "Importing session…",
   "session.import.success": "Session imported",
@@ -427,9 +430,9 @@ export const dict = {
 
   "command.category.model": "Model",
   "command.session.undo": "Undo",
-  "command.session.undo.description": "Undo the last message",
+  "command.session.undo.description": "Restore the last prompt in a new conversation",
   "command.session.redo": "Redo",
-  "command.session.redo.description": "Redo the last undone message",
+  "command.session.redo.description": "Return to the conversation before Undo",
 
   "model.aria": "Model",
   "model.cycle.hint": "Recent models: F2 (next), Shift+F2 (previous)",

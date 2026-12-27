@@ -50,20 +50,25 @@ Manage a conversation's schedules or workspace memory using a command object. Fo
 
 ## Standalone browser development
 
-Run `bun install` from the monorepo root. The bridge and service share the packaged Nexus SDK from `packages/nexus-runtime/vendor`. Pair the managed OpenCode service, then set these values in this package’s ignored `.env.local`.
+Run `bun install` from the monorepo root. The bridge and service share the packaged Nexus SDK from `packages/nexus-runtime/vendor`. Vite needs both the Nexus origin and an authenticated OpenCode service. Set these values in this package’s ignored `.env.local` before starting Vite.
 
 ```dotenv
-NEXUS_URL=https://nexus.example.com
-NEXUS_MEMBER_TOKEN=<human-member-token>
+NEXUS_URL=http://localhost:3000
+OPENCODE_SERVICE_FILE=<state-home>/opencode/service-local.json
 VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY=false
 ```
 
-Run `bun run dev` in this package and visit [the local chat](http://localhost:4779/). For a production preview, use `bun run build` and `bun run serve`. Set `OPENCODE_SERVICE_FILE` when using a nondefault service registration. Keep tokens and service credentials out of `VITE_*` variables.
+Use the exact origin of your Nexus instance. **Configure the Nexus origin in the host** means Vite did
+not load `NEXUS_URL`. The bridge checks this before contacting Nexus. For a source checkout, run
+`bun run dev service start` from `<repo-root>/packages/cli` and replace `<state-home>` with the absolute
+XDG state directory (normally `$HOME/.local/state`). The source CLI registers `service-local.json`.
+Without `OPENCODE_SERVICE_FILE`, discovery uses `service.json`. Desktop uses its own private relay.
+Its passwordless registration cannot authenticate the standalone bridge.
 
-When reusing a service paired in SigmaAgents, set `NEXUS_URL` to that service’s Nexus origin and
-`OPENCODE_SERVICE_FILE` to its registration, such as `<state-home>/opencode/service-eric_dev.json` for a dev
-build. The standalone bridge defaults to `service.json`; a healthy pairing in the desktop does not configure the
-standalone bridge automatically.
+Run `bun run dev` in this package and visit [the local chat](http://localhost:4779/). In **Settings & account**,
+pair the service if needed, sign in and refresh the connection. If the service lacks a Human member credential,
+set `NEXUS_MEMBER_TOKEN` in the same ignored file. Keep credentials out of `VITE_*` variables and Git.
+For a production preview, use `bun run build` and `bun run serve`.
 
 The UI and managed service must use a matching API revision. A ready connection from an older
 service does not provide newer management commands; use a matching development build when testing changes.
@@ -290,10 +295,19 @@ including Code Mode's false, zero and null selections alongside ordered printed 
 `src/session/commands/session-actions.tsx` owns the rename and delete dialogs and calls the scoped Nexus bridge.
 `src/session/commands/export-session.tsx` owns downloads from the options menu, context dialog and `/export`.
 
-Choose **Commands** in the composer to run **/compact** or **/export** while keeping your draft text.
-You can also type the command on its own. Both paths keep the draft cards and skip prompt history.
-Extra arguments stay in the composer for correction. Nexus treats unknown commands and queued-message
-edits as ordinary text.
+Choose **Commands** in the composer or type a command on its own. **/model** opens the model selector
+in **Run settings**. Escape returns focus to the composer. Running **/model**, **/compact** or **/export**
+from the menu keeps the draft. **/new** opens the same draft as the header’s New session button.
+Nexus creates a new conversation on first send. Commands skip prompt history. Unavailable commands and
+extra arguments stay in the composer. Unknown commands and queued-message edits remain ordinary text.
+
+**/undo** restores the latest completed prompt for editing in an idle, writable conversation. It creates a
+Nexus fork at the preceding completed turn. For the first prompt it uses the new-session draft only when
+that draft is empty. The original conversation and files stay intact. **/redo** returns to the source
+conversation without resending. This return path lasts until you leave the conversation, reload, or new
+work arrives. The fork remains in Recent sessions. Commands ask before replacing unsent content or cards.
+Cancel or a failed fork keeps the draft. An exact prompt-history match restores mention labels and cards.
+Otherwise the composer uses the delivered text and recognizes explicit session references.
 
 **/compact** requires a writable conversation with a delivered prompt in the latest nine dialogs.
 Finish any queue edit or blocking request first. The bridge calls the Nexus conversation SDK with no

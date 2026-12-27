@@ -15,7 +15,7 @@ import { SessionHeader } from "./header/session-header"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { ComposerEditor } from "@/composer/editor/editor"
 import { createComposerEditor } from "@/composer/editor/interaction"
-import { createClientSlashCommands } from "@/composer/client-slash-command"
+import { createSessionCommands } from "./commands/session-commands"
 import { createSessionSearch } from "@/composer/model"
 import type { ComposerCardTarget } from "@/composer/types"
 import { HISTORY_DIALOG_LIMIT, SET_DOCUMENT_TITLE } from "@/constants/session"
@@ -104,27 +104,14 @@ export default function SessionPage() {
   const queue = createQueueEdit(chat, () => queueMicrotask(() => editor.restoreFocus()))
   const canCompact = createMemo(() => !queue.edit() && jumpPrompts().length > 0)
   const compact = createSessionCompactor(chat, sessionToolsOwner, canCompact)
-  const slash = createClientSlashCommands({
-    commands: () => [
-      {
-        trigger: "export",
-        title: language.t("command.session.export"),
-        description: language.t("command.session.export.description"),
-        unavailable: () => (exporter.available() ? undefined : language.t("toast.session.export.noSession")),
-        onSelect: () => void exporter.run(),
-      },
-      {
-        trigger: "compact",
-        title: language.t("command.session.compact"),
-        description: language.t("command.session.compact.description"),
-        unavailable: compact.unavailable,
-        onSelect: compact.run,
-      },
-    ],
-    clearText: () => chat.edit(""),
-    restoreFocus: () => editor.restoreFocus(),
-    onError: (title) => showToast({ title }),
-    t: language.t,
+  const slash = createSessionCommands({
+    chat,
+    owner: () => (queue.edit() ? undefined : sessionToolsOwner()),
+    fork,
+    exporter,
+    compact,
+    restoreFocus: () => editor.restoreFocusIfLost(document.activeElement),
+    restoreFocusIfLost: () => editor.restoreFocusIfLost(),
   })
   const editor = createComposerEditor({
     store: () => queue.edit()?.draft ?? draft,
@@ -386,7 +373,7 @@ export default function SessionPage() {
                   </div>
                 }
               >
-                <Show when={chat.writable() && s.id}>
+                <Show when={chat.writable()}>
                   <IconButton
                     icon={<Icon name="magnifying-glass-menu" />}
                     variant="ghost-muted"
@@ -408,6 +395,8 @@ export default function SessionPage() {
                 </Show>
                 <SendControls
                   chat={chat}
+                  bindModel={slash.bindModel}
+                  restoreFocus={editor.restoreFocusIfLost}
                   onSteer={() => editor.submit({ alternate: true })}
                   connectProvider={() => navigation.openPage("Providers", "", "composer")}
                 />
