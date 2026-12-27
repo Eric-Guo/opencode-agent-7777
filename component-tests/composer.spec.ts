@@ -530,6 +530,10 @@ test("prompt history searches and previews accepted prompts before applying a co
   await expect(options.nth(3)).toHaveText("attachment-only.txt")
   await expect(options.nth(4)).toHaveText("Prompt with context")
   await expect(preview).toHaveText("newer")
+  const field = (await search.boundingBox())!
+  const menu = (await page.getByRole("region").filter({ has: list }).boundingBox())!
+  expect((await list.boundingBox())!.y).toBeGreaterThan(field.y + field.height)
+  expect((await preview.boundingBox())!.y).toBeGreaterThan(menu.y + menu.height)
   await search.press("ArrowDown")
   await expect(options.nth(1)).toHaveAttribute("aria-selected", "true")
   await expect(preview).toHaveText("older")

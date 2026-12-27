@@ -94,7 +94,7 @@ export function ComposerEditorPopover(props: {
     <div
       ref={popup}
       data-component="composer-suggestions"
-      class="absolute inset-x-0 -top-2 z-40 flex -translate-y-full flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
+      class="absolute inset-x-0 -top-2 z-40 flex -translate-y-full flex-col gap-2"
       style={{ "max-height": `${maxHeight()}px` }}
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -103,17 +103,17 @@ export function ComposerEditorPopover(props: {
         aria-label={i18n.t("ui.scrollView.ariaLabel")}
         tabIndex={props.search?.type === "history" ? -1 : 0}
         viewportRef={props.viewportRef}
-        class="flex-1 [&_[data-slot=menu-scroll-content]]:flex [&_[data-slot=menu-scroll-content]]:flex-col"
+        class="flex-1 rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)] [&_[data-slot=menu-scroll-content]]:flex [&_[data-slot=menu-scroll-content]]:flex-col"
         viewportClass="scroll-pb-[18px] p-2 outline-none"
       >
         <Show when={props.search?.type} keyed>
-          {(_type) => {
+          {(type) => {
             let focusFrame: number | undefined
             onCleanup(() => {
               if (focusFrame !== undefined) cancelAnimationFrame(focusFrame)
             })
             return (
-              <div class="shrink-0 px-2">
+              <div class="shrink-0" classList={{ "pb-2": type === "history", "px-2": type === "command-menu" }}>
                 <PickerSearchField
                   ref={(element) => {
                     focusFrame = requestAnimationFrame(() => element.isConnected && element.focus())
@@ -189,7 +189,7 @@ export function ComposerEditorPopover(props: {
             data-slot="composer-history-preview"
             role="region"
             aria-label={language.t("prompt.history.preview")}
-            class="shrink-0 overflow-hidden border-t border-v2-border-border-base px-4 py-2 text-[13px] leading-5 text-v2-text-text-muted"
+            class="shrink-0 overflow-hidden rounded-xl bg-v2-background-bg-base px-4 py-2 text-[13px] leading-5 text-v2-text-text-base shadow-[var(--v2-elevation-raised)]"
             style={{ "max-height": `${Math.min(76, maxHeight() / 3)}px` }}
           >
             <div dir="auto" class="line-clamp-3 whitespace-pre-wrap break-words">
