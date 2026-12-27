@@ -94,14 +94,29 @@ welcome content, storage keys, and prompts remain in the distribution configurat
 
 ## Develop
 
+For browser development, set `OPENCODE_SERVER_PASSWORD` in the shell that starts Vite. The proxy reads it
+at startup and authenticates API requests. Keep credentials out of `VITE_*` variables and version control.
+
+- For a foreground CLI `serve` process, set the same password in both shells. The CLI gives
+  `OPENCODE_PASSWORD` precedence when both variables are set.
+- To use the signed-in desktop's history, use the `port` and `password` from
+  `<desktop-profile>/managed/config/opencode/service-<channel>.json`. Desktop initially writes the port.
+  A backend with managed pairing support saves the API password on its first verified start.
+  Older builds that leave only a port require an update. The registration under `managed/state/opencode/`
+  contains no password.
+
 ```bash
-# read <opencode-state-folder>/service.json
-export OPENCODE_SERVER_PASSWORD=here
-# field url in service.json
+# With OPENCODE_SERVER_PASSWORD already set, match the development server's host and port.
+export VITE_OPENCODE_SERVER_HOST=127.0.0.1
 export VITE_OPENCODE_SERVER_PORT=4096
 export VITE_OPENCODE_7777_ACTIVATE_IN_ELECTRON_ONLY=false
-bun run dev
+bun run dev --host 127.0.0.1
 ```
+
+Inside Desktop, 7777 uses the host's private relay. Use Desktop's Pairing screen or `pair --remote` to
+opt in to remote access. An ordinary backend restart preserves the mobile pairing and enabled tunnel route.
+Changing the password or signing in under a new enrollment invalidates old pairings. Disabling remote access
+forgets the tunnel address.
 
 Run the checks from this repository:
 
