@@ -67,8 +67,8 @@ Then paste the copied JSON into the package script:
 bun run models:apply-localstorage <<'JSON'
 {
   "selection": {
-    "providerID": "kimi-code-plan-cn",
-    "modelID": "kimi-for-coding"
+    "providerID": "opencode-go",
+    "modelID": "kimi-k3.2-flash"
   },
   "config": {
     "user": [
@@ -548,338 +548,378 @@ bun run models:apply-localstorage <<'JSON'
         "visibility": "show"
       },
       {
+        "providerID": "kimi-code-plan-cn",
         "modelID": "k3.1-pro-highspeed",
-        "providerID": "kimi-code-plan-cn",
         "visibility": "hide"
       },
       {
+        "providerID": "kimi-code-plan-cn",
         "modelID": "k3",
-        "providerID": "kimi-code-plan-cn",
         "visibility": "hide"
       },
       {
+        "providerID": "kimi-code-plan-global",
         "modelID": "kimi-for-coding",
-        "providerID": "kimi-code-plan-global",
         "visibility": "show"
       },
       {
+        "providerID": "kimi-code-plan-global",
         "modelID": "k3.1-pro",
-        "providerID": "kimi-code-plan-global",
         "visibility": "show"
       },
       {
+        "providerID": "kimi-code-plan-global",
         "modelID": "k3-256k",
-        "providerID": "kimi-code-plan-global",
         "visibility": "show"
       },
       {
+        "providerID": "google",
         "modelID": "gemini-4-hydrogen",
-        "providerID": "google",
         "visibility": "show"
       },
       {
+        "providerID": "google",
         "modelID": "gemini-4-neon",
-        "providerID": "google",
         "visibility": "show"
       },
       {
-        "modelID": "gpt-6.2-astra",
         "providerID": "openai",
-        "visibility": "show"
-      },
-      {
         "modelID": "gpt-6.2-sol",
-        "providerID": "openai",
         "visibility": "show"
       },
       {
-        "modelID": "gpt-6.1-terra",
         "providerID": "openai",
+        "modelID": "gpt-6.1-terra",
         "visibility": "show"
       },
       {
-        "modelID": "gpt-6.1-terra",
         "providerID": "github-copilot",
+        "modelID": "gpt-6.1-terra",
         "visibility": "show"
       },
       {
+        "providerID": "opencode",
         "modelID": "claude-fable-5-1",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "claude-fable-5-2-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "claude-opus-4-8-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "claude-opus-5-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "claude-opus-5-5-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gemini-3.7-flash",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5-nano-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.1-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.1-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.2-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.2-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-mini-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-mini-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-nano-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.4-pro-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.5",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.5-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.5-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.5-pro-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-luna",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-luna-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-luna-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-sol-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-sol-flex",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
+        "providerID": "opencode",
         "modelID": "gpt-5.6-terra-fast",
-        "providerID": "opencode",
         "visibility": "hide"
       },
       {
-        "modelID": "gpt-5.6-terra-flex",
         "providerID": "opencode",
+        "modelID": "gpt-5.6-terra-flex",
         "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-astra",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-astra-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-astra-flex",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-astra-ultrafast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-luna-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-luna-flex",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-sol",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-sol-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6-sol-flex",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.1-sol",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.1-sol-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.1-sol-flex",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.1-sol-ultrafast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.2-astra-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.2-astra-ultrafast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.2-sol-fast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "gpt-6.2-sol-ultrafast",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "qwen3.6-plus",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode",
+        "modelID": "qwen3.8-max",
+        "visibility": "hide"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "hungerg-free",
+        "visibility": "show"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "hy4-flash-free",
+        "visibility": "show"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "hy4",
+        "visibility": "show"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "iceman-contributor-free",
+        "visibility": "show"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "kimi-k3.1-pro",
+        "visibility": "show"
+      },
+      {
+        "providerID": "opencode-go",
+        "modelID": "minimax-m3.1-flash",
+        "visibility": "show"
+      },
+      {
+        "providerID": "siliconflow-cn",
+        "modelID": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "visibility": "show"
       },
       {
         "modelID": "gpt-6-astra",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-astra-fast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-astra-flex",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-astra-ultrafast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-luna-fast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-luna-flex",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-sol",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-sol-fast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6-sol-flex",
-        "providerID": "opencode",
+        "providerID": "vipai",
         "visibility": "hide"
       },
       {
         "modelID": "gpt-6.1-sol",
-        "providerID": "opencode",
+        "providerID": "vipai",
         "visibility": "hide"
       },
       {
-        "modelID": "gpt-6.1-sol-fast",
-        "providerID": "opencode",
+        "modelID": "gpt-6.2-astra",
+        "providerID": "vipai",
         "visibility": "hide"
       },
       {
-        "modelID": "gpt-6.1-sol-flex",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6.1-sol-ultrafast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6.2-astra-fast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6.2-astra-ultrafast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6.2-sol-fast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "gpt-6.2-sol-ultrafast",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "qwen3.6-plus",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "qwen3.8-max",
-        "providerID": "opencode",
-        "visibility": "hide"
-      },
-      {
-        "modelID": "hungerg-free",
+        "modelID": "kimi-k3.2-flash",
         "providerID": "opencode-go",
         "visibility": "show"
       },
       {
-        "modelID": "hy4-flash-free",
+        "modelID": "muse-ember-1.1",
         "providerID": "opencode-go",
         "visibility": "show"
       },
       {
-        "modelID": "hy4",
-        "providerID": "opencode-go",
+        "modelID": "deepseek-v4.1-flash-fast",
+        "providerID": "opencode",
+        "visibility": "hide"
+      },
+      {
+        "modelID": "gpt-6.3-astra",
+        "providerID": "openai",
         "visibility": "show"
       },
       {
-        "modelID": "iceman-contributor-free",
-        "providerID": "opencode-go",
+        "modelID": "gemini-helium",
+        "providerID": "google",
         "visibility": "show"
       },
       {
-        "modelID": "kimi-k3.1-pro",
-        "providerID": "opencode-go",
-        "visibility": "show"
-      },
-      {
-        "modelID": "minimax-m3.1-flash",
-        "providerID": "opencode-go",
-        "visibility": "show"
-      },
-      {
-        "modelID": "deepseek-ai/DeepSeek-V4.1-Flash",
-        "providerID": "siliconflow-cn",
+        "modelID": "inkling-2-small",
+        "providerID": "cerebras",
         "visibility": "show"
       }
     ],
