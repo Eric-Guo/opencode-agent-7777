@@ -31,8 +31,8 @@ alwaysApply: true
   `composer/submit.ts`; active-session adapter construction and session composition live under `session/composer/`.
 - **Requests**: `session/requests/model.ts` exposes the UI request model. The `permission-sync-compact.ts` and
   `question-sync-compact.ts` files own single-session server synchronization and replies.
-- **Timeline**: `@opencode/session-ui/timeline` owns shared projection and rendering. Local bounded-window logic
-  stays in `session/timeline/model-compact.ts` and `message-timeline-compact.tsx`.
+- **Timeline** rendering uses `@opencode/session-ui/timeline`. In `session/timeline/`, `model-compact.ts` applies
+  the nine-dialog window, `message-timeline.tsx` connects the renderer and `cursor.ts` handles prompt navigation.
 - **Revert**: `session/revert.ts` owns compact revert staging and composer restoration; the screen only wires it to
   timeline actions.
 

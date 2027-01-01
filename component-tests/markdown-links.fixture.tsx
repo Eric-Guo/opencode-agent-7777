@@ -4,7 +4,7 @@ import { createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
 import { AppBaseProviders } from "../src/app"
-import { CompactMessageTimeline } from "../src/session/timeline/message-timeline-compact"
+import { CompactMessageTimeline } from "../src/session/timeline/message-timeline"
 import { SessionUIProvider } from "../src/shell/routes/session-ui-provider"
 
 const text = [

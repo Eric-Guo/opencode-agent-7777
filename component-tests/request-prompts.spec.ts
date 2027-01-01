@@ -227,7 +227,8 @@ story(
 story("keeps permission decisions, optional details and pending controls", async ({ mount }) => {
   const component = await mount("permission")
   await expect(component.getByText("Permission required", { exact: true })).toBeVisible()
-  await expect(component.getByText("Allow this command to run?", { exact: true })).toBeVisible()
+  await expect(component.getByText("Run shell commands", { exact: true })).toBeVisible()
+  await expect(component.getByText("npm publish --tag canary", { exact: true })).toBeVisible()
   await expect(component.getByText("packages/*", { exact: true })).toBeVisible()
 
   for (const [label, decision] of [

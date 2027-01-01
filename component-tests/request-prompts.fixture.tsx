@@ -4,8 +4,9 @@ import { ThemeProvider } from "@opencode/ui/theme/context"
 import { createStore } from "solid-js/store"
 import { Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
+import { LanguageProvider, UiI18nBridge } from "../src/runtime/i18n/language"
 import { QuestionPrompt } from "../src/session/requests/question-prompt"
-import { PermissionPrompt } from "../src/session/requests/permission-prompt"
+import { SessionPermissionDock } from "../src/session/requests/session-permission-dock"
 import { WebSearchFixture } from "./websearch.fixture"
 
 export const Question = {
@@ -85,10 +86,13 @@ export const Permission = {
           />
           Details
         </label>
-        <PermissionPrompt
-          title="Permission required"
-          description={state.details ? "Allow this command to run?" : undefined}
-          resources={state.details ? ["npm publish --tag canary", "packages/*"] : []}
+        <SessionPermissionDock
+          request={{
+            id: "permission",
+            sessionID: "session",
+            action: state.details ? "bash" : "fixture-unknown",
+            resources: state.details ? ["npm publish --tag canary", "packages/*"] : [],
+          }}
           responding={state.responding}
           onDecide={(response) => setState("result", response)}
         />
@@ -108,7 +112,9 @@ if (root) {
         {prompt === "websearch" ? (
           <WebSearchFixture />
         ) : prompt === "permission" ? (
-          Permission.render()
+          <LanguageProvider locale="en">
+            <UiI18nBridge>{Permission.render()}</UiI18nBridge>
+          </LanguageProvider>
         ) : (
           Question.render()
         )}

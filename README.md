@@ -282,8 +282,9 @@ In `shell/routes/session-ui-provider.tsx`, the composer and main timeline share 
 `sessionTitle`, `openSession` and `sessionMenu` callbacks. Each nested viewer has its own lookup and menu.
 The local `session/session-reference-menu.tsx` uses the public Menu, restores focus on dismissal and closes when
 the target disappears. It shares `session/copy.ts` and the public `@opencode/session-ui/copy` helper with the
-existing session copy menu. Each timeline supplies its session document, shell callbacks and preferences through
-the shared providers. The main timeline also supplies its composer actions and changed-files source.
+existing session copy menu. `session/timeline/message-timeline.tsx` connects each transcript's session data,
+shell callbacks and preferences to the shared providers and renderer. The main timeline also supplies its
+composer actions and changed-files source.
 
 The transcript viewer, message picker, fork confirmation, Rename, Delete, Context usage, Review turn changes
 and Manage models use `shell/commands/scoped-dialog.ts`. Each opening has its own ID and follows its owner's abort signal.
@@ -427,6 +428,8 @@ and **Ctrl+Alt+]** to step through delivered prompts. On macOS use **Command+Opt
 From the live end, stepping back selects the newest prompt. Stepping forward past it resumes following.
 Scrolling manually moves the starting point to the prompt near the top of the transcript. The shortcuts leave
 the composer, request forms, nested scroll areas, dialogs and the embedding page in control of their keys.
+`session/timeline/cursor.ts` locates the selected prompt and returns focus to the transcript after a jump.
+`interaction.ts` handles scrolling for both Jump and Find and clears the selection when the viewport moves.
 
 By default, the header's **Thinking** button switches between hidden and expanded thoughts. Individual thought
 sections can still be folded. To customize the timeline, open the header gear and choose **Timeline detail**.
@@ -441,7 +444,7 @@ the preferences you used before selecting a preset. Changed files and code wrapp
 
 `settings/timeline-detail.tsx` uses the public presets and categories from `@opencode/session-ui/timeline/detail`.
 The browser saves this optional configuration under `opencode.7777.timelineDetail`. The main timeline and
-read-only transcripts share `session/timeline/message-timeline-compact.tsx`, which switches the shared renderer
+read-only transcripts share `session/timeline/message-timeline.tsx`, which switches the shared renderer
 between its original and configurable modes. Changing presets within configurable mode keeps the renderer mounted.
 
 Completed turns show their changed files by default. Turn them off under **Timeline → Changed files** in the
@@ -633,8 +636,9 @@ embedded behavior stay local.
 
 The compact `session/commands/dialog-jump-to-message.tsx` and `session/commands/fork-dialog.tsx` follow the
 main app's command entry points. Both use the local `message-picker.tsx` with the public `SearchList` and `Dialog`
-controls. The picker lists delivered prompts newest first within the nine-dialog window and closes when its
-session activation ends. `@opencode/session-ui/message-picker` prepares searchable excerpts for Jump and
+controls. The picker reads presentation metadata for delivered prompts with `readPromptPresentation`. It lists
+prompts newest first within the nine-dialog window and closes when its session activation ends.
+`@opencode/session-ui/message-picker` prepares searchable excerpts for Jump and
 display labels for Fork. Both commands filter those rows in memory and share the label fallback with the
 review range. Jump scrolls the transcript to the selected prompt.
 
@@ -680,12 +684,12 @@ cannot clear a newer pending reply. Web-search forms have their own two-step rep
 This compact-only module replaces duplicated lifecycle code without depending on the main app or moving request
 policy into the shared `session-ui` rendering library.
 
-The question and permission docks adapt package-local `question-prompt.tsx` and `permission-prompt.tsx` widgets
-under `src/session/requests/`. These widgets own answer selection, custom text, progress navigation, keyboard focus,
-pending controls and permission decisions. They use the public `@opencode/session-ui/dock-prompt` shell and styles
-with `@opencode/ui` controls, including `Keybind` for numbered answers. The main app keeps its own prompt
-implementations, shortcut registration and viewport sizing.
-Compact widgets are not exported by `session-ui` or consumed by the main app.
+Under `src/session/requests/`, `session-permission-dock.tsx` renders optional tool descriptions, resources and
+all three permission decisions. `session-question-dock.tsx` passes the form fields to `question-prompt.tsx`.
+Both use the public `@opencode/session-ui/dock-prompt` shell and `@opencode/ui` controls. Regular answers and
+the closed custom answer share the same option button and numbered `Keybind`. Clicking the custom mark toggles
+selection. Clicking the rest of the button opens the text editor.
+
 `question-machine.ts` owns answer edits, progress navigation, and reply construction. Each mounted request has
 its own state through `question-state.ts`. A custom answer has its own place in selection order. Editing, clearing,
 or disabling it preserves explicitly checked options, even when their values match the typed text. The reply

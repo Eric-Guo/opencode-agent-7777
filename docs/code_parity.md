@@ -40,13 +40,15 @@ Paths are relative to [src/](../src/). Related files are grouped by directory.
 - [session/timeline/controller-projection.ts](../src/session/timeline/controller-projection.ts) applies the revert
   boundary and counts user prompts and shell invocations. `runtime/server/global-sync/session-history.ts` uses
   that same projection to fetch older pages until the visible window is full or history runs out.
-- `shell/routes/session-ui-provider.tsx` supplies data, Markdown, charts, workspace images and shell output to
-  the main timeline and read-only transcripts. `session/timeline/message-timeline-compact.tsx` passes display
-  messages and preferences to `SessionTimeline`. Context inspection and export keep the original message text.
-- `session/timeline/machine.ts` distinguishes reader input from layout changes. `interaction.ts` handles keyboard
-  navigation, nested scrolling and **Jump to latest**. The shared `createAutoScroll` hook owns pause and follow.
-  `cursor-machine.ts` steps through delivered prompts. `navigation-keys.ts` limits the shortcuts to the header
-  and transcript, leaving other editors, nested controls and the embedding host in control of their keys.
+- `shell/routes/session-ui-provider.tsx` provides data and Markdown contexts, charts, workspace images and
+  session references. [session/timeline/message-timeline.tsx](../src/session/timeline/message-timeline.tsx)
+  connects session data, shell output and display preferences to `SessionTimeline` for the main view and
+  read-only transcripts. Context inspection and export keep the original message text.
+- `session/timeline/machine.ts` distinguishes reader input from layout changes. `interaction.ts` handles viewport
+  measurements, nested scrolling and **Jump to latest**. The shared `createAutoScroll` hook owns pause and follow.
+  [cursor.ts](../src/session/timeline/cursor.ts) locates prompt rows and applies the steps chosen by
+  `cursor-machine.ts`. `navigation-keys.ts` limits shortcuts to the header and transcript, leaving other editors,
+  nested controls and the embedding host in control of their keys.
 - `session/timeline/search-bar.tsx` uses the shared text input and icon buttons for **Find in conversation**.
   `search-ranges.ts` searches rendered prompts and answers in the mounted nine-dialog window. Each transcript's
   `search-controller.ts` owns its highlights and focus. `search-machine.ts` keeps the active occurrence as
@@ -102,9 +104,10 @@ and draft replacement rules.
 
 ### Requests and notifications
 
-- [session/requests/](../src/session/requests/) keeps permission and question widgets local and uses the shared
-  `DockPrompt` shell. `session-request-tree.ts` and `request-ancestry.ts` route descendant requests even when a
-  parent is missing from Recent sessions. Session requests take priority over directory-wide forms.
+- [session/requests/](../src/session/requests/) uses the shared `DockPrompt` shell. `session-permission-dock.tsx`
+  renders the three permission decisions. `session-question-dock.tsx` adapts form fields for `question-prompt.tsx`.
+  `session-request-tree.ts` and `request-ancestry.ts` route descendant requests even when a parent is missing
+  from Recent sessions. Session requests take priority over directory-wide forms.
 - `list-machine.ts` and `reply-machine.ts` reconcile pending reads, events and replies by request and attempt.
   An older list cannot reopen a settled request or clear an active reply.
 - `question-machine.ts` tracks picks and custom answers independently. `question-state.ts` and `question-keys.ts`
@@ -119,8 +122,8 @@ and draft replacement rules.
 - [home/sessions/](../src/home/sessions/) combines title search, exact ID lookup and cursor pagination.
   The background list and picker share directory matching. Retry keeps the current query and rows.
 - `session/header/session-options.tsx` shares actions between the header and recent rows. `session/commands/`
-  owns rename, title regeneration, deletion and export. Jump and Fork use a common `message-picker.tsx` with
-  public search controls and message row helpers.
+  owns rename, title regeneration, deletion and export. `message-picker.tsx` prepares delivered prompts and their
+  presentation metadata for Jump and Fork. Each command selects its own public row and search helpers.
 - `shell/routes/session-reference-lookup.ts` resolves titles outside the recent list and honors newer renames
   or removals. `session-transcript-model.ts` verifies the direct parent for tasks and the directory and archive
   state for references. Each viewer follows its own session while the parent composer stays mounted.

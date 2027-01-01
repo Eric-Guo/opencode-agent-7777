@@ -267,6 +267,14 @@ test("keyboard navigation steps through the bounded timeline and reanchors after
   await viewport.press("Control+Alt+[")
   await expect(row(5)).toBeInViewport()
 
+  // A second scroll and shortcut can happen in the same frame, before the scroll event arrives.
+  await row(8).evaluate((element) => {
+    const viewport = element.closest<HTMLElement>("[data-scrollable]")!
+    viewport.scrollTop += element.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "[", ctrlKey: true, altKey: true, bubbles: true }))
+  })
+  await expect(row(7)).toBeInViewport()
+
   expect(historyReads).toEqual([])
   expect(writes).toEqual([])
   expect(errors).toEqual([])

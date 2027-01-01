@@ -7,6 +7,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usesMacShortcuts } from "@/runtime/platform/keyboard"
 import type { SessionDraft } from "@/new-session/draft"
 import type { SessionRuntime } from "@/runtime/server/runtime"
+import { RuntimeMessageTimeline } from "@/session/timeline/message-timeline"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { ownsTimelineNavigation, timelineNavigationKey } from "@/session/timeline/navigation-keys"
 import { TimelineSearchBar, TimelineSearchTrigger } from "@/session/timeline/search-bar"
@@ -19,7 +20,7 @@ import {
   createSessionTranscriptReader,
   type SessionTranscriptTarget,
 } from "./session-transcript-model"
-import { RuntimeMessageTimeline, SessionReferenceProvider } from "./session-ui-provider"
+import { SessionReferenceProvider } from "./session-ui-provider"
 
 type Target = SessionTranscriptTarget & { ancestors: readonly string[] }
 

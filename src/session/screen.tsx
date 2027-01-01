@@ -18,7 +18,7 @@ import { rune } from "@/runtime/rune/state"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
 import { useSessionTranscripts } from "@/shell/routes/session-transcript"
-import { RuntimeMessageTimeline, SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
+import { SessionReferenceProvider } from "@/shell/routes/session-ui-provider"
 import { AgentWelcome } from "@/session/agent-welcome-compact"
 import { createActiveSessionRegion, ActiveSessionComposerRegion } from "@/session/composer/region"
 import {
@@ -28,6 +28,7 @@ import {
   SESSION_ROUTE_FRAME_CLASS,
   useSessionLayout,
 } from "@/session/screen-layout-compact"
+import { RuntimeMessageTimeline } from "@/session/timeline/message-timeline"
 import { createCompactTimelineModel } from "@/session/timeline/model-compact"
 import { createSessionTimelineInteraction } from "@/session/timeline/interaction"
 import { ownsTimelineNavigation, timelineNavigationKey } from "@/session/timeline/navigation-keys"
