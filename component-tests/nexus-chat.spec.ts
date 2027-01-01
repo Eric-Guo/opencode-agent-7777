@@ -250,7 +250,8 @@ test("exports with Enter, Send and the slash suggestion without sending a chat m
       await expect(sessionItem(page, "Export session")).toBeDisabled()
       await page.keyboard.press("Escape")
       await editor.fill("/export")
-      await send.click()
+      // The pending export toast can cover Send until this fixture releases the response.
+      await send.press("Enter")
       await expect(editor).toHaveText("")
       release()
     } else if (trigger === "send") await send.click()
