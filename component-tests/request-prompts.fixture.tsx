@@ -5,7 +5,8 @@ import { createStore } from "solid-js/store"
 import { Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { QuestionPrompt } from "../src/session/requests/question-prompt"
-import { PermissionPrompt } from "../src/session/requests/permission-prompt"
+import { LanguageProvider } from "../src/runtime/i18n/language"
+import { SessionPermissionDock } from "../src/session/requests/session-permission-dock"
 export const Question = {
   render: () => {
     const [state, setState] = createStore({ request: 1, responding: false, result: "", dismissed: 0 })
@@ -83,13 +84,18 @@ export const Permission = {
           />
           Details
         </label>
-        <PermissionPrompt
-          title="Permission required"
-          description={state.details ? "Allow this command to run?" : undefined}
-          resources={state.details ? ["npm publish --tag canary", "packages/*"] : []}
-          responding={state.responding}
-          onDecide={(response) => setState("result", response)}
-        />
+        <LanguageProvider locale="en">
+          <SessionPermissionDock
+            decision={{
+              tool: "bash",
+              tool_input: { command: "npm publish --tag canary", workdir: "packages/*" },
+              effect_profile: state.details ? { files: "workspace" } : undefined,
+              siteGrant: state.details ? "example.test" : undefined,
+            }}
+            responding={state.responding}
+            reply={(response) => setState("result", response.action)}
+          />
+        </LanguageProvider>
         <output aria-label="Decision">{state.result}</output>
       </div>
     )

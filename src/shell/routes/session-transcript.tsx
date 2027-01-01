@@ -12,7 +12,8 @@ import type { ChatController } from "@/nexus/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { openScopedDialog } from "@/shell/commands/scoped-dialog"
 import { ErrorBanner } from "@/shell/errors/banner-compact"
-import { NexusMessageTimeline, SessionReferenceProvider } from "./session-ui-provider"
+import { NexusMessageTimeline } from "@/session/timeline/message-timeline"
+import { SessionReferenceProvider } from "./session-ui-provider"
 import { createSessionTranscriptModel, sessionTranscriptTarget } from "./session-transcript-model"
 
 export function useSessionTranscript(chat: ChatController, ancestors?: readonly string[]) {

@@ -55,16 +55,19 @@ function Option(props: {
   label: string
   shortcut?: string
   description?: string
+  custom?: boolean
   disabled: boolean
   ref?: (el: HTMLButtonElement) => void
   onFocus?: VoidFunction
   onClick: VoidFunction
+  onMarkClick?: (event: MouseEvent) => void
 }) {
   return (
     <button
       type="button"
       ref={props.ref}
       data-slot="question-option"
+      data-custom={props.custom ? "true" : undefined}
       data-picked={props.picked}
       role={props.multi ? "checkbox" : "radio"}
       aria-checked={props.picked}
@@ -73,10 +76,10 @@ function Option(props: {
       onFocus={props.onFocus}
       onClick={props.onClick}
     >
-      <Mark multi={props.multi} picked={props.picked} />
+      <Mark multi={props.multi} picked={props.picked} onClick={props.onMarkClick} />
       <span data-slot="question-option-main">
         <span data-slot="option-label">{props.label}</span>
-        <Show when={props.description}>
+        <Show when={props.custom || props.description}>
           <span data-slot="option-description">{props.description}</span>
         </Show>
       </span>
@@ -301,26 +304,19 @@ export const QuestionPrompt: Component<QuestionPromptProps> = (props) => {
         <Show
           when={model.state.editing}
           fallback={
-            <button
-              type="button"
-              ref={customRef}
-              data-slot="question-option"
-              data-custom="true"
-              data-picked={model.customSelected()}
-              role={model.multiple() ? "checkbox" : "radio"}
-              aria-checked={model.customSelected()}
-              aria-keyshortcuts={customShortcut()}
+            <Option
+              custom
+              multi={model.multiple()}
+              picked={model.customSelected()}
+              label={customLabel()}
+              shortcut={customShortcut()}
+              description={model.customValue() || customPlaceholder()}
               disabled={sending()}
+              ref={(element) => (customRef = element)}
               onFocus={() => model.trackFocus(model.options().length)}
               onClick={model.openCustom}
-            >
-              <Mark multi={model.multiple()} picked={model.customSelected()} onClick={toggleCustomMark} />
-              <span data-slot="question-option-main">
-                <span data-slot="option-label">{customLabel()}</span>
-                <span data-slot="option-description">{model.customValue() || customPlaceholder()}</span>
-              </span>
-              <NumberHint shortcut={customShortcut()} picked={model.customSelected()} />
-            </button>
+              onMarkClick={toggleCustomMark}
+            />
           }
         >
           <div

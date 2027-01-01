@@ -226,14 +226,15 @@ story(
 
 story("keeps permission decisions, optional details and pending controls", async ({ mount }) => {
   const component = await mount("permission")
-  await expect(component.getByText("Permission required", { exact: true })).toBeVisible()
-  await expect(component.getByText("Allow this command to run?", { exact: true })).toBeVisible()
-  await expect(component.getByText("packages/*", { exact: true })).toBeVisible()
+  await expect(component.locator('[data-slot="permission-hint"]')).toContainText("workspace")
+  await expect(component.getByText("bash", { exact: true })).toBeVisible()
+  await expect(component.getByText("npm publish --tag canary", { exact: true })).toBeVisible()
+  await expect(component.getByText("Working directory: packages/*", { exact: true })).toBeVisible()
 
   for (const [label, decision] of [
-    ["Allow once", "once"],
-    ["Allow always", "always"],
-    ["Deny", "reject"],
+    ["Allow once", "approve"],
+    ["Allow example.test until restart", "site"],
+    ["Deny", "deny"],
   ]) {
     await component.getByRole("button", { name: label, exact: true }).click()
     await expect(component.getByLabel("Decision", { exact: true })).toHaveText(decision)
@@ -241,11 +242,11 @@ story("keeps permission decisions, optional details and pending controls", async
 
   await component.getByLabel("Responding", { exact: true }).check()
 
-  for (const label of ["Allow once", "Allow always", "Deny"]) {
+  for (const label of ["Allow once", "Allow example.test until restart", "Deny"]) {
     await expect(component.getByRole("button", { name: label, exact: true })).toBeDisabled()
   }
 
   await component.getByLabel("Details", { exact: true }).uncheck()
   await expect(component.locator('[data-slot="permission-hint"]')).toHaveCount(0)
-  await expect(component.locator('[data-slot="permission-patterns"]')).toHaveCount(0)
+  await expect(component.getByRole("button", { name: "Allow example.test until restart" })).toHaveCount(0)
 })

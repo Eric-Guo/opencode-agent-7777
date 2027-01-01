@@ -1,5 +1,6 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
-import type { MessagePickerRow } from "@opencode/session-ui/message-picker"
+import type { MessagePickerInput, MessagePickerRow } from "@opencode/session-ui/message-picker"
+import { readPromptPresentation } from "@opencode/session-ui/presentation"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
@@ -11,7 +12,7 @@ type MessagePickerOptions<Row> = {
   title: TranslationKey
   empty: TranslationKey
   noMatches: TranslationKey
-  rows: (messages: readonly SessionMessageUser[], attachment: string) => readonly Row[]
+  rows: (messages: readonly MessagePickerInput[], attachment: string) => readonly Row[]
   match: (rows: readonly Row[], query: string) => MessagePickerRow[]
 }
 
@@ -25,7 +26,13 @@ function MessagePicker<Row>(props: {
   const language = useLanguage()
   const title = () => language.t(props.options.title)
   const [query, setQuery] = createSignal("")
-  const rows = createMemo(() => props.options.rows(props.messages, language.t("ui.message.attachment.alt")))
+  const rows = createMemo(() => {
+    const messages = props.messages.map((message) => ({
+      message,
+      presentation: readPromptPresentation(message.metadata),
+    }))
+    return props.options.rows(messages, language.t("ui.message.attachment.alt"))
+  })
   const matches = createMemo(() => props.options.match(rows(), query()))
   return (
     <Dialog fit>

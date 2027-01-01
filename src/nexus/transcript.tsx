@@ -8,7 +8,7 @@ import { useLanguage } from "../runtime/i18n/language"
 import { useSettings } from "../settings/model"
 import { conversationReferences, referenceAtPointer } from "../shell/routes/session-reference-lookup"
 import { TranscriptButton } from "../shell/routes/session-transcript"
-import { CompactMessageTimeline } from "../session/timeline/message-timeline-compact"
+import { TurnTimeline } from "../session/timeline/turn-timeline"
 import type { ComposerCardTarget } from "../composer/types"
 import { TimelineQuote } from "../session/timeline/quote"
 import { RoundHistory } from "./activity"
@@ -155,7 +155,7 @@ export function ChatTranscript(p: {
                 when={turn()?.kind}
                 fallback={
                   <MarkdownProvider readImage={readImage()} openLocalFile={markdown?.openLocalFile}>
-                    <CompactMessageTimeline
+                    <TurnTimeline
                       document={{
                         sessionID: p.document.sessionID,
                         messages: messages(),

@@ -5,12 +5,12 @@ import type { TimelineDetail } from "@opencode/session-ui/timeline/detail"
 import { createDisplayTimelineMessages } from "@opencode/session-ui/timeline/projection"
 import { type Accessor, createMemo, Show } from "solid-js"
 
-type CompactMessageTimelineProps = Pick<SessionTimelineProps, "document" | "actions" | "timelineDetail"> & {
+type TurnTimelineProps = Pick<SessionTimelineProps, "document" | "actions" | "timelineDetail"> & {
   showReasoningSummaries: boolean
   onPointerGesture?: (target?: EventTarget | null) => void
 }
 
-export function CompactMessageTimeline(props: CompactMessageTimelineProps) {
+export function TurnTimeline(props: TurnTimelineProps) {
   const data = useData()
   const messages = createDisplayTimelineMessages(() => props.document.messages)
   const document = createMemo(() => ({ ...props.document, messages: messages() }))

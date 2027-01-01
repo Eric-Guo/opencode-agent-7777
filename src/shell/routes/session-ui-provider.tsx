@@ -14,8 +14,6 @@ import {
 } from "solid-js"
 import { SESSION_ID } from "@/composer/session-match"
 import type { ChatController } from "@/nexus/controller"
-import { ChatTranscript } from "@/nexus/transcript"
-import { timelineProviderCatalog } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SessionReferenceMenu, type SessionReferenceMenuTarget } from "@/session/session-reference-menu"
 import { useSettings } from "@/settings/model"
@@ -79,21 +77,6 @@ export function SessionReferenceProvider(props: ParentProps<{ chat: ChatControll
         }}
       </Show>
     </MarkdownProvider>
-  )
-}
-
-export function NexusMessageTimeline(props: ComponentProps<typeof ChatTranscript>) {
-  const provider = createMemo(() => timelineProviderCatalog(props.chat.s.snapshot.turns))
-  const data = createMemo<ComponentProps<typeof DataProvider>["data"]>(() => ({
-    provider: provider(),
-    session: [],
-    session_status: { [props.chat.s.id]: { type: props.chat.s.snapshot.busy ? "busy" : "idle" } },
-    session_diff: {},
-  }))
-  return (
-    <SessionUIProvider directory="" data={data()}>
-      <ChatTranscript {...props} />
-    </SessionUIProvider>
   )
 }
 

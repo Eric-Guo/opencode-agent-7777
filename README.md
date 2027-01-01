@@ -127,6 +127,12 @@ The [Rho WebUI review](docs/rho-webui-parity.md) maps the reference behaviors, r
 
 ## Code Layout Parity Review
 
+`src/session/timeline/message-timeline.tsx` supplies the Nexus provider catalog and session status.
+`src/nexus/transcript.tsx` groups messages by turn so `turn-timeline.tsx` can render each group alongside
+its own output files and review actions. Jump and Fork share prompt preparation in the message picker.
+`src/session/requests/session-permission-dock.tsx` displays the reviewed Nexus tool input and offers a
+site grant only when the decision includes one. The parent decision owns keyboard handling and submission.
+
 The browser and Electron use the Nexus bridge and `src/entry.tsx`. Managed Rune documents
 use `src/rune.ts` and the host's named OpenCode operations for 7777 and Cybros BI.
 The host does not expose Nexus workspace or management routes. Keep those clients separate.
@@ -336,7 +342,7 @@ is lost, the client checks the conversation again without automatically repeatin
 New session and the desktop Browser toggle use the public `@opencode/ui/icon-button` in the header.
 `src/session/commands/message-picker.tsx` uses the shared search list for delivered prompts in the latest-nine window.
 `@opencode/session-ui/message-picker` builds newest-first previews for Jump and Fork. Jump matches prompt text,
-attachments and card excerpts, while Fork matches the displayed prompt labels. `src/session/timeline/interaction.ts` scrolls and focuses the selected prompt.
+attachments and card excerpts, while Fork matches the displayed prompt labels. `src/session/timeline/cursor.ts` locates and focuses the selected prompt.
 `src/nexus/output-files.tsx` shows recorded file changes beneath completed answers using the shared session review.
 The bridge reads the latest saved checkpoint diff for each original runner and project, including changes made through an interactive terminal. A retained local checkpoint can restore changes from several tasks even when the task that captured it produced no patch.
 The **Conversation preferences → Timeline → Changed files** setting controls inline display. When it is off, **Review changes** opens the same recording on demand.

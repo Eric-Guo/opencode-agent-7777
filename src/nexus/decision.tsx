@@ -7,9 +7,8 @@ import { questionKey, isQuestionBackKey } from "../session/requests/question-key
 import { usesMacShortcuts } from "../runtime/platform/keyboard"
 import type { QuestionDraft } from "../session/requests/question-drafts"
 import { answerFields, type Field, InvalidNumber } from "./decision-fields"
-import { McpTargetDetails } from "./mcp-target"
 import { useLanguage } from "../runtime/i18n/language"
-import { PermissionPrompt } from "../session/requests/permission-prompt"
+import { SessionPermissionDock } from "../session/requests/session-permission-dock"
 import type { Decision, Resolution } from "./chat"
 
 export function DecisionDock(props: {
@@ -22,15 +21,6 @@ export function DecisionDock(props: {
   const d = () => props.decision
   const fields = createMemo(() => (d().fields ?? []) as unknown as Field[])
   const options = () => d().options ?? []
-  const resources = createMemo(() => {
-    const input = d().tool_input ?? {}
-    if (d().mcp || d().tool !== "bash" || typeof input.command !== "string") return [JSON.stringify(input, null, 2)]
-    const { command, workdir, ...rest } = input
-    const lines = [command]
-    if (typeof workdir === "string") lines.push(language.t("nexus.workdir", { directory: workdir }))
-    if (Object.keys(rest).length) lines.push(JSON.stringify(rest, null, 2))
-    return lines
-  })
   const [error, setError] = createSignal<InvalidNumber>()
   let form!: HTMLFormElement
   const [collapsed, setCollapsed] = createSignal(false)
@@ -136,50 +126,7 @@ export function DecisionDock(props: {
     >
       <Show
         when={d().kind === "ask"}
-        fallback={
-          <PermissionPrompt
-            title={d().tool || language.t("notification.permission.title")}
-            description={
-              (d().mcp || d().target || d().effect_profile) && (
-                <>
-                  <Show when={d().mcp}>{(target) => <McpTargetDetails target={target()} />}</Show>
-                  <Show when={d().target || d().effect_profile}>
-                    <dl class="grid gap-2">
-                      <For
-                        each={[
-                          { label: language.t("nexus.executionTarget"), value: d().target },
-                          { label: language.t("nexus.effectProfile"), value: d().effect_profile },
-                        ]}
-                      >
-                        {(entry) => (
-                          <Show when={entry.value}>
-                            {(value) => (
-                              <div>
-                                <dt>{entry.label}</dt>
-                                <dd>
-                                  <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-all">
-                                    {JSON.stringify(value(), null, 2)}
-                                  </pre>
-                                </dd>
-                              </div>
-                            )}
-                          </Show>
-                        )}
-                      </For>
-                    </dl>
-                  </Show>
-                </>
-              )
-            }
-            resources={resources()}
-            allowAlways={!!d().siteGrant}
-            alwaysLabel={language.t("chat.site", { site: d().siteGrant ?? "" })}
-            responding={props.sending}
-            onDecide={(choice) =>
-              props.reply({ action: choice === "reject" ? "deny" : choice === "always" ? "site" : "approve" })
-            }
-          />
-        }
+        fallback={<SessionPermissionDock decision={d()} responding={props.sending} reply={props.reply} />}
       >
         <DockPrompt
           kind="question"

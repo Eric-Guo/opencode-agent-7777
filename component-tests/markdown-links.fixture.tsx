@@ -4,7 +4,7 @@ import { createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
 import { AppBaseProviders } from "../src/app"
-import { CompactMessageTimeline } from "../src/session/timeline/message-timeline-compact"
+import { TurnTimeline } from "../src/session/timeline/turn-timeline"
 import { SessionUIProvider } from "../src/shell/routes/session-ui-provider"
 
 const text = [
@@ -43,7 +43,7 @@ function Fixture() {
       <button onClick={() => setState("directory", "/another-workspace")}>Switch directory</button>
       <SessionUIProvider data={{ session: [], session_status: {}, session_diff: {} }} directory={state.directory}>
         <CurrentSessionProviders document={document()}>
-          <CompactMessageTimeline document={document()} showReasoningSummaries={false} />
+          <TurnTimeline document={document()} showReasoningSummaries={false} />
         </CurrentSessionProviders>
       </SessionUIProvider>
     </AppBaseProviders>

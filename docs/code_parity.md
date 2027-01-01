@@ -21,7 +21,7 @@ controls and resizing in timeline text parts. The renderer supplies translated l
 The shared renderer also applies the saved code-wrap preference and owns image loading, cancellation and URL cleanup.
 Nexus uses `server/outputs.ts` for local Markdown images, with the same runner binding and path checks as file downloads.
 `runtime/i18n/language-context.ts` keeps the language provider stable when translation labels reload during development.
-`session/timeline/message-timeline-compact.tsx` uses the public projection helper to supply stable messages to
+`session/timeline/turn-timeline.tsx` uses the public projection helper to supply stable messages to
 `SessionTimeline`. It switches renderers only when entering or leaving timeline detail mode. A text delta updates
 Chinese-parenthesized URL formatting for the affected assistant text part while preserving the source text.
 
@@ -37,9 +37,9 @@ The Nexus bridge runs a raw title request in a temporary side conversation and s
 conversation’s lock version.
 
 The session header uses `@opencode/ui/icon-button` for New session and the desktop Browser toggle.
-Jump and Fork share the public search list through `session/commands/message-picker.tsx`. The local Jump search
+Jump and Fork share prompt preparation and the public search list through `session/commands/message-picker.tsx`. The local Jump search
 finds snippets in delivered prompts and their cards. Fork uses Nexus turn and variant IDs for completed turns.
-The same delivered prompts drive keyboard navigation through `session/timeline/{navigation-keys,cursor-machine}.ts`.
+The same delivered prompts drive keyboard navigation through `session/timeline/{navigation-keys,cursor,cursor-machine}.ts`.
 The queue panel machine reads the Nexus input IDs that the sortable list also uses as row keys.
 `session/timeline/search-controller.ts` scopes Find to each transcript's viewport. `context/messages.tsx`
 counts loaded messages and renders raw turns with shared sticky headers. `session/composer/todos.ts`
@@ -56,7 +56,7 @@ refreshes without replacing matching nodes. The rendered contract lives in `comp
 The shared `createAutoScroll` hook owns timeline pinning on content and viewport resize. The local interaction adapter uses `session/timeline/machine.ts` to
 distinguish an initial layout adjustment from reader input and tracks jump-button visibility while paused.
 The README documents the local runtime/cache, desktop schemas, request widgets, context details and dialog lifecycle.
-`QuestionPrompt` and `PermissionPrompt` stay package-local; only their shell and styles come from `session-ui`.
+`QuestionPrompt` and `SessionPermissionDock` stay package-local; only their shell and styles come from `session-ui`.
 The retained question widget uses `session/requests/question-machine.ts` for ordered answer transitions and reply
 construction. Checked options and custom text remain independent, and matching values appear once in replies.
 `question-state.ts` runs request-local focus and reply effects, while `question-keys.ts` maps compact keyboard shortcuts.

@@ -5,7 +5,7 @@ import type { SessionDocument } from "@opencode/session-ui/document"
 import { CurrentSessionProviders, LAB_MODEL, LAB_TIME } from "@opencode/session-ui/lab"
 import { Button } from "@opencode/ui/button"
 import { AppBaseProviders } from "../src/app"
-import { CompactMessageTimeline } from "../src/session/timeline/message-timeline-compact"
+import { TurnTimeline } from "../src/session/timeline/turn-timeline"
 import { SessionUIProvider } from "../src/shell/routes/session-ui-provider"
 import { fence, graphSource, lineSource, pieSource, zoomSource } from "./echarts-data"
 import layoutExamples from "./echarts-layout-examples.json"
@@ -110,7 +110,7 @@ function Fixture() {
           <Show when={state.mounted}>
             <SessionUIProvider data={{ session: [], session_status: {}, session_diff: {} }} directory="/workspace">
               <CurrentSessionProviders document={document()}>
-                <CompactMessageTimeline document={document()} showReasoningSummaries={scenario === "reasoning"} />
+                <TurnTimeline document={document()} showReasoningSummaries={scenario === "reasoning"} />
               </CurrentSessionProviders>
             </SessionUIProvider>
           </Show>

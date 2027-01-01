@@ -164,6 +164,17 @@ test("keyboard navigation skips waiting inputs, respects the composer and resume
   await viewport.press("Meta+Alt+]")
   await expect(page.getByRole("button", { name: "Jump to latest" })).toBeHidden()
   await expect(page.getByText("Still waiting", { exact: true })).toBeInViewport()
+
+  await viewport.press("Meta+Alt+[")
+  await expect(row(9)).toBeInViewport()
+  // Move away from the selected prompt and navigate before the scroll event arrives.
+  await row(6).evaluate((element) => {
+    const viewport = element.closest<HTMLElement>("[data-scrollable]")!
+    viewport.scrollTop += element.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "[", metaKey: true, altKey: true, bubbles: true }))
+  })
+  await expect(row(5)).toBeInViewport()
+
   await expect(editor).toHaveText("Keep this draft")
   expect(historyReads).toEqual([])
   expect(writes).toEqual([])
